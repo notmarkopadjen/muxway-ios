@@ -25,7 +25,7 @@ struct InboxSection: View {
             }
             .refreshable { await model.listAll() }
             .background(theme.bg)
-            .appBar("inbox", title: "INBOX", signature: "\(awake.count)") {
+            .appBar("inbox", title: "INBOX", signature: "\(awake.count)", active: model.section == .inbox) {
                 [
                     BarAction(id: "oldest", title: "Open the oldest", glyph: "1", disabled: Inbox.oldest(rows) == nil) {
                         if let p = Inbox.oldest(rows) { model.openPane(p.key) }

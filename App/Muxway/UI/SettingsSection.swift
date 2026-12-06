@@ -33,7 +33,7 @@ struct SettingsSection: View {
                 default: AdminPage(hub: String(page.dropFirst(6)))
                 }
             }
-            .appBar("settings", title: "SETTINGS", signature: "\(path.count)", back: path.isEmpty ? nil : { path.removeLast() }) {
+            .appBar("settings", title: "SETTINGS", active: model.section == .settings && path.isEmpty) {
                 [
                     BarAction(id: "add", title: "Add a hub", glyph: "+") { editing = HubForm() },
                     BarAction(id: "scan", title: "Scan a connect code", glyph: "#") { scanning = true },
@@ -303,6 +303,7 @@ struct AdminPage: View {
     let hub: String
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         let conn = model.conn(hub)
@@ -333,7 +334,7 @@ struct AdminPage: View {
         .refreshable { if let conn { model.refreshAdmin(conn) } }
         .background(theme.bg)
         .onAppear { if let conn { model.refreshAdmin(conn) } }
-        .appBar("admin", title: "ADMIN") {
+        .appBar("admin", title: "ADMIN", active: model.section == .settings, back: { dismiss() }) {
             [BarAction(id: "refresh", title: "Refresh", glyph: "<>") { if let conn { model.refreshAdmin(conn) } }]
         }
     }
@@ -341,7 +342,9 @@ struct AdminPage: View {
 
 /// Every gesture and key, in one place.
 struct HelpPage: View {
+    @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
+    @Environment(\.dismiss) private var dismiss
     private static let rows: [(String, String)] = [
         ("tap a row", "opens the pane"),
         ("[] in the list's bar", "pick several, then open them side by side"),
@@ -380,6 +383,6 @@ struct HelpPage: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .background(theme.bg)
-        .appBar("help", title: "HELP")
+        .appBar("help", title: "HELP", active: model.section == .settings, back: { dismiss() })
     }
 }

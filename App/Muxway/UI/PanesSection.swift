@@ -59,6 +59,23 @@ struct PaneListView: View {
             })
     }
 
+    /// Whether the bar is the list's: in compact width while no pane is pushed over it, in
+    /// regular width while no pane stands beside it (then the bar is the pane's, and the list's
+    /// own actions are a row at its top).
+    private var listInFront: Bool {
+        model.section == .panes && (h == .compact ? !model.viewOpen : model.view.tiles.isEmpty)
+    }
+
+    private func toggleFilter() {
+        searching.toggle()
+        if !searching { filter = "" }
+    }
+
+    private func togglePicking() {
+        picking.toggle()
+        if !picking { model.clearPicked() }
+    }
+
     private func shown(_ p: Pane) -> Bool {
         let f = filter.trimmingCharacters(in: .whitespaces).lowercased()
         return f.isEmpty || p.name.lowercased().contains(f) || p.place.lowercased().contains(f)
@@ -67,6 +84,15 @@ struct PaneListView: View {
     var body: some View {
         let _ = model.tick
         List(selection: selection) {
+            if h == .regular && !model.view.tiles.isEmpty {
+                HStack(spacing: 8) {
+                    Button("[/]") { toggleFilter() }.buttonStyle(BracketButtonStyle(filled: searching, size: 12)).accessibilityLabel("Filter")
+                    Button("[[]]") { togglePicking() }.buttonStyle(BracketButtonStyle(filled: picking, size: 12)).accessibilityLabel("Select several")
+                    Button("[<>]") { model.refreshList() }.buttonStyle(BracketButtonStyle(size: 12)).accessibilityLabel("Refresh")
+                    Spacer(minLength: 0)
+                }
+                .rowChrome(theme)
+            }
             if searching {
                 TextField("filter", text: $filter)
                     .font(Term.ui(14)).foregroundStyle(theme.ink)
@@ -118,13 +144,10 @@ struct PaneListView: View {
         } message: {
             Text("a-z, 0-9, - and _, on \(naming?.host ?? "")")
         }
-        .appBar("list", title: "PANES", signature: "\(picking) \(searching)", active: !model.viewOpen || h == .regular) {
+        .appBar("list", title: "PANES", signature: "\(picking) \(searching)", active: listInFront) {
             [
-                BarAction(id: "filter", title: "Filter", glyph: "/", value: searching ? "on" : "off") { searching.toggle(); if !searching { filter = "" } },
-                BarAction(id: "select", title: "Select several", glyph: "[]", value: picking ? "on" : "off") {
-                    picking.toggle()
-                    if !picking { model.clearPicked() }
-                },
+                BarAction(id: "filter", title: "Filter", glyph: "/", value: searching ? "on" : "off") { toggleFilter() },
+                BarAction(id: "select", title: "Select several", glyph: "[]", value: picking ? "on" : "off") { togglePicking() },
                 BarAction(id: "refresh", title: "Refresh", glyph: "<>") { model.refreshList() },
             ]
         }

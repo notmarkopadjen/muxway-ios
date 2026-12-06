@@ -67,7 +67,6 @@ struct AppBar: ViewModifier {
     let back: (() -> Void)?
     let actions: () -> [BarAction]
     @EnvironmentObject private var chrome: ChromeState
-    @Environment(\.horizontalSizeClass) private var h
 
     func body(content: Content) -> some View {
         content
@@ -76,7 +75,7 @@ struct AppBar: ViewModifier {
             .background { BarProbe(name: name) }
             .onAppear { push() }
             .onChange(of: active) { _, _ in push() }
-            .onChange(of: h) { _, _ in push() }
+            .onChange(of: back != nil) { _, _ in push() }
             .onChange(of: title) { _, _ in push() }
             .onChange(of: signature) { _, _ in push() }
     }
@@ -85,8 +84,7 @@ struct AppBar: ViewModifier {
         guard active else { return }
         chrome.title = title
         chrome.actions = actions()
-        // In regular width the list stays beside the pane: there is nothing to go back to.
-        chrome.back = h == .compact ? back : nil
+        chrome.back = back
     }
 }
 

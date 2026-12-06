@@ -63,8 +63,10 @@ struct PaneScreen: View {
             Button(closeTitle, role: .destructive) { if let k = closing { model.closePane(k) } }
             Button("Cancel", role: .cancel) {}
         }
-        .appBar("pane", title: focused?.tab ?? "pane", signature: barSignature, active: model.viewOpen || h == .regular,
-                back: { model.back() }) { actions }
+        // In regular width the list stays beside the pane: there is nothing to go back to.
+        .appBar("pane", title: focused?.tab ?? "pane", signature: barSignature,
+                active: model.section == .panes && (model.viewOpen || h == .regular),
+                back: h == .compact ? { model.back() } : nil) { actions }
     }
 
     private var top: some View {

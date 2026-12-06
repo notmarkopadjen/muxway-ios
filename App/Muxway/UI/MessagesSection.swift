@@ -23,7 +23,7 @@ struct MessagesSection: View {
             }
             .refreshable { await model.fetchTalk() }
             .background(theme.bg)
-            .appBar("mail", title: "MAIL", signature: "\(model.unseen)") {
+            .appBar("mail", title: "MAIL", signature: "\(model.unseen)", active: model.section == .mail) {
                 [BarAction(id: "seen", title: "Mark all seen", glyph: "ok", disabled: model.unseen == 0) { model.markTalkSeen() }]
             }
             .task(id: model.section == .mail && phase == .active) {
