@@ -9,8 +9,8 @@ let package = Package(
     products: [.library(name: "MuxwayShared", targets: ["MuxwayShared"])],
     dependencies: [.package(path: "../MuxwayProtocol")],
     targets: [
+        // Its tests need a Keychain, so they are the app's own (App/MuxwayTests), on a simulator.
         .target(name: "MuxwayShared", dependencies: ["MuxwayProtocol"]),
-        .testTarget(name: "MuxwaySharedTests", dependencies: ["MuxwayShared"]),
     ],
     swiftLanguageModes: [.v5]
 )
