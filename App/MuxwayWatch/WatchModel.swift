@@ -23,7 +23,39 @@ final class WatchModel: NSObject, WCSessionDelegate {
     @ObservationIgnored private var session: WCSession? { WCSession.isSupported() ? WCSession.default : nil }
     @ObservationIgnored private var counter = 0
 
+    /// `-fixture demo` (a debug build only): a synthetic board and tail, and no link at all, for
+    /// screenshots and UI tests on a simulator that has no phone.
+    @ObservationIgnored private var fixture = false
+
+    private func startFixture() {
+        fixture = true
+        reachable = true
+        let now = self.now
+        board = Board(rows: [
+            Row(address: "alice-laptop/work/1.0", name: "add an index", state: Board.waiting, kind: "question", at: now - 120, text: "", choices: ["yes", "no", "always"]),
+            Row(address: "build-box/ci/1.1", name: "Gemini", state: Board.waiting, kind: "idle", at: now - 540, text: ""),
+            Row(address: "alice-laptop/work/1.2", name: "refactor the api", state: Board.working, kind: "", at: 0, text: ""),
+            Row(address: "alice-laptop/work/1.1", name: "zsh", state: Board.quiet, kind: "", at: 0, text: "", mail: 2),
+            Row(address: "build-box/logs/1.0", name: "tail", state: Board.quiet, kind: "", at: 0, text: "", later: true),
+        ], at: now, live: true)
+    }
+
+    private func fixtureTail(_ address: String) -> Wire.Tail {
+        let e = "\u{1b}"
+        return Wire.Tail(id: "f", address: address, etag: "f", lines: [
+            "> add an index on users.email", "",
+            "\(e)[32m●\(e)[0m Read db/schema.sql",
+            "\(e)[32m●\(e)[0m Write db/migrate/0007_idx.sql",
+            "\(e)[2m  + CREATE INDEX idx_users_email\(e)[0m",
+            "\(e)[32m●\(e)[0m Bash(make migrate-dry)", "",
+            "Run the migration?", "$ make migrate", "1. yes   2. no   3. always",
+        ], writable: true, transcriber: false, command: "claude")
+    }
+
     func start() {
+        #if DEBUG
+        if UserDefaults.standard.string(forKey: "fixture") == "demo" { startFixture(); return }
+        #endif
         guard let session else { return }
         session.delegate = self
         session.activate()
@@ -52,6 +84,7 @@ final class WatchModel: NSObject, WCSessionDelegate {
 
     /// Asks the phone for the board. A message from the watch wakes the iPhone app.
     func ask() {
+        if fixture { return }
         guard let session, session.isReachable else { reachable = false; return }
         asking = true
         session.sendMessage(["path": "/board"], replyHandler: { reply in
@@ -67,6 +100,15 @@ final class WatchModel: NSObject, WCSessionDelegate {
     }
 
     private func send(_ path: String, _ body: Data, reply: @escaping (String, Data) -> Void) {
+        if fixture {
+            // The fixture answers every read with its tail and every write with "done".
+            if path == Wire.read, let r = Wire.request(path, bytes: body) {
+                reply(Wire.tail, Wire.tail(fixtureTail(r.address)))
+            } else {
+                reply(Wire.done, Wire.done(Wire.Done(id: Wire.request(path, bytes: body)?.id ?? "", ok: true)))
+            }
+            return
+        }
         guard let session, session.isReachable else {
             reachable = false
             reply("", Data())
@@ -115,6 +157,7 @@ final class WatchModel: NSObject, WCSessionDelegate {
 
     /// Hands the pane to the iPhone: the app there opens it.
     func openOnPhone(_ address: String) {
+        if fixture { said = "on the phone"; return }
         guard let session, session.isReachable else { reachable = false; said = "no phone"; return }
         session.sendMessage(["path": "/open", "address": address], replyHandler: { _ in
             Task { @MainActor in self.said = "on the phone" }

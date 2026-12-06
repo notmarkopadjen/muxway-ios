@@ -28,7 +28,9 @@ fi
 scripts/xcodegen.sh > "$out/logs/xcodegen.log" 2>&1 || { echo "xcodegen failed" >> "$out/logs/xcodegen.log"; status=1; }
 
 # 1. The package on macOS: Apple's URLSession is another implementation than Linux's.
-(cd Packages/MuxwayProtocol && swift test --xunit-output "$out/xunit/package-macos.xml") > "$out/logs/swift-macos.log" 2>&1 || status=1
+(cd Packages/MuxwayProtocol && swift test) > "$out/logs/swift-macos.log" 2>&1 || status=1
+# This toolchain's --xunit-output leaves XCTest out on macOS: the results are read from the log.
+python3 scripts/xctest-log-junit.py macos "$out/logs/swift-macos.log" "$out/xunit/package-macos.xml" || status=1
 
 # 2. Simulators of this run's own.
 runtime=$(xcrun simctl list runtimes | sed -n 's/^iOS 27.* - \(com\.apple\.CoreSimulator\.SimRuntime\.iOS-27-[0-9]*\)$/\1/p' | tail -1)
