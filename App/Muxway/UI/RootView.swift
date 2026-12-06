@@ -30,10 +30,10 @@ struct RootView: View {
         let theme = theme
         BarsRoot(section: $model.section, sections: sections) {
             TabView(selection: $model.section) {
-                Tab(value: AppSection.panes) { PanesSection() } label: { Label("Panes", systemImage: "rectangle.split.2x1") }
-                Tab(value: AppSection.inbox) { InboxSection() } label: { Label("Inbox", systemImage: "tray.full") }
-                Tab(value: AppSection.mail) { MessagesSection() } label: { Label("Mail", systemImage: "envelope") }
-                Tab(value: AppSection.settings) { SettingsSection() } label: { Label("Settings", systemImage: "gearshape") }
+                Tab(value: AppSection.panes) { PanesSection() } label: { SwiftUI.Label("Panes", systemImage: "rectangle.split.2x1") }
+                Tab(value: AppSection.inbox) { InboxSection() } label: { SwiftUI.Label("Inbox", systemImage: "tray.full") }
+                Tab(value: AppSection.mail) { MessagesSection() } label: { SwiftUI.Label("Mail", systemImage: "envelope") }
+                Tab(value: AppSection.settings) { SettingsSection() } label: { SwiftUI.Label("Settings", systemImage: "gearshape") }
             }
         }
         .overlay(alignment: .top) { NoticeBar() }

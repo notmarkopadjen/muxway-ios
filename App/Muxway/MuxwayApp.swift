@@ -56,7 +56,9 @@ struct MuxwayApp: App {
             let hub = FixtureHub(name)
             let store = MemoryStore()
             let model = AppModel(tokens: MemoryTokens(), store: store, debug: true, model: Build.model, userAgent: Build.userAgent, transport: hub)
-            _ = model.saveHub(id: nil, name: "home", url: FixtureHub.url, token: FixtureHub.token)
+            // `-uitestToken` hands the fixture another token (it refuses any but its own);
+            // `-screen hubs` starts with no hub at all, for the connect form.
+            if launch.screen != "hubs" { _ = model.saveHub(id: nil, name: "home", url: FixtureHub.url, token: launch.token ?? FixtureHub.token) }
             if let theme = launch.theme { var s = model.settings; s.theme = theme; model.saveSettings(s) }
             return model
         }

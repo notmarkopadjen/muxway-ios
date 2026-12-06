@@ -81,7 +81,7 @@ struct BoardList: View {
             .navigationDestination(for: String.self) { address in WatchPane(address: address) }
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button { model.ask() } label: { Label("Ask the phone", systemImage: "arrow.clockwise") }
+                    Button { model.ask() } label: { SwiftUI.Label("Ask the phone", systemImage: "arrow.clockwise") }
                 }
             }
         }

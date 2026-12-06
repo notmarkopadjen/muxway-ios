@@ -21,7 +21,7 @@ struct Deck: View {
             Rectangle().fill(theme.rule).frame(height: 1)
             ParkedChips()
             if writable {
-                if showKeys, let pane, let row = Commands.forPane(pane, recent: model.recent) { CommandRow(key: key, commands: row.commands) }
+                if showKeys, let pane, let row = MuxwayProtocol.Commands.forPane(pane, recent: model.recent) { CommandRow(key: key, commands: row.commands) }
                 HStack(alignment: .bottom, spacing: 6) {
                     Text(">").font(Term.ui(14, bold: true)).foregroundStyle(theme.ink).padding(.bottom, 12).accessibilityHidden(true)
                     LineField(text: $model.line, editing: $typing, size: 14, ink: UIColor(theme.ink), dark: theme.tokens.dark) { send(key) }
@@ -133,7 +133,7 @@ struct KeyRow: View {
 /// The focused program's commands, and the last lines sent to a shell.
 struct CommandRow: View {
     let key: String
-    let commands: [Commands.Command]
+    let commands: [MuxwayProtocol.Commands.Command]
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
 
@@ -152,7 +152,7 @@ struct CommandRow: View {
         }
     }
 
-    private func tint(_ tone: Commands.Tone) -> Color {
+    private func tint(_ tone: MuxwayProtocol.Commands.Tone) -> Color {
         switch tone {
         case .danger: return theme.alert
         case .start: return theme.tokens.dark ? Color(hex: 0xa8e6a0) : Color(hex: 0x0b5d1e)

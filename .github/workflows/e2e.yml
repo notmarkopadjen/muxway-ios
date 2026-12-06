@@ -1,0 +1,77 @@
+name: e2e
+
+# The protocol package's unit and end-to-end tests, on GitHub's own Linux runners, in the
+# pinned Swift container, against a hub built from the core. Nothing here runs on a Mac: the
+# app, the watch app and the UI tests are built and run on the owner's Mac over SSH, never
+# through GitHub (AGENTS.md section 6). The workflow holds no secret and names no runner but GitHub's own.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  e2e:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      checks: write
+      issues: write
+    env:
+      MUXWAY_CORE: ${{ github.workspace }}/muxway
+    steps:
+      # Actions are pinned to commit SHAs; the tag is in the comment.
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      # The hub and agent are built from the core checkout.
+      - name: Check out the core
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          repository: notmarkopadjen/muxway
+          path: muxway
+          persist-credentials: false
+
+      - uses: actions/setup-go@d35c59abb061a4a6fb18e82ac0862c26744d6ab5 # v5.5.0
+        with:
+          go-version-file: muxway/go.mod
+          cache-dependency-path: muxway/go.sum
+
+      - name: Run the suite
+        id: run
+        run: |
+          echo "suite=yes" >> "$GITHUB_OUTPUT"
+          scripts/e2e.sh
+
+      # The container writes the run directory as root.
+      - name: Make the run directory readable
+        if: always() && steps.run.outputs.suite == 'yes'
+        run: sudo chown -R "$(id -u):$(id -g)" test-runs || true
+
+      - name: Keep logs
+        if: always() && steps.run.outputs.suite == 'yes'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: test-run-${{ github.run_id }}
+          path: test-runs/
+          retention-days: 90
+
+      - name: Check run with per-test results
+        if: always() && steps.run.outputs.suite == 'yes' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        uses: dorny/test-reporter@dc3a92680fcc15842eef52e8c4606ea7ce6bd3f3 # v2.1.1
+        with:
+          name: e2e results
+          path: test-runs/*/results.xml
+          reporter: java-junit
+
+      - name: Record the run as an issue
+        if: always() && steps.run.outputs.suite == 'yes' && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: scripts/record-run.sh test-runs/*/

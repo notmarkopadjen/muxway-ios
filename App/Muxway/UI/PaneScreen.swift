@@ -37,7 +37,17 @@ struct PaneScreen: View {
             }
         }
         .background(theme.bg)
-        .sheet(isPresented: $adding) { AddSheet().environment(\.theme, theme) }
+        // The two pane chords of every client, for a hardware keyboard; the system lists them
+        // while Command is held.
+        .background {
+            Group {
+                Button("Next pane") { model.cycle(1) }.keyboardShortcut("]", modifiers: .control)
+                Button("Previous pane") { model.cycle(-1) }.keyboardShortcut("[", modifiers: .control)
+            }
+            .opacity(0)
+            .accessibilityHidden(true)
+        }
+        .sheet(isPresented: $adding) { AddSheet().environment(\.theme, theme).fontDesign(.monospaced) }
         .sheet(item: $model.sheet) { target in
             Group {
                 switch target {

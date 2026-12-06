@@ -1,9 +1,9 @@
 import XCTest
 @testable import MuxwayProtocol
 
-/// The hub the Kotlin tests stand up over HTTP, as the calls it would see: the hub's client is
-/// not ported yet, so what `Wheel.deliver` asks of it is recorded here, and answered as a hub would.
-private final class Hub: Api {
+/// The hub the Kotlin tests stand up over HTTP, as the calls it would see: what `Wheel.deliver`
+/// asks of a hub's client is recorded here, and answered as a hub would.
+private final class Mice: MouseSender {
     struct Call: Equatable {
         let address: String
         let button: String
@@ -15,7 +15,8 @@ private final class Hub: Api {
     var seen: [Call] = []
     var answer: (Call) -> ApiError? = { _ in nil }
 
-    func mouse(_ address: String, button: String, x: Int, y: Int, count: Int) throws {
+    func mouse(_ address: String, button: String, x: Int, y: Int, count: Int, client: String?) async throws {
+        XCTAssertNil(client)
         let call = Call(address: address, button: button, x: x, y: y, count: count)
         seen.append(call)
         if let refused = answer(call) { throw refused }
@@ -23,7 +24,7 @@ private final class Hub: Api {
 }
 
 final class WheelTests: XCTestCase {
-    private let hub = Hub()
+    private let hub = Mice()
 
     private func drain(_ q: WheelQueue) -> [Int] {
         var out: [Int] = []
@@ -63,35 +64,37 @@ final class WheelTests: XCTestCase {
         XCTAssertEqual(0, q.size)
     }
 
-    func testACountGoesInOneRequestWhereTheHubTakesIt() throws {
-        XCTAssertTrue(try Wheel.deliver(hub, address: "h/w/0.0", n: Notches(up: false, x: 5, y: 3, count: 10), counted: true))
+    func testACountGoesInOneRequestWhereTheHubTakesIt() async throws {
+        let counted = try await Wheel.deliver(hub, address: "h/w/0.0", n: Notches(up: false, x: 5, y: 3, count: 10), counted: true)
+        XCTAssertTrue(counted)
         XCTAssertEqual(1, hub.seen.count)
-        XCTAssertEqual(Hub.Call(address: "h/w/0.0", button: "wheeldown", x: 5, y: 3, count: 10), hub.seen[0])
-        XCTAssertTrue(try Wheel.deliver(hub, address: "h/w/0.0", n: Notches(up: true, x: 5, y: 3, count: 1), counted: true))
-        XCTAssertEqual(Hub.Call(address: "h/w/0.0", button: "wheelup", x: 5, y: 3, count: 1), hub.seen[1])
+        XCTAssertEqual(Mice.Call(address: "h/w/0.0", button: "wheeldown", x: 5, y: 3, count: 10), hub.seen[0])
+        let single = try await Wheel.deliver(hub, address: "h/w/0.0", n: Notches(up: true, x: 5, y: 3, count: 1), counted: true)
+        XCTAssertTrue(single)
+        XCTAssertEqual(Mice.Call(address: "h/w/0.0", button: "wheelup", x: 5, y: 3, count: 1), hub.seen[1])
     }
 
-    func testAnOlderHubGetsTheNotchesOneByOneAndIsRemembered() throws {
+    func testAnOlderHubGetsTheNotchesOneByOneAndIsRemembered() async throws {
         hub.answer = { $0.count > 1 ? ApiError(status: 400, code: "bad_input") : nil }
-        XCTAssertFalse(try Wheel.deliver(hub, address: "h/w/0.0", n: Notches(up: false, x: 5, y: 3, count: 3), counted: true))
+        let first = try await Wheel.deliver(hub, address: "h/w/0.0", n: Notches(up: false, x: 5, y: 3, count: 3), counted: true)
+        XCTAssertFalse(first)
         XCTAssertEqual(4, hub.seen.count)
         XCTAssertEqual(3, hub.seen[0].count)
         for i in 1...3 { XCTAssertEqual(1, hub.seen[i].count) }
-        XCTAssertFalse(try Wheel.deliver(hub, address: "h/w/0.0", n: Notches(up: false, x: 5, y: 3, count: 2), counted: false))
+        let second = try await Wheel.deliver(hub, address: "h/w/0.0", n: Notches(up: false, x: 5, y: 3, count: 2), counted: false)
+        XCTAssertFalse(second)
         XCTAssertEqual(6, hub.seen.count)
         XCTAssertEqual(1, hub.seen[4].count)
     }
 
-    func testAPaneWithoutTheMouseRefusesTheSingleNotchTooAndThatGoesThrough() {
+    func testAPaneWithoutTheMouseRefusesTheSingleNotchTooAndThatGoesThrough() async {
         hub.answer = { _ in ApiError(status: 400, code: "bad_input") }
-        XCTAssertThrowsError(try Wheel.deliver(hub, address: "h/w/0.0", n: Notches(up: false, x: 5, y: 3, count: 3), counted: true)) {
-            XCTAssertEqual("bad_input", ($0 as? ApiError)?.code)
-        }
+        let pane = await refusal(try await Wheel.deliver(hub, address: "h/w/0.0", n: Notches(up: false, x: 5, y: 3, count: 3), counted: true))
+        XCTAssertEqual("bad_input", pane?.code)
         XCTAssertEqual(2, hub.seen.count)
         hub.answer = { _ in ApiError(status: 400, code: "bad_json") }
-        XCTAssertThrowsError(try Wheel.deliver(hub, address: "h/w/0.0", n: Notches(up: false, x: 5, y: 3, count: 3), counted: true)) {
-            XCTAssertEqual("bad_json", ($0 as? ApiError)?.code)
-        }
+        let old = await refusal(try await Wheel.deliver(hub, address: "h/w/0.0", n: Notches(up: false, x: 5, y: 3, count: 3), counted: true))
+        XCTAssertEqual("bad_json", old?.code)
         XCTAssertEqual(3, hub.seen.count)
     }
 }

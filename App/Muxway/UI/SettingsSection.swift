@@ -87,7 +87,7 @@ struct SettingsSection: View {
         }
     }
 
-    private func bind<T>(_ path: WritableKeyPath<Settings, T>) -> Binding<T> {
+    private func bind<T>(_ path: WritableKeyPath<MuxwayClient.Settings, T>) -> Binding<T> {
         Binding(get: { model.settings[keyPath: path] }, set: { v in var s = model.settings; s[keyPath: path] = v; model.saveSettings(s) })
     }
 
@@ -97,7 +97,7 @@ struct SettingsSection: View {
             HStack(spacing: 8) {
                 Text("theme")
                 Spacer()
-                ForEach(Settings.themes, id: \.self) { name in
+                ForEach(MuxwayClient.Settings.themes, id: \.self) { name in
                     Button("[\(name)]") { var s = model.settings; s.theme = name; model.saveSettings(s) }
                         .buttonStyle(BracketButtonStyle(filled: model.settings.theme == name, size: 12))
                         .accessibilityLabel("Theme \(name)")
