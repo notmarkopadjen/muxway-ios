@@ -30,6 +30,9 @@ targets:
       - path: App/Muxway
     dependencies:
       - package: MuxwayProtocol
+        product: MuxwayProtocol
+      - package: MuxwayProtocol
+        product: MuxwayClient
       - package: MuxwayShared
       - target: MuxwayWatch
         embed: true
@@ -116,6 +119,9 @@ targets:
     dependencies:
       - target: Muxway
       - package: MuxwayProtocol
+        product: MuxwayProtocol
+      - package: MuxwayProtocol
+        product: MuxwayClient
       - package: MuxwayShared
     settings:
       base:
