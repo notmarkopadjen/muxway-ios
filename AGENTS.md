@@ -103,36 +103,40 @@ public face:
 
 ## 4. Look and feel
 
-Retro and by Apple's guidelines at the same time (the owner's decision of
-2026-12-06). The two are kept apart by a rule:
+Retro, and standing where Apple's guidelines put things (the owner's
+decision of 2026-12-06, look **D2**, picked from screenshots of a
+prototype). The rule:
 
-**The system carries the structure; retro is the theme.**
+**The system says where; the app draws what.**
 
-- **Structure is Apple's.** Navigation, bars, sheets, menus, alerts,
-  lists, forms, text fields and gestures are the system's own components
-  (`TabView`, `NavigationSplitView`, `NavigationStack`, toolbar items,
-  sheets, `List`, `Form`, `Menu`), laid out by size class and never by
-  device, pose or orientation. On iPhone Duo the system moves the bars to
-  the side, keeps controls out of the fold and avoids the cameras; it
-  does that only for its own components. So: no custom bar, no custom
-  tab bar, no custom navigation, no custom sheet. A toolbar item has a
-  symbol and a title. Dynamic Type, Bold Text, VoiceOver, Increase
-  Contrast, Reduce Motion and Reduce Transparency work everywhere.
-- **Retro is the family's.** Monospace type, phosphor amber or green on
-  near-black and the paper variant, sharp, dense, the family's glyphs
-  and words. It is applied only through what the system components let
-  an app set: the accent colour, fonts, the colour scheme, list and row
-  styles and backgrounds, the content under the bars, custom symbols.
-  Inside a pane, which is the app's own content, retro is whole: the
-  terminal's font, its colours, its box drawing.
-- **What stays the system's** even where an API could bend it: the
-  material, shape and corner radii of bars, sheets, menus and alerts,
-  where the system puts them, the keyboard, the status bar and the
-  Dynamic Island. A retro idea that needs one of these changed is not
-  done; it is written into the plan as a question for the owner.
-- Paper is the light appearance and phosphor the dark one, so the app
-  follows the system's appearance setting; amber or green is the
-  owner's choice of phosphor.
+- **Every bar is the app's own, drawn retro.** The section bar (*Panes*,
+  *Inbox*, *Mail*, *Set*) and the pane view's actions (back, park,
+  switch, keys, more) are square cells in the theme's ink: a glyph, a
+  caps label under a section's glyph, the selected cell inverted, a
+  count as `[2]`. The system's tab bar and navigation bar are hidden;
+  neither can be restyled by public API (tried on iOS 27.2).
+- **Where a bar stands is the system's answer, never the app's guess.**
+  The app's bars follow the edge the system reports for its own bars
+  (`toolbarVerticalEdge`): a column at the trailing side on iPhone Duo's
+  outer display and in inner landscape, a row at the bottom elsewhere.
+  Layout is by size class and by what the system reports, never by
+  device name, pose or orientation. Nothing is drawn in the fold's
+  division region or under a camera's occlusion region.
+- **What the app-drawn bars owe**, since the system no longer gives it:
+  the back gesture from the edge, a VoiceOver label, trait and value on
+  every cell (the count is spoken), Dynamic Type and Bold Text, a
+  44 pt target, a pressed state, Increase Contrast and Reduce Motion.
+  Each has a test. A bar that cannot keep one of these goes back to the
+  system's component for that bar alone, and the plan says so.
+- **What stays the system's:** sheets, menus, alerts and confirmation
+  dialogs, the keyboard, the status bar, the Dynamic Island and the
+  home indicator, notifications. Their shape and material are not bent.
+- **Themes are the family's three:** amber (the default), green and
+  paper, with the colour values of the core's `docs/ui-guideline.md`.
+  The theme is a setting, as in the other clients. A waiting pane uses
+  the theme's `bright`, never another theme's colour.
+- Monospace type everywhere, the pixel font for headings, sharp
+  corners, box drawing, no glass in the app's own layer.
 - Every pair of text and background colours of a theme meets 4.5:1, and
   a test says so. Text that carries meaning is never smaller than the
   platform's minimum, whatever the font.
@@ -141,9 +145,8 @@ Retro and by Apple's guidelines at the same time (the owner's decision of
   face's tint; meaning is in the glyph and the word, never in a colour
   alone.
 
-How far the theme goes inside these limits (the levels A, B and C) is in
-`docs/plans/2026-12-06-ios-client.md`, section 2.7, with what each system
-component lets an app set.
+The decision, what was tried and what is still unseen are in
+`docs/plans/2026-12-06-ios-client.md`, section 2.7.
 
 The clients are one product. The core repository's `docs/ui-guideline.md`
 (https://github.com/notmarkopadjen/muxway/blob/main/docs/ui-guideline.md)

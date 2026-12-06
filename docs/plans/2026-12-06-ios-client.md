@@ -489,6 +489,45 @@ sequenceDiagram
 
 ### 2.7 The look: retro, and by the guidelines
 
+> **Decided by the owner, 2026-12-06: look D2, everywhere.** A throwaway
+> prototype was built and shot on the iPhone Duo and iPhone simulators
+> (iOS 27.2) in five looks: A, B and C below, and two more, D1 and D2,
+> after the owner asked for C with the main bar retro as well. The owner
+> picked D2 from the folded Duo's pane view and asked for everything to
+> be made like it, the visuals to be tuned later. What follows in this
+> section up to "Three levels" is the ground the choice was made on; the
+> recommendation of B there is superseded, and so are 2.2's
+> recommendation of a system tab bar and the rule "no custom bar".
+>
+> **What D2 is.** The system's tab bar and navigation bar are hidden and
+> the app draws both: the section bar (*Panes*, *Inbox* with its count
+> as `[2]`, *Mail*, *Set*) and the pane view's actions (back, park,
+> switch, keys, more) as square cells in the theme's ink, the selected
+> one inverted. The bars stand where the system would have stood its
+> own: they follow `toolbarVerticalEdge`, so they are one column at the
+> trailing side on the folded Duo and a row at the bottom on an iPhone.
+> Sheets, menus, alerts, the keyboard and the status bar stay the
+> system's.
+>
+> **What the prototype showed.** The system tab bar stays a rounded
+> glass capsule under every public setting tried. With it hidden the
+> folded Duo still reserves the side column and still reports the edge.
+> Without the system's title band the pane has about 620 pt of height
+> on the folded Duo against 562 pt in D1.
+>
+> **Themes.** The family's three, as a setting: amber (default), green,
+> paper, with the core guideline's values. This replaces "paper is the
+> light appearance" below. Whether *Automatic* (paper by day) is offered
+> beside the three is tuned later.
+>
+> **Not yet seen, and checked in the phase that builds the bars:** the
+> back swipe from the edge with the navigation bar hidden; any real
+> unfolded or part-folded pose (the simulator's hinge moves only by
+> hand in a GUI); the keyboard up, rotation, VoiceOver, Dynamic Type at
+> accessibility sizes. If the back swipe cannot be kept, the pane
+> view's actions alone go back to the system's toolbar (look D1) and
+> the owner is told.
+
 The rule (AGENTS.md section 4): **the system carries the structure,
 retro is the theme.** Apple's branding page says the same from its side:
 "Express your brand with familiar components … ensure that details like
@@ -866,12 +905,15 @@ waits for the iOS 27.2 simulator runtime, and phase 6 for watchOS
 Each with the recommendation; an unanswered one is taken as recommended
 only after the owner has said the plan is approved.
 
-1. **How retro?** A (tinted system look), B (retro wherever the app owns
+1. **Answered 2026-12-06: D2** (app-drawn retro bars that follow the
+   system's edge; themes amber, green and paper as a setting), see
+   2.7. The question as it was asked: **How retro?** A (tinted system look), B (retro wherever the app owns
    the content: lists, headers, glyphs, frames; system bars and sheets
    untouched), C (maximal, against several guidelines). *Recommended: B*,
    with paper as the light appearance and phosphor as the dark one, and
    A's answer for any component of B that reads badly on the device.
-2. **Sections as a system tab bar**: *Panes*, *Inbox* (badge: what
+2. **Answered 2026-12-06 with Q1:** the four sections, in the app's
+   own bar, not the system's. As asked: **Sections as a system tab bar**: *Panes*, *Inbox* (badge: what
    waits), *Messages* (badge: not looked at), *Settings*? *Recommended:
    yes.* Alternatives: the adaptable sidebar; no tab bar, sheets as on
    Android.
