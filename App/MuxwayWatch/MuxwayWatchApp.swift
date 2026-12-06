@@ -45,10 +45,20 @@ struct WatchInk {
 /// The board: every pane ranked, what waits first.
 struct BoardList: View {
     @Environment(WatchModel.self) private var model
+    /// `-screen pane` or `-screen reply` with the fixture opens the first pane, for a screenshot.
+    @State private var path: [String] = {
+        #if DEBUG
+        let d = UserDefaults.standard
+        if d.string(forKey: "fixture") == "demo", let screen = d.string(forKey: "screen"), screen == "pane" || screen == "reply" {
+            return ["alice-laptop/work/1.0"]
+        }
+        #endif
+        return []
+    }()
 
     var body: some View {
         let ink = WatchInk(tokens: model.theme)
-        NavigationStack {
+        NavigationStack(path: $path) {
             List {
                 if let problem = model.problem {
                     Text(problem).font(.system(.footnote, design: .monospaced)).foregroundStyle(ink.dim)
@@ -92,7 +102,13 @@ struct BoardList: View {
 struct WatchPane: View {
     let address: String
     @Environment(WatchModel.self) private var model
-    @State private var replying = false
+    @State private var replying: Bool = {
+        #if DEBUG
+        return UserDefaults.standard.string(forKey: "fixture") == "demo" && UserDefaults.standard.string(forKey: "screen") == "reply"
+        #else
+        return false
+        #endif
+    }()
 
     var body: some View {
         let ink = WatchInk(tokens: model.theme)

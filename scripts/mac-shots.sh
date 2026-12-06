@@ -51,4 +51,26 @@ for pair in "phone:$phone:" "duo-folded:$duo:--display=1"; do
     for screen in tiles inbox mail settings; do shoot "$name" "$dev" "$display" "$screen" amber; done
     xcrun simctl shutdown "$dev" >/dev/null 2>&1
 done
+
+# The watch app, where a watchOS 27 runtime is installed: the board, a pane and the reply menu
+# from its own fixture (no phone, no link).
+watch_app="$PWD/build/DerivedData/Build/Products/Debug-watchsimulator/MuxwayWatch.app"
+watch_runtime=$(xcrun simctl list runtimes | sed -n 's/^watchOS 27.* - \(com\.apple\.CoreSimulator\.SimRuntime\.watchOS-27-[0-9]*\)$/\1/p' | tail -1)
+if [ -d "$watch_app" ] && [ -n "$watch_runtime" ]; then
+    watch_bundle=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$watch_app/Info.plist")
+    watch=$(xcrun simctl create "muxway-$id-shots-watch" com.apple.CoreSimulator.SimDeviceType.Apple-Watch-Series-11-46mm "$watch_runtime")
+    xcrun simctl boot "$watch" >/dev/null 2>&1
+    xcrun simctl bootstatus "$watch" -b >/dev/null 2>&1
+    xcrun simctl install "$watch" "$watch_app"
+    for screen in board pane reply; do
+        xcrun simctl terminate "$watch" "$watch_bundle" >/dev/null 2>&1
+        xcrun simctl launch "$watch" "$watch_bundle" -fixture demo -screen "$screen" >/dev/null
+        sleep 5
+        xcrun simctl io "$watch" screenshot "$out/watch-$screen.png" >/dev/null 2>&1 || echo "no screenshot: watch $screen"
+    done
+    xcrun simctl shutdown "$watch" >/dev/null 2>&1
+    xcrun simctl delete "$watch" >/dev/null 2>&1
+else
+    echo "the watch app was not run: no build of it, or no watchOS 27 runtime on this Mac" > "$out/watch-skipped.txt"
+fi
 ls "$out" | wc -l | tr -d ' '

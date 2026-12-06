@@ -38,13 +38,18 @@ flowchart TD
 Sheets, menus, alerts, confirmation dialogs, the keyboard, the status
 bar and notifications stay the system's own.
 
+The plan's fallback (the pane view's actions back in the system's
+toolbar, look D1, if the back swipe could not be kept) was **not
+needed**: the first run on the simulators showed the swipe gone with
+the bar hidden, and the delegate above brought it back.
+
 ## What the app-drawn bars owe
 
 The system no longer gives these, so the app does, and each has a test:
 
 | Owed | How | Test |
 |---|---|---|
-| The back swipe from the edge | the navigation containers stay, only their bars are hidden | `FlowTests.testTheEdgeSwipeGoesBackToTheList` |
+| The back swipe from the edge | the navigation containers stay, only their bars are hidden; UIKit switches the pop gesture off with the bar, so each screen hands the gesture a delegate that lets it begin when there is something to go back to (`BackSwipe`) | `FlowTests.testTheEdgeSwipeGoesBackToTheList`, on an iPhone and on the folded iPhone Duo simulator |
 | A label, a trait and a value on every cell | `accessibilityLabel`, *selected*, *tab bar*, the count spoken as "2 waiting" | `testEveryBarCellIsLabelledAndLargeEnough`, the accessibility audit |
 | A 44 pt target | every cell is at least 44 by 44 pt, whatever is drawn | the same |
 | Dynamic Type and Bold Text | glyphs and labels scale with the text size up to the cell; headings give way to the bold terminal face at accessibility sizes | `testTheLargestTextSizeCutsNothingThatCarriesMeaning` |
