@@ -90,6 +90,7 @@ struct ParkedChips: View {
                 }
                 .padding(.horizontal, 8).padding(.vertical, 3)
             }
+            .clipped()
         }
     }
 }
@@ -110,6 +111,7 @@ struct KeyRow: View {
                     ForEach(middle, id: \.name) { k in keyButton(k.name, k.label) }
                 }
             }
+            .clipped()
             keyButton("Enter", "⏎")
         }
         .padding(.horizontal, 8).padding(.bottom, 6).padding(.top, 2)
@@ -150,6 +152,7 @@ struct CommandRow: View {
             }
             .padding(.horizontal, 8).padding(.vertical, 3)
         }
+        .clipped()
     }
 
     private func tint(_ tone: MuxwayProtocol.Commands.Tone) -> Color {

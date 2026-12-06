@@ -23,9 +23,9 @@ struct MessagesSection: View {
             }
             .refreshable { await model.fetchTalk() }
             .background(theme.bg)
-            .appBar("mail", title: "MAIL", signature: "\(model.unseen)", active: model.section == .mail) {
+            .appBar("mail", title: "MAIL", signature: "\(model.unseen)", active: model.section == .mail, actions: {
                 [BarAction(id: "seen", title: "Mark all seen", glyph: "ok", disabled: model.unseen == 0) { model.markTalkSeen() }]
-            }
+            })
             .task(id: model.section == .mail && phase == .active) {
                 // While the section is in front the feed is asked for every five seconds, and what
                 // it shows counts as looked at.

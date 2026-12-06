@@ -112,7 +112,15 @@ public final class FixtureHub: Transport, @unchecked Sendable {
         guard let i = index(address) else { return refuse(404, "not_found") }
         let tag = etag(address)
         if request.headers["If-None-Match"] == tag { return HTTPResponse(status: 304, headers: ["etag": tag]) }
-        return json(200, ["pane": panes[i], "content": content[address] ?? "", "trimmed": 0], etag: tag)
+        // As a host does: the blank rows under the last one are left out and counted, and the
+        // cursor stands after the last row's text.
+        let text = content[address] ?? ""
+        let rows = text.split(separator: "\n", omittingEmptySubsequences: false)
+        let height = panes[i]["height"] as? Int ?? 24
+        var pane = panes[i]
+        pane["cursor_y"] = min(max(rows.count, 1), height)
+        pane["cursor_x"] = min(Ansi.plain(String(rows.last ?? "")).count + 1, pane["width"] as? Int ?? 80)
+        return json(200, ["pane": pane, "content": text, "trimmed": max(height - rows.count, 0)], etag: tag)
     }
 
     private func note(_ address: String, _ kind: String) {

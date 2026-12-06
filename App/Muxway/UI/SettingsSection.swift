@@ -334,9 +334,9 @@ struct AdminPage: View {
         .refreshable { if let conn { model.refreshAdmin(conn) } }
         .background(theme.bg)
         .onAppear { if let conn { model.refreshAdmin(conn) } }
-        .appBar("admin", title: "ADMIN", active: model.section == .settings, back: { dismiss() }) {
+        .appBar("admin", title: "ADMIN", active: model.section == .settings, back: { dismiss() }, actions: {
             [BarAction(id: "refresh", title: "Refresh", glyph: "<>") { if let conn { model.refreshAdmin(conn) } }]
-        }
+        })
     }
 }
 

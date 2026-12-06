@@ -1,5 +1,6 @@
 import MuxwayClient
 import SwiftUI
+import UIKit
 
 // Look D2: the app draws its bars; the system says where they stand.
 //
@@ -73,6 +74,7 @@ struct AppBar: ViewModifier {
             .toolbar(.hidden, for: .tabBar)
             .toolbar(.hidden, for: .navigationBar)
             .background { BarProbe(name: name) }
+            .background { BackSwipe().frame(width: 0, height: 0).accessibilityHidden(true) }
             .onAppear { push() }
             .onChange(of: active) { _, _ in push() }
             .onChange(of: back != nil) { _, _ in push() }
@@ -92,6 +94,37 @@ extension View {
     func appBar(_ name: String, title: String, signature: String = "", active: Bool = true, back: (() -> Void)? = nil,
                 actions: @escaping () -> [BarAction] = { [] }) -> some View {
         modifier(AppBar(name: name, title: title, signature: signature, active: active, back: back, actions: actions))
+    }
+}
+
+/// Keeps the back swipe from the edge. UIKit switches the navigation controller's pop gesture
+/// off with its bar; the gesture itself is still there, and takes a delegate that says when it
+/// may begin. This sits in a screen, finds the navigation controller that holds it, and lets
+/// the gesture begin whenever there is something to go back to.
+struct BackSwipe: UIViewControllerRepresentable {
+    func makeUIViewController(context: Context) -> Finder { Finder() }
+    func updateUIViewController(_ controller: Finder, context: Context) { controller.attach() }
+
+    final class Finder: UIViewController, UIGestureRecognizerDelegate {
+        override func didMove(toParent parent: UIViewController?) {
+            super.didMove(toParent: parent)
+            attach()
+        }
+
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            attach()
+        }
+
+        func attach() {
+            guard let pop = navigationController?.interactivePopGestureRecognizer else { return }
+            pop.delegate = self
+            pop.isEnabled = true
+        }
+
+        func gestureRecognizerShouldBegin(_ gesture: UIGestureRecognizer) -> Bool {
+            (navigationController?.viewControllers.count ?? 0) > 1
+        }
     }
 }
 

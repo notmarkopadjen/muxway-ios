@@ -147,6 +147,7 @@ struct PaneStrip: View {
             }
             .onChange(of: model.view.focused, initial: true) { _, k in withAnimation(nil) { proxy.scrollTo(k, anchor: .center) } }
         }
+        .clipped()
         .background(theme.bg)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Open panes")
@@ -331,24 +332,29 @@ struct TileView: View {
         let word = Lens.word(status, pane?.attention?.kind)
         let host = model.host(of: state.key)
         let size = pane.map { "\($0.width)×\($0.height)" } ?? ""
+        // A narrow tile keeps the name, the state's glyph and the controls; the rest is in the menu.
+        let wide = bodyWidth >= 300
         return HStack(spacing: 6) {
             if let c = DirColour.color(model.colour(of: pane), theme) { Rectangle().fill(c).frame(width: 2, height: 16) }
             if let pane, Lens.isClaude(pane) { ClaudeMark().fill(theme.claude).frame(width: 11, height: 11) }
             Text(pane?.tab ?? state.address).font(Term.ui(13, bold: true))
                 .foregroundStyle(hot ? theme.bg : theme.ink).background(hot ? theme.bright : theme.bg)
                 .lineLimit(1)
-            if let folder = pane.flatMap(Lens.folder) { Text(folder).font(Term.ui(11)).foregroundStyle(theme.dim).lineLimit(1) }
-            if pane?.writable == false { Text("read only").font(Term.ui(11)).foregroundStyle(theme.dim).lineLimit(1) }
-            if let n = pane?.shared, n > 0 { Text("⇗\(n)").font(Term.ui(11)).foregroundStyle(theme.dim) }
+                .layoutPriority(2)
+            if wide, let folder = pane.flatMap(Lens.folder) { Text(folder).font(Term.ui(11)).foregroundStyle(theme.dim).lineLimit(1) }
+            if pane?.writable == false { Text(wide ? "read only" : "ro").font(Term.ui(11)).foregroundStyle(theme.dim).lineLimit(1) }
+            if wide, let n = pane?.shared, n > 0 { Text("⇗\(n)").font(Term.ui(11)).foregroundStyle(theme.dim) }
             // Nothing of the header's controls lies where an active fold crosses it.
             if let gap = headerGap { Color.clear.frame(width: max(gap.upperBound - gap.lowerBound, 0)) }
             Spacer(minLength: 2)
             if let glyph, let word {
-                Text("\(glyph) \(word)".uppercased()).font(Term.ui(11, bold: true)).foregroundStyle(hot ? theme.bright : theme.ink).lineLimit(1)
+                Text(wide ? "\(glyph) \(word)".uppercased() : glyph).font(Term.ui(11, bold: true))
+                    .foregroundStyle(hot ? theme.bright : theme.ink).lineLimit(1).fixedSize()
+                    .accessibilityLabel(word)
             }
-            if !size.isEmpty {
-                Text(held == .none ? size : "\(size) \(held.words)").font(Term.ui(10))
-                    .foregroundStyle(held == .none ? theme.dim : theme.alert).lineLimit(1)
+            if !size.isEmpty, wide || held != .none {
+                Text(held == .none ? size : (wide ? "\(size) \(held.words)" : "held")).font(Term.ui(10))
+                    .foregroundStyle(held == .none ? theme.dim : theme.alert).lineLimit(1).fixedSize()
                     .accessibilityLabel("Size \(size)\(held == .none ? "" : ", \(held.words)")")
             }
             if pane?.writable == true && host?.later == true {
@@ -408,6 +414,7 @@ struct ChoiceRow: View {
             }
             .padding(.horizontal, 8).padding(.vertical, 5)
         }
+        .clipped()
         .background(theme.panel)
     }
 }
