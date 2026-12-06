@@ -181,7 +181,7 @@ struct PaneListView: View {
                             picked: picking ? model.picked.contains(p.key) : nil, group: groups[p.key], colour: model.colour(of: p),
                             age: model.ago(p.attention?.at ?? p.activity))
                         .tag(Optional(p.key))
-                        .contextMenu { PaneMenu(pane: p) }
+                        .contextMenu { PaneMenu(pane: p, model: model) }
                         .swipeActions(edge: .trailing) {
                             if p.writable && host.later { Button("Later") { model.later(p.key, on: true) } }
                         }
@@ -357,7 +357,8 @@ struct ClaudeMark: Shape {
 /// The pane's menu, wherever a pane is held: a row, a tab, a tile's header.
 struct PaneMenu: View {
     let pane: Pane
-    @Environment(AppModel.self) private var model
+    /// Handed in: a menu is presented outside the view that holds the environment.
+    let model: AppModel
     var body: some View {
         let host = model.host(of: pane.key)
         Button("Open") { model.openPane(pane.key) }

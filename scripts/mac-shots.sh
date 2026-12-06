@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# Runs ON THE MAC, in the clone, after a build (scripts/mac-tests.sh leaves one in
+# build/DerivedData). Takes a screenshot of every main screen on an iPhone and on a folded
+# iPhone Duo simulator this script creates and deletes, from the app's fixture hub: synthetic
+# content only, no network. The pane list and the pane view in all three themes, the rest in
+# amber. Output: test-runs/<id>/shots/<device>-<screen>-<theme>.png
+#   scripts/mac-shots.sh <id>
+set -uo pipefail
+cd "$(git rev-parse --show-toplevel)"
+id=${1:?run id}
+case "$id" in *[!A-Za-z0-9-]*|"") echo "not a run id: $id" >&2; exit 1 ;; esac
+out="$PWD/test-runs/$id/shots"
+mkdir -p "$out"
+app="$PWD/build/DerivedData/Build/Products/Debug-iphonesimulator/Muxway.app"
+[ -d "$app" ] || { echo "no build at $app: run scripts/mac-tests.sh first" >&2; exit 1; }
+bundle=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")
+
+runtime=$(xcrun simctl list runtimes | sed -n 's/^iOS 27[^-]*- \(com\.apple\.CoreSimulator\.SimRuntime\.iOS-27-[0-9]*\)$/\1/p' | tail -1)
+duo_runtime=$(xcrun simctl list runtimes | sed -n 's/.* - \(com\.apple\.CoreSimulator\.SimRuntime\.iOS-27-[0-9]*-iPhone[0-9-]*\)$/\1/p' | tail -1)
+[ -n "$duo_runtime" ] || duo_runtime=$runtime
+[ -n "$runtime" ] || { echo "no iOS 27 simulator runtime on this Mac" >&2; exit 1; }
+phone=$(xcrun simctl create "muxway-$id-shots-phone" com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro "$runtime")
+duo=$(xcrun simctl create "muxway-$id-shots-duo" com.apple.CoreSimulator.SimDeviceType.iPhone-Duo "$duo_runtime")
+cleanup() {
+    for d in "$phone" "$duo"; do
+        xcrun simctl shutdown "$d" >/dev/null 2>&1
+        xcrun simctl delete "$d" >/dev/null 2>&1
+    done
+}
+trap cleanup EXIT
+
+shoot() { # <device name> <device id> <display argument or ""> <screen> <theme>
+    local name=$1 dev=$2 display=$3 screen=$4 theme=$5
+    xcrun simctl terminate "$dev" "$bundle" >/dev/null 2>&1
+    [ "$theme" = paper ] && xcrun simctl ui "$dev" appearance light || xcrun simctl ui "$dev" appearance dark
+    xcrun simctl launch "$dev" "$bundle" -fixture demo -screen "$screen" -theme "$theme" >/dev/null
+    sleep 4
+    # shellcheck disable=SC2086
+    xcrun simctl io "$dev" screenshot $display "$out/$name-$screen-$theme.png" >/dev/null 2>&1 || echo "no screenshot: $name $screen $theme"
+}
+
+for pair in "phone:$phone:" "duo-folded:$duo:--display=1"; do
+    name=${pair%%:*}; rest=${pair#*:}; dev=${rest%%:*}; display=${rest#*:}
+    xcrun simctl boot "$dev" >/dev/null 2>&1
+    xcrun simctl bootstatus "$dev" -b >/dev/null 2>&1
+    xcrun simctl install "$dev" "$app"
+    for theme in amber green paper; do
+        shoot "$name" "$dev" "$display" list "$theme"
+        shoot "$name" "$dev" "$display" pane "$theme"
+    done
+    for screen in tiles inbox mail settings; do shoot "$name" "$dev" "$display" "$screen" amber; done
+    xcrun simctl shutdown "$dev" >/dev/null 2>&1
+done
+ls "$out" | wc -l | tr -d ' '

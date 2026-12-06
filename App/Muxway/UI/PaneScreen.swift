@@ -174,7 +174,7 @@ struct PaneStrip: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .contextMenu { PaneMenu(pane: p) }
+        .contextMenu { PaneMenu(pane: p, model: model) }
         .accessibilityLabel(p.tab)
         .accessibilityValue("\(Lens.word(status, p.attention?.kind) ?? "quiet")\(open ? ", open" : "")")
         .accessibilityAddTraits(on ? [.isSelected] : [])
@@ -361,7 +361,7 @@ struct TileView: View {
         .contentShape(Rectangle())
         .onTapGesture(count: 2) { model.focus(state.key); model.zoom() }
         .onTapGesture { model.focus(state.key) }
-        .contextMenu { if let pane { PaneMenu(pane: pane) } }
+        .contextMenu { if let pane { PaneMenu(pane: pane, model: model) } }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("\(pane?.tab ?? "pane") header")
         .accessibilityValue(word ?? "quiet")
