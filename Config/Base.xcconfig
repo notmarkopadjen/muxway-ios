@@ -1,0 +1,11 @@
+// Identifiers the repository carries are placeholders (AGENTS.md section 1). The owner's own
+// bundle identifier and team go into Config/Local.xcconfig, which is never committed:
+//   MUXWAY_BUNDLE_ID = <your identifier>
+//   DEVELOPMENT_TEAM = <your team>
+//   CODE_SIGN_STYLE = Automatic
+MUXWAY_BUNDLE_ID = com.example.muxway
+MUXWAY_APP_GROUP = group.$(MUXWAY_BUNDLE_ID)
+MARKETING_VERSION = 0.1.0
+CURRENT_PROJECT_VERSION = 1
+DEVELOPMENT_TEAM =
+#include? "Local.xcconfig"

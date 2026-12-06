@@ -37,3 +37,9 @@ xcuserdata/
 *.dSYM.zip
 *.hmap
 .DS_Store
+
+# The generated project and the owner's own identifiers
+*.xcodeproj/
+Config/Local.xcconfig
+/tools/
+App/*/Info.plist

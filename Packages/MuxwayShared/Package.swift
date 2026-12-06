@@ -1,0 +1,16 @@
+// swift-tools-version: 6.0
+// MuxwayShared: what the app, the watch app and the extensions share and Linux cannot build:
+// the Keychain vault, the settings, the notification categories, the watch link's two ends.
+import PackageDescription
+
+let package = Package(
+    name: "MuxwayShared",
+    platforms: [.iOS(.v17), .watchOS(.v10), .macOS(.v14)],
+    products: [.library(name: "MuxwayShared", targets: ["MuxwayShared"])],
+    dependencies: [.package(path: "../MuxwayProtocol")],
+    targets: [
+        .target(name: "MuxwayShared", dependencies: ["MuxwayProtocol"]),
+        .testTarget(name: "MuxwaySharedTests", dependencies: ["MuxwayShared"]),
+    ],
+    swiftLanguageModes: [.v5]
+)
