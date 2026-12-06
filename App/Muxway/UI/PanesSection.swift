@@ -144,13 +144,13 @@ struct PaneListView: View {
         } message: {
             Text("a-z, 0-9, - and _, on \(naming?.host ?? "")")
         }
-        .appBar("list", title: "PANES", signature: "\(picking) \(searching)", active: listInFront) {
+        .appBar("list", title: "PANES", signature: "\(picking) \(searching)", active: listInFront, actions: {
             [
                 BarAction(id: "filter", title: "Filter", glyph: "/", value: searching ? "on" : "off") { toggleFilter() },
                 BarAction(id: "select", title: "Select several", glyph: "[]", value: picking ? "on" : "off") { togglePicking() },
                 BarAction(id: "refresh", title: "Refresh", glyph: "<>") { model.refreshList() },
             ]
-        }
+        })
     }
 
     @ViewBuilder

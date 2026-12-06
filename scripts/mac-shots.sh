@@ -15,7 +15,7 @@ app="$PWD/build/DerivedData/Build/Products/Debug-iphonesimulator/Muxway.app"
 [ -d "$app" ] || { echo "no build at $app: run scripts/mac-tests.sh first" >&2; exit 1; }
 bundle=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")
 
-runtime=$(xcrun simctl list runtimes | sed -n 's/^iOS 27[^-]*- \(com\.apple\.CoreSimulator\.SimRuntime\.iOS-27-[0-9]*\)$/\1/p' | tail -1)
+runtime=$(xcrun simctl list runtimes | sed -n 's/^iOS 27.* - \(com\.apple\.CoreSimulator\.SimRuntime\.iOS-27-[0-9]*\)$/\1/p' | tail -1)
 duo_runtime=$(xcrun simctl list runtimes | sed -n 's/.* - \(com\.apple\.CoreSimulator\.SimRuntime\.iOS-27-[0-9]*-iPhone[0-9-]*\)$/\1/p' | tail -1)
 [ -n "$duo_runtime" ] || duo_runtime=$runtime
 [ -n "$runtime" ] || { echo "no iOS 27 simulator runtime on this Mac" >&2; exit 1; }

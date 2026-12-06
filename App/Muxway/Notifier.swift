@@ -110,7 +110,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         }
         let request = BGAppRefreshTaskRequest(identifier: Notifier.refreshId)
         request.earliestBeginDate = Date(timeIntervalSinceNow: 15 * 60)
-        try? BGTaskScheduler.shared.submit(request)
+        BGTaskScheduler.shared.submitTaskRequest(request) { _ in }
     }
 
     private func endGrace() {
@@ -123,7 +123,7 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         await model.listAll()
         let request = BGAppRefreshTaskRequest(identifier: Notifier.refreshId)
         request.earliestBeginDate = Date(timeIntervalSinceNow: 15 * 60)
-        try? BGTaskScheduler.shared.submit(request)
+        BGTaskScheduler.shared.submitTaskRequest(request) { _ in }
     }
 
     // MARK: UNUserNotificationCenterDelegate

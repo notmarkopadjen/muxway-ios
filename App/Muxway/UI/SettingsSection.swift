@@ -33,12 +33,12 @@ struct SettingsSection: View {
                 default: AdminPage(hub: String(page.dropFirst(6)))
                 }
             }
-            .appBar("settings", title: "SETTINGS", active: model.section == .settings && path.isEmpty) {
+            .appBar("settings", title: "SETTINGS", active: model.section == .settings && path.isEmpty, actions: {
                 [
                     BarAction(id: "add", title: "Add a hub", glyph: "+") { editing = HubForm() },
                     BarAction(id: "scan", title: "Scan a connect code", glyph: "#") { scanning = true },
                 ]
-            }
+            })
         }
         .sheet(item: $editing) { form in HubFormSheet(form: form).environment(\.theme, theme).fontDesign(.monospaced) }
         .sheet(isPresented: $scanning) {

@@ -25,14 +25,14 @@ struct InboxSection: View {
             }
             .refreshable { await model.listAll() }
             .background(theme.bg)
-            .appBar("inbox", title: "INBOX", signature: "\(awake.count)", active: model.section == .inbox) {
+            .appBar("inbox", title: "INBOX", signature: "\(awake.count)", active: model.section == .inbox, actions: {
                 [
                     BarAction(id: "oldest", title: "Open the oldest", glyph: "1", disabled: Inbox.oldest(rows) == nil) {
                         if let p = Inbox.oldest(rows) { model.openPane(p.key) }
                     },
                     BarAction(id: "refresh", title: "Refresh", glyph: "<>") { model.refreshList() },
                 ]
-            }
+            })
         }
     }
 }

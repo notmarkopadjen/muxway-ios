@@ -31,7 +31,7 @@ scripts/xcodegen.sh > "$out/logs/xcodegen.log" 2>&1 || { echo "xcodegen failed" 
 (cd Packages/MuxwayProtocol && swift test --xunit-output "$out/xunit/package-macos.xml") > "$out/logs/swift-macos.log" 2>&1 || status=1
 
 # 2. Simulators of this run's own.
-runtime=$(xcrun simctl list runtimes | sed -n 's/^iOS 27[^-]*- \(com\.apple\.CoreSimulator\.SimRuntime\.iOS-27-[0-9]*\)$/\1/p' | tail -1)
+runtime=$(xcrun simctl list runtimes | sed -n 's/^iOS 27.* - \(com\.apple\.CoreSimulator\.SimRuntime\.iOS-27-[0-9]*\)$/\1/p' | tail -1)
 duo_runtime=$(xcrun simctl list runtimes | sed -n 's/.* - \(com\.apple\.CoreSimulator\.SimRuntime\.iOS-27-[0-9]*-iPhone[0-9-]*\)$/\1/p' | tail -1)
 [ -n "$duo_runtime" ] || duo_runtime=$runtime
 phone=""; duo=""

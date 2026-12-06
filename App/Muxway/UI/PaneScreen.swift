@@ -66,7 +66,7 @@ struct PaneScreen: View {
         // In regular width the list stays beside the pane: there is nothing to go back to.
         .appBar("pane", title: focused?.tab ?? "pane", signature: barSignature,
                 active: model.section == .panes && (model.viewOpen || h == .regular),
-                back: h == .compact ? { model.back() } : nil) { actions }
+                back: h == .compact ? { model.back() } : nil, actions: { actions })
     }
 
     private var top: some View {
