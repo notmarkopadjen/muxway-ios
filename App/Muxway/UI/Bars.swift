@@ -1,3 +1,4 @@
+import MuxwayClient
 import SwiftUI
 
 // Look D2: the app draws its bars; the system says where they stand.
@@ -171,8 +172,6 @@ struct SectionCell: Identifiable, Equatable {
     var badge: Int?
     var badgeWord = "waiting"
 }
-
-enum AppSection: String, Hashable, CaseIterable { case panes, inbox, mail, settings }
 
 /// The root: content, with the app's bars beside or under it.
 struct BarsRoot<Content: View>: View {

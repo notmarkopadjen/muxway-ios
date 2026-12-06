@@ -115,4 +115,18 @@ final class TileLayoutTests: XCTestCase {
         // Too little above the fold to hold a tile.
         XCTAssertNil(TileLayout.seat(height: h, fold: .init(frame: Tiles.Rect(x: 0, y: 40, w: 900, h: 20), active: true)))
     }
+
+    func testEverySplitHasABarBetweenNeighbours() {
+        let node: Node = .split(horizontal: true, children: [.leaf(index: 0), .split(horizontal: false, children: [.leaf(index: 1), .leaf(index: 2)], key: "r1")], key: "r")
+        let handles = TileLayout.handles(node, weights: ["r": [0.25, 0.75]])
+        XCTAssertEqual(handles.count, 2)
+        let root = handles.first { $0.key == "r" }
+        XCTAssertEqual(root?.at ?? 0, 0.25, accuracy: 0.0001)
+        XCTAssertEqual(root?.horizontal, true)
+        let inner = handles.first { $0.key == "r1" }
+        XCTAssertEqual(inner?.at ?? 0, 0.5, accuracy: 0.0001)
+        XCTAssertEqual(inner?.from ?? 0, 0.25, accuracy: 0.0001)
+        XCTAssertEqual(inner?.along ?? 0, 1, accuracy: 0.0001)
+        XCTAssertTrue(TileLayout.handles(.leaf(index: 0), weights: [:]).isEmpty)
+    }
 }

@@ -57,6 +57,8 @@ targets:
         NSMicrophoneUsageDescription: A clip you record is sent to your hub's transcriber and its words are put on the input line.
         NSLocalNetworkUsageDescription: A hub on your own network is reached directly.
         ITSAppUsesNonExemptEncryption: false
+        UIBackgroundModes: [fetch]
+        BGTaskSchedulerPermittedIdentifiers: [$(MUXWAY_BUNDLE_ID).refresh]
   MuxwayWatch:
     type: application
     platform: watchOS

@@ -112,4 +112,43 @@ public enum TileLayout {
         let sum = s.reduce(0, +)
         return sum > 0 ? s.map { $0 / sum } : Tiles.equal(count)
     }
+
+    /// A bar between two neighbours of a split, for dragging its shares: the split's key, how
+    /// many children it has, the child before the bar, and where the bar lies in fractions of
+    /// the area. `along` is the split's own length in fractions, which a drag's distance is of.
+    public struct Handle: Equatable, Hashable, Sendable {
+        public var key: String
+        public var count: Int
+        public var k: Int
+        /// The split lays its children side by side, so the bar stands upright.
+        public var horizontal: Bool
+        /// The bar's line: `x` (or `y`) is its place, the other pair its extent.
+        public var at: Double
+        public var from: Double
+        public var to: Double
+        public var along: Double
+    }
+
+    public static func handles(_ node: WindowLayout.Node, weights: [String: [Double]]) -> [Handle] {
+        var out: [Handle] = []
+        func walk(_ n: WindowLayout.Node, _ r: Tiles.Rect) {
+            guard case .split(let horizontal, let children, let key) = n else { return }
+            let f = normal(weights[key] ?? Tiles.equal(children.count), count: children.count)
+            var at = 0.0
+            for (i, c) in children.enumerated() {
+                let share = f[i]
+                let child = horizontal ? Tiles.Rect(x: r.x + at * r.w, y: r.y, w: share * r.w, h: r.h)
+                                       : Tiles.Rect(x: r.x, y: r.y + at * r.h, w: r.w, h: share * r.h)
+                walk(c, child)
+                at += share
+                if i < children.count - 1 && !key.isEmpty {
+                    out.append(horizontal
+                        ? Handle(key: key, count: children.count, k: i, horizontal: true, at: r.x + at * r.w, from: r.y, to: r.y + r.h, along: r.w)
+                        : Handle(key: key, count: children.count, k: i, horizontal: false, at: r.y + at * r.h, from: r.x, to: r.x + r.w, along: r.h))
+                }
+            }
+        }
+        walk(node, Tiles.Rect(x: 0, y: 0, w: 1, h: 1))
+        return out
+    }
 }
