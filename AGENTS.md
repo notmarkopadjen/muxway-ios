@@ -1,0 +1,224 @@
+# AGENTS.md: muxway-ios
+
+Rules for anyone, human or AI agent, working on this repository. Read all of it before changing anything.
+
+This is a client for [muxway](https://github.com/notmarkopadjen/muxway), which lets you reach your tmux sessions from anywhere: the iPhone app, made for iPhone Duo first, and its Apple Watch companion.
+
+## 1. Privacy: nothing personal ever reaches GitHub
+
+This repository is public. Git history is permanent: a value that was
+committed once can be recovered from history, forks and mirrors even after it
+is deleted. Treat every commit as published.
+
+Never commit, in code, comments, docs, tests, fixtures, screenshots, logs or
+commit messages:
+
+- host names, IP addresses, domains, ports or paths of any real machine
+- names, e-mail addresses, phone numbers or account names of real people
+- the names of private projects, services, companies or employers that use
+  this project
+- keys, tokens, passwords, certificates, session ids, cookies, TOTP secrets
+- real tmux pane content, real shell history, real agent transcripts
+- anything of an Apple account: a team id, a bundle id that names a person
+  or a company, a device identifier or serial, a provisioning profile, a
+  signing certificate, an APNs or App Store Connect key
+
+This includes the author and committer of every commit: commits carry
+the repository's configured identity, a GitHub noreply address, never a
+personal e-mail address. Do not override it with `-c user.email`,
+`--author` or the `GIT_AUTHOR_EMAIL` and `GIT_COMMITTER_EMAIL`
+variables; a worktree or clone without an identity is a reason to stop,
+not to invent one.
+
+Use placeholders instead: `hub.example.com`, `192.0.2.10` (RFC 5737),
+`2001:db8::1`, `alice`/`bob`, `+15555550100`, `<token>`,
+`com.example.muxway`, `ABCDE12345` for a team. Test fixtures are
+synthetic. Screenshots are taken against the test environment only, in a
+simulator.
+
+The Mac that builds and tests this client is the owner's own. Its
+account, its host names, its SSH destination and its paths are private
+like any other machine's: scripts read the destination from the
+environment, a run's logs have the home path replaced before they leave
+the run directory, and nothing from them is pasted into an issue, a
+pull request or a commit unread.
+
+**Before every push** run the pre-push check (`scripts/prepush-check.sh`,
+which needs [gitleaks](https://github.com/gitleaks/gitleaks) installed):
+it runs a secret scanner over the outgoing commits and a grep for the
+project's deny-list (`.denylist`, not committed, one pattern per line for
+the owner's own host names, domains, numbers and names). Then read the full
+diff yourself, the commit headers included: a deny-list match on an
+author or committer line is a finding. If anything slipped into a commit, do not push: rewrite the
+local history first. If it was already pushed, say so at once; rotating the
+secret is the fix, deleting the file is not.
+
+## 2. Security is the product
+
+A tmux session is a shell. Whoever can type into a pane controls that
+machine, so muxway is a remote shell service and is built like one.
+
+- Every connection is authenticated and encrypted. No plaintext transport
+  except to localhost, and no "trusted network" bypass.
+- Least privilege: a client token names which hosts and panes it may read
+  and which it may write. Read and write are separate grants.
+- Panes are opt-in. Nothing is exposed unless the host owner marked it.
+- Input is a narrow interface: text, and a fixed whitelist of named keys.
+  No raw escape sequences from clients.
+- Secrets are never logged, never echoed back, and compared in constant time.
+- Rate limits and lockouts on every authentication step.
+- Every write to a pane is audit-logged on the host: who, when, which pane,
+  how many bytes (not the content).
+- Dependencies are few, pinned and reviewed.
+- When in doubt, deny. A feature that weakens any of the above needs an
+  explicit decision by the owner, written down in the plan.
+
+For this client in particular:
+
+- A token lives in the Keychain, on this device only, never in
+  preferences, a file, a log, a widget's timeline, a notification or
+  iCloud.
+- No signing material ever enters the repository or a workflow's log:
+  no certificate, profile, team id or key. Signing is the owner's, done
+  with the owner's own account outside the repository.
+- A write that starts outside the app (a notification's action, the
+  watch, a widget, a link) is checked again against the last listing
+  before anything leaves the phone, and the watch writes only where the
+  owner allowed it.
+
+## 3. Open, documented architecture
+
+Third parties are meant to build their own clients. The API is the product's
+public face:
+
+- The protocol is specified in `docs/` (in the core repository) before or
+  together with the code that implements it, versioned, with examples.
+- Every flow is explained with a diagram. Use Mermaid in Markdown (GitHub
+  renders it): sequence diagrams for flows, state diagrams for lifecycles,
+  class or component diagrams for structure. Use an image only when Mermaid
+  cannot express it, and commit its source next to it.
+- Every feature has a page in `docs/features/` describing what it does, how
+  to use it, and its security considerations.
+- Docs are updated in the same commit as the behaviour they describe.
+
+## 4. Look and feel
+
+Retro and by Apple's guidelines at the same time (the owner's decision of
+2026-12-06). The two are kept apart by a rule:
+
+**The system carries the structure; retro is the theme.**
+
+- **Structure is Apple's.** Navigation, bars, sheets, menus, alerts,
+  lists, forms, text fields and gestures are the system's own components
+  (`TabView`, `NavigationSplitView`, `NavigationStack`, toolbar items,
+  sheets, `List`, `Form`, `Menu`), laid out by size class and never by
+  device, pose or orientation. On iPhone Duo the system moves the bars to
+  the side, keeps controls out of the fold and avoids the cameras; it
+  does that only for its own components. So: no custom bar, no custom
+  tab bar, no custom navigation, no custom sheet. A toolbar item has a
+  symbol and a title. Dynamic Type, Bold Text, VoiceOver, Increase
+  Contrast, Reduce Motion and Reduce Transparency work everywhere.
+- **Retro is the family's.** Monospace type, phosphor amber or green on
+  near-black and the paper variant, sharp, dense, the family's glyphs
+  and words. It is applied only through what the system components let
+  an app set: the accent colour, fonts, the colour scheme, list and row
+  styles and backgrounds, the content under the bars, custom symbols.
+  Inside a pane, which is the app's own content, retro is whole: the
+  terminal's font, its colours, its box drawing.
+- **What stays the system's** even where an API could bend it: the
+  material, shape and corner radii of bars, sheets, menus and alerts,
+  where the system puts them, the keyboard, the status bar and the
+  Dynamic Island. A retro idea that needs one of these changed is not
+  done; it is written into the plan as a question for the owner.
+- Paper is the light appearance and phosphor the dark one, so the app
+  follows the system's appearance setting; amber or green is the
+  owner's choice of phosphor.
+- Every pair of text and background colours of a theme meets 4.5:1, and
+  a test says so. Text that carries meaning is never smaller than the
+  platform's minimum, whatever the font.
+- On the watch retro is native as on every small screen: respect the
+  device. A complication is drawn by whatever face holds it, in the
+  face's tint; meaning is in the glyph and the word, never in a colour
+  alone.
+
+How far the theme goes inside these limits (the levels A, B and C) is in
+`docs/plans/2026-12-06-ios-client.md`, section 2.7, with what each system
+component lets an app set.
+
+The clients are one product. The core repository's `docs/ui-guideline.md`
+(https://github.com/notmarkopadjen/muxway/blob/main/docs/ui-guideline.md)
+says what every client shows (naming, the lens, the pane list, the pane
+view with its strip and tiles, the look, and which action each key or
+gesture triggers), what is web-only, what is Android-only and what is
+iOS-only. A change to a shared feature starts there and is made in every
+client that has it, this one included; a gesture is added to its table
+before it is bound here.
+
+## 5. How work is done
+
+Every feature follows `docs/templates/feature.md`:
+
+1. **Plan.** Write the plan from the template and present it in the console
+   for the owner to review: goal, design, API changes, diagrams, security
+   analysis, test plan. No code before the plan is approved.
+2. **Implement** the approved plan. Small commits, each building and passing
+   tests.
+3. **Local review.** Review the full diff against the plan, the security
+   rules and the privacy rules above, and fix what is found.
+4. **End-to-end tests.** Write and run them (section 6). A feature is not
+   done until its end-to-end tests pass and the run is recorded.
+5. **Docs.** Feature page, protocol changes and diagrams updated.
+
+Every change goes through a pull request. `main` takes no direct pushes
+and merges only after the end-to-end run has passed.
+
+Say what was not run. Code for the app and the watch cannot be compiled
+on a machine without Xcode: a change written there is unbuilt until a
+macOS run has built it, and its pull request says so in those words.
+
+## 6. Testing
+
+End-to-end tests carry the most weight, and security tests are first among
+them. Every feature's test plan has a security section: authentication
+missing, wrong or expired; a token used beyond its grants; replay; injection
+through pane names, text and keys; oversized and malformed input; rate
+limits; and that no secret appears in any response or log.
+
+- End-to-end tests run the real binaries against a throwaway tmux server and
+  a test hub, never against a real machine.
+- The protocol package is tested with `swift test` on Linux and on macOS
+  against a hub built from the core checkout. UI tests are XCUITest on
+  simulators (an iPhone, iPhone Duo, an Apple Watch) on the Mac, against
+  the throwaway hub on the Linux machine, reached through a loopback
+  port the run's own SSH session forwards.
+- Every run writes a run directory: `summary.md`, `results.xml`, the log
+  of every component, the secret search's result, and for UI tests a
+  screenshot at each step and on failure.
+- Every run is recorded as a test run: a GitHub issue labelled `test-run`
+  (see `docs/testing.md`), with its date, commit, environment, result per
+  test, and links to the logs and screenshots.
+- **The Mac is reached over SSH, never through GitHub.** Builds and
+  simulator tests are started there by the owner's agent, in a clone
+  under the account's `~/sources`, one run at a time. A run installs
+  nothing, downloads nothing and changes no setting on the Mac, creates
+  only simulators of its own and deletes them, builds unsigned, and
+  never touches a signing identity. No self-hosted runner is ever
+  registered for this repository: it is public and the Mac is personal.
+  Workflows run on GitHub's own runners only, hold no secret, and build
+  nothing but the protocol package unless hosted macOS runners are
+  added by a plan.
+
+## 7. This repository
+
+The iPhone and Apple Watch client for muxway. It speaks only the published
+muxway protocol (see the `muxway` repository's `docs/protocol/`), version
+1: every request goes to `/v1/...` and nowhere else.
+
+**Nothing is built yet.** The repository holds the founding plan,
+`docs/plans/2026-12-06-ios-client.md`, which waits for the owner's
+approval. This section is rewritten by the phase that adds the first
+code.
+
+- `docs/plans/` holds the plans; `docs/templates/feature.md` is the
+  template every plan follows.
+- `scripts/prepush-check.sh` is the pre-push check of section 1.

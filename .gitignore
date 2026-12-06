@@ -1,0 +1,39 @@
+# Local only, never committed
+.denylist
+.env
+.env.*
+*.pem
+*.key
+/test-runs/
+/tmp/
+.claude/
+
+# Signing material: never in the repository (AGENTS.md section 2)
+*.p8
+*.p12
+*.cer
+*.certSigningRequest
+*.mobileprovision
+*.provisionprofile
+ExportOptions.plist
+AuthKey_*
+
+# Swift Package Manager
+.build/
+.swiftpm/
+Packages/*/.build/
+Packages/*/.swiftpm/
+
+# Xcode
+DerivedData/
+build/
+xcuserdata/
+*.xcuserstate
+*.xcscmblueprint
+*.xccheckout
+*.xcresult
+*.ipa
+*.dSYM
+*.dSYM.zip
+*.hmap
+.DS_Store
