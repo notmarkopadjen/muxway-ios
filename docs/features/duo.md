@@ -120,10 +120,13 @@ part (tests / failed / skipped):
   rounds before (25 / 0 / 8 each, as on 27.2) and are no longer part of
   a round (`MUXWAY_COMPARE=1` asks for them).
 - **Open, part-folded: now and then the app does not come to rest.**
-  In three of ten part-folded runs on 2026-12-07 XCUITest waited its
+  In four of ten part-folded runs on 2026-12-07 XCUITest waited its
   whole 60 s for the app to idle ("App animations complete notification
-  not received") and went on: twice after the zsh pane was opened with
-  the fold upright, once after a turn. One run had it at every step
+  not received") and went on: after the zsh pane was opened with the
+  fold upright, after a turn, and in the two-tile hub test. All four
+  were after the change to one deck (`e360c87`); the two part-folded
+  runs before it had none, which is too few to blame the change and
+  enough to look there first. One run had it at every step
   from one test on, relaunches included, and was stopped; the same
   tests alone, right after, had none. No test fails by it; it costs a
   minute each time. Whether it is the app (something redrawn without
