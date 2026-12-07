@@ -263,6 +263,52 @@ final class FlowTests: XCTestCase {
         return true
     }
 
+    /// The hinge's angle in radians as the SDK reports it, or nil where there is no such API.
+    private var hingeAngle: Double? {
+        let device = XCUIDevice.shared
+        guard device.responds(to: Selector(("hinge"))), let hinge = device.value(forKey: "hinge") as? NSObject else { return nil }
+        return (hinge.value(forKey: "angle") as? NSNumber)?.doubleValue
+    }
+
+    /// Moves the hinge to `radians` in steps, not in one jump, and says what angle it read back.
+    private func sweepHinge(to radians: Double) throws -> Double {
+        guard let from = hingeAngle else { throw XCTSkip("this SDK or device has no XCUIDevice.hinge") }
+        let steps = 12
+        for i in 1...steps {
+            XCTAssertTrue(setHinge(radians: from + (radians - from) * Double(i) / Double(steps)))
+            _ = XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(value: false), object: nil)], timeout: 0.25)
+        }
+        _ = XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(value: false), object: nil)], timeout: 3)
+        return hingeAngle ?? -1
+    }
+
+    private func note(_ name: String, _ text: String) {
+        let attachment = XCTAttachment(string: text)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        if let dir = ProcessInfo.processInfo.environment["MUXWAY_SHOTS"], !dir.isEmpty {
+            try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+            try? text.write(toFile: dir + "/\(name).txt", atomically: true, encoding: .utf8)
+        }
+    }
+
+    /// The proof that a script can open and close the simulator: run one step at a time by
+    /// scripts/mac-hinge-proof.sh (`MUXWAY_HINGE` names the step), which looks at the displays
+    /// from outside between the steps. Skipped in every ordinary run.
+    func testHingeStep() throws {
+        let step = ProcessInfo.processInfo.environment["MUXWAY_HINGE"] ?? ""
+        try XCTSkipIf(step.isEmpty, "not a hinge proof run")
+        let before = hingeAngle
+        let target: Double = step == "open" ? .pi : step == "half" ? .pi * 130 / 180 : 0
+        let after = try sweepHinge(to: target)
+        launch(["-fixture", "demo", "-screen", "tiles"])
+        _ = wait("tile.alice-laptop/work/1.0")
+        let w = app.windows.firstMatch.frame
+        note("hinge-\(step)", "step \(step): angle before \(before.map { String($0) } ?? "nil"), asked \(target), read back \(after), window \(Int(w.width))x\(Int(w.height)), list beside the pane: \(element(shell).exists && element("pane.content").exists)")
+        XCTAssertEqual(after, target, accuracy: 0.05)
+    }
+
     func testOpenTheListStandsBesideThePaneAndThereIsNothingToGoBackTo() throws {
         try XCTSkipUnless(open, "not the open configuration")
         launch(["-fixture", "demo", "-screen", "pane"])
