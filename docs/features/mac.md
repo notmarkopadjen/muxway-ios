@@ -65,6 +65,14 @@ on the Mac. It is used through `DEVELOPER_DIR` for the run's own
 commands, and the selected Xcode stays as it is. Without them the
 poses are skipped with a warning; the rest of the Mac half runs.
 
+A round is the packages' tests on macOS, the watch app's build, iPhone
+18 Pro, the folded Duo, and the two poses. `MUXWAY_CONFIGS` names a
+part of the first four (`package`, `watch`, `iphone`, `duo`), which is
+how the hosted workflow runs the two simulators as two jobs;
+`MUXWAY_COMPARE=1` adds the iPhone and the folded Duo on the iOS 27.3
+runtime, which two rounds showed to behave as 27.2 does and a round no
+longer runs by default.
+
 ## What a run never does there
 
 - It works only in the clone. It installs nothing, downloads nothing

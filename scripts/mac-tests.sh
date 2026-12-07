@@ -12,6 +12,11 @@
 # MUXWAY_ONLY=hub runs only the test that needs that hub, on the iPhone simulator;
 # MUXWAY_ONLY=open only the open and part-folded configurations. MUXWAY_TESTS=<name>,<name>
 # runs only those tests of FlowTests, in every configuration the run has.
+# MUXWAY_CONFIGS=<name>,<name> names what the run does of `package` (the packages' tests on
+# macOS), `watch` (the watch app's build), `iphone` and `duo` (the UI tests on each simulator);
+# unset, all four. The hosted workflow runs the two simulators as two jobs with it.
+# MUXWAY_COMPARE=1 adds the iPhone and the folded Duo on the newer runtime (iphone-27-3,
+# duo-27-3) to a run that has the poses: off by default, since two rounds showed no difference.
 # MUXWAY_SYSLOG=1 keeps the simulators' system log about the app (logs/system-<name>.log),
 # in a run without a hub only.
 set -uo pipefail
@@ -31,10 +36,16 @@ if [ -f "$out/hub.env" ]; then
     rm -f "$out/hub.env"
 fi
 
+configs=${MUXWAY_CONFIGS:-package,watch,iphone,duo}
+for c in ${configs//,/ }; do
+    case "$c" in package|watch|iphone|duo) ;; *) echo "not a configuration: $c (package, watch, iphone, duo)" >&2; exit 1 ;; esac
+done
+want() { case ",$configs," in *",$1,"*) return 0 ;; esac; return 1; }
+
 scripts/xcodegen.sh > "$out/logs/xcodegen.log" 2>&1 || { echo "xcodegen failed" >> "$out/logs/xcodegen.log"; status=1; }
 
 # 1. The package on macOS: Apple's URLSession is another implementation than Linux's.
-if [ "${MUXWAY_ONLY:-}" != hub ] && [ "${MUXWAY_ONLY:-}" != open ]; then
+if want package && [ "${MUXWAY_ONLY:-}" != hub ] && [ "${MUXWAY_ONLY:-}" != open ]; then
     (cd Packages/MuxwayProtocol && swift test) > "$out/logs/swift-macos.log" 2>&1 || status=1
     # This toolchain's --xunit-output leaves XCTest out: the results are read from the log.
     python3 scripts/xctest-log-junit.py macos "$out/logs/swift-macos.log" "$out/xunit/package-macos.xml" || status=1
@@ -62,8 +73,8 @@ trap cleanup EXIT
 if [ -z "$runtime" ]; then
     echo "skipped: no iOS 27 simulator runtime on this Mac" > "$out/ui-skipped.txt"
 else
-    phone=$(xcrun simctl create "muxway-$id-phone" "com.apple.CoreSimulator.SimDeviceType.$phone_type" "$runtime" 2>>"$out/logs/simctl.log")
-    duo=$(xcrun simctl create "muxway-$id-duo" "com.apple.CoreSimulator.SimDeviceType.$duo_type" "$duo_runtime" 2>>"$out/logs/simctl.log")
+    want iphone && phone=$(xcrun simctl create "muxway-$id-phone" "com.apple.CoreSimulator.SimDeviceType.$phone_type" "$runtime" 2>>"$out/logs/simctl.log")
+    want duo && duo=$(xcrun simctl create "muxway-$id-duo" "com.apple.CoreSimulator.SimDeviceType.$duo_type" "$duo_runtime" 2>>"$out/logs/simctl.log")
     note "simulators: $phone_type ($runtime), $duo_type ($duo_runtime)"
 fi
 
@@ -86,10 +97,10 @@ build || { status=1; grep -E "error:|BUILD" "$out/logs/xcodebuild-build.log" | s
 
 # The watch app and its widgets are built for the watch simulator's SDK; they run only where a
 # watchOS 27 runtime is installed.
-xcodebuild build -project Muxway.xcodeproj -scheme MuxwayWatch -configuration Debug \
+want watch && { xcodebuild build -project Muxway.xcodeproj -scheme MuxwayWatch -configuration Debug \
     -destination "generic/platform=watchOS Simulator" -derivedDataPath "$derived" \
     CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- > "$out/logs/xcodebuild-watch.log" 2>&1 \
-    || { status=1; grep -E "error:|BUILD" "$out/logs/xcodebuild-watch.log" | sort -u | head -60 > "$out/logs/watch-build-errors.txt"; }
+    || { status=1; grep -E "error:|BUILD" "$out/logs/xcodebuild-watch.log" | sort -u | head -60 > "$out/logs/watch-build-errors.txt"; }; }
 
 run_tests() { # <name> <device id> <extra xcodebuild arguments...>
     local name=$1 device=$2; shift 2
@@ -153,8 +164,8 @@ fi
 # 27.2 runtime answers "Getting hinge angle is unsupported on this device". MUXWAY_XCODE_BETA
 # names that Xcode; it is used through DEVELOPER_DIR for these commands alone and the machine's
 # selected Xcode is not touched. Where it or the runtime is missing (the hosted runner too) the
-# configurations are skipped and the summary says why. The same build also runs the iPhone and
-# the folded Duo suites on the 27.3 runtime, to tell the two SDKs apart.
+# configurations are skipped and the summary says why. With MUXWAY_COMPARE=1 the same build
+# also runs the iPhone and the folded Duo suites on the 27.3 runtime, to tell the two SDKs apart.
 beta=${MUXWAY_XCODE_BETA:-}
 beta_devs=""
 beta_cleanup() { for d in $beta_devs; do xcrun simctl shutdown "$d" >/dev/null 2>&1; xcrun simctl delete "$d" >/dev/null 2>&1; done; }
@@ -207,7 +218,7 @@ else
             }
             case ",$poses," in *,open,*) run_beta duo-open "$duo_type" -skip-testing:MuxwayTests ;; esac
             case ",$poses," in *,half,*) run_beta duo-half "$duo_type" -skip-testing:MuxwayTests ;; esac
-            if [ "${MUXWAY_ONLY:-}" != open ]; then
+            if [ "${MUXWAY_ONLY:-}" != open ] && [ "${MUXWAY_COMPARE:-}" = 1 ]; then
                 run_beta iphone-27-3 "$phone_type"
                 run_beta duo-27-3 "$duo_type" -skip-testing:MuxwayTests
             fi

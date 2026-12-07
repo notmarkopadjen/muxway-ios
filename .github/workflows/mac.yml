@@ -6,10 +6,16 @@ name: mac
 # the workflow holds no secret. The UI tests that need a throwaway hub are skipped here (the
 # image has no tmux and nothing unpinned is installed): the Linux job covers the hub end to
 # end, and the owner's Mac runs that test through a forwarded port.
+#
+# A change to documents alone does not start it (paths-ignore): nothing it builds or runs reads
+# them. If `mac` is ever made a required check, a pull request of documents alone would wait for
+# a check that never reports; docs/testing.md says what to do then.
 on:
   push:
     branches: [main]
+    paths-ignore: ['docs/**', '**/*.md', 'LICENSE']
   pull_request:
+    paths-ignore: ['docs/**', '**/*.md', 'LICENSE']
   workflow_dispatch:
 
 permissions:
@@ -21,11 +27,25 @@ concurrency:
 
 jobs:
   mac:
+    # The two simulators as two jobs side by side, each on a runner of its own: as one job they
+    # took 52 minutes on 2026-12-07 (XcodeGen 3 when its cache missed, the packages' tests and
+    # the build 3, the iPhone's two boots and warm-up 11 and its tests 9, the Duo's 15 and 8.5).
+    # The packages' tests and the watch app's build run once, in the iPhone's job. The
+    # workflow's concurrency group is the run's, so the two never cancel each other.
+    name: mac (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: iphone
+            configs: package,watch,iphone
+          - name: duo
+            configs: duo
     # The image with Xcode 27: arm64, the iOS 27.2 runtimes (iPhone Duo's included) and watchOS 27.2.
     runs-on: xcode-27
-    # The build and the two simulators' suites took 46 to 52 minutes on 2026-12-07 with 23 UI
-    # tests a simulator, and ran into a limit of 55 with 25: the limits leave a third in hand.
-    timeout-minutes: 100
+    # By those times the iPhone's job is about 26 minutes and the Duo's about 29, with XcodeGen
+    # built from source: the step has 40 and the job 50, a third in hand.
+    timeout-minutes: 50
     env:
       # The image's default is Xcode 27.1; the Duo APIs this app uses are built with 27.2.
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
@@ -47,14 +67,17 @@ jobs:
 
       - name: Build, and test on the simulators
         id: run
-        timeout-minutes: 75
+        timeout-minutes: 40
+        env:
+          MUXWAY_CONFIGS: ${{ matrix.configs }}
+          RUN_NAME: ${{ matrix.name }}
         run: |
           echo "suite=yes" >> "$GITHUB_OUTPUT"
           # A hosted runner's simulators are several times slower than a Mac on a desk: they
           # are booted twice and the app is launched once before the tests (MUXWAY_WARM).
           # MUXWAY_SYSLOG keeps what the simulator's system said about starting and ending the
           # app: a launch that fails with "Failed to terminate" says nothing in the app's own log.
-          MUXWAY_WARM=1 MUXWAY_SYSLOG=1 scripts/mac-tests.sh "ci-${GITHUB_RUN_ID}"
+          MUXWAY_WARM=1 MUXWAY_SYSLOG=1 scripts/mac-tests.sh "ci-${GITHUB_RUN_ID}-${RUN_NAME}"
 
       # Nothing leaves the runner unread: the run's secrets (none are made here) and anything
       # that looks like a machine's own path are searched for first, and only a clean run
@@ -63,8 +86,10 @@ jobs:
         id: check
         if: always() && steps.run.outputs.suite == 'yes'
         timeout-minutes: 5
+        env:
+          RUN_NAME: ${{ matrix.name }}
         run: |
-          run="test-runs/ci-${GITHUB_RUN_ID}"
+          run="test-runs/ci-${GITHUB_RUN_ID}-${RUN_NAME}"
           mkdir -p "$run/xunit"
           python3 scripts/check-run.py "$run"
           echo "clean=yes" >> "$GITHUB_OUTPUT"
@@ -76,6 +101,6 @@ jobs:
         timeout-minutes: 10
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: mac-run-${{ github.run_id }}
+          name: mac-run-${{ github.run_id }}-${{ matrix.name }}
           path: test-runs/
           retention-days: 30

@@ -6,8 +6,8 @@
 #   scripts/mac-run.sh <run directory> <core binary>
 # MUXWAY_MAC is the SSH destination; it is the owner's own and is read from the environment
 # only. MUXWAY_MAC_XCODE_BETA is the path, on the Mac, of an Xcode with the hinge API, for the
-# open and part-folded configurations (see scripts/mac-tests.sh). MUXWAY_ONLY and MUXWAY_TESTS are
-# handed to that script as they are. MUXWAY_MAC_DIR is the clone there (default: sources/muxway-ios under the account's home).
+# open and part-folded configurations (see scripts/mac-tests.sh). MUXWAY_ONLY, MUXWAY_TESTS,
+# MUXWAY_CONFIGS and MUXWAY_COMPARE are handed to that script as they are. MUXWAY_MAC_DIR is the clone there (default: sources/muxway-ios under the account's home).
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 run=${1:?run directory}; bin=${2:?core binary}
@@ -33,7 +33,7 @@ status=0
 # -R binds the Mac's loopback only; the simulator shares it, so the app under test reaches the
 # hub here at http://127.0.0.1:<port>, which a debug build alone accepts.
 ssh "${ssh_opts[@]}" -o ExitOnForwardFailure=yes -R "127.0.0.1:$port:127.0.0.1:$port" "$mac" \
-    "cd '$clone' && MUXWAY_ONLY='${MUXWAY_ONLY:-}' MUXWAY_TESTS='${MUXWAY_TESTS:-}' MUXWAY_DUO_POSES='${MUXWAY_DUO_POSES:-}' MUXWAY_XCODE_BETA=\"${MUXWAY_MAC_XCODE_BETA:-}\" scripts/mac-tests.sh '$id'" > "$run/logs/mac-run.log" 2>&1 || status=$?
+    "cd '$clone' && MUXWAY_ONLY='${MUXWAY_ONLY:-}' MUXWAY_TESTS='${MUXWAY_TESTS:-}' MUXWAY_CONFIGS='${MUXWAY_CONFIGS:-}' MUXWAY_COMPARE='${MUXWAY_COMPARE:-}' MUXWAY_DUO_POSES='${MUXWAY_DUO_POSES:-}' MUXWAY_XCODE_BETA=\"${MUXWAY_MAC_XCODE_BETA:-}\" scripts/mac-tests.sh '$id'" > "$run/logs/mac-run.log" 2>&1 || status=$?
 scripts/test-hub.sh stop "$run"
 
 mkdir -p "$run/mac"

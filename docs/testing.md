@@ -138,9 +138,24 @@ runner of the owner's. Every step has its own time limit.
   on the pin), the app, the watch app and the widgets built unsigned
   for the simulator, the packages' tests on macOS, and the UI tests on
   an iPhone and a folded iPhone Duo simulator the run creates and
-  deletes. Then `scripts/check-run.py` searches the run directory, and
-  only a clean one is kept as an artifact (results, logs, screenshots)
-  for 30 days. A newer push cancels a run it supersedes.
+  deletes. The two simulators are two jobs side by side, `mac (iphone)`
+  and `mac (duo)`, each on a runner of its own
+  (`MUXWAY_CONFIGS=package,watch,iphone` and `MUXWAY_CONFIGS=duo`): the
+  packages' tests and the watch app's build run once, in the iPhone's
+  job, and each job builds the app for itself. In each,
+  `scripts/check-run.py` searches the run directory, and only a clean
+  one is kept as an artifact (`mac-run-<run>-iphone`, `mac-run-<run>-duo`:
+  results, logs, screenshots) for 30 days. A newer push cancels a run
+  it supersedes; the two jobs of one run never cancel each other.
+
+**A change to documents alone does not start `mac`** (`paths-ignore`:
+`docs/**`, any `*.md`, `LICENSE`): nothing it builds or runs reads
+them. `e2e` still runs on every change (it takes three minutes). The
+trap: if `mac (iphone)` and `mac (duo)` are ever made required checks
+of the branch, a pull request that changes documents alone waits for
+checks that never report. Then either the requirement names `e2e`
+alone, or the filter moves from the workflow's trigger into its jobs,
+so that the workflow starts and its jobs report as skipped.
 
 The hosted simulators are several times slower than a Mac on a desk.
 The job boots each one twice and launches the app once before the
@@ -150,8 +165,12 @@ resolve an element from one snapshot of the app's tree, never with
 element and one attribute at a time, and on the hosted runner such
 walks timed out ("Timed out while evaluating UI query").
 
-The job takes about fifty minutes, most of it the simulators; its
-build-and-test step has 75 minutes. A step that runs into its limit
+As one job the two simulators took 52 minutes (2026-12-07, at
+`97e08c9`): XcodeGen from source 3 when its cache missed, the packages'
+tests and the build 3, the iPhone's two boots and warm-up 11 and its
+tests 9, the Duo's 15 and 8.5. As two jobs that is about 26 and 29
+minutes side by side; each job's build-and-test step has 40 minutes
+and the job 50. The warm-up is as long as it was. A step that runs into its limit
 leaves no artifact: the run directory is scrubbed of the runner's paths
 only when the script ends, and an unscrubbed one is not kept.
 
@@ -192,7 +211,34 @@ are skipped with a warning and the reason. What the pose runs found,
 and what is still open, is in [features/duo.md](features/duo.md).
 
 `MUXWAY_TESTS=<name>,<name>` runs only those tests of `FlowTests`, in
-every configuration the run has; `MUXWAY_ONLY=open` only the two poses.
+every configuration the run has; `MUXWAY_ONLY=open` only the two poses;
+`MUXWAY_CONFIGS=<name>,<name>` names what else the run does (`package`,
+`watch`, `iphone`, `duo`; all four when unset).
+
+A round on the owner's Mac is the packages, iPhone 18 Pro, the folded
+Duo, `duo-open` and `duo-half`. The iPhone and the folded Duo on the
+iOS 27.3 runtime as well (`iphone-27-3`, `duo-27-3`) showed no
+difference from 27.2 in two rounds and are no longer part of it;
+`MUXWAY_COMPARE=1` asks for them.
+
+**Where a UI test's time goes.** The slowest hosted tests were not
+waiting for anything that never came, and had no fixed sleep: the time
+was XCUITest's own work on a slow machine. `XCUIElement.tap()` looks
+the element up, searches the system for anything in its way and then
+presses; for one list row in one hosted run those took 11, 31 and 22 s
+(`testOpeningAPaneTypingAndGoingBack`, 161 s on the iPhone there and
+28 s on the Duo beside it, so much of it is the runner's moment). A
+press by the element's coordinate was tried and is not used: it does
+the same lookup and search and three lookups more, and on the owner's
+Mac it made each of the four slowest tests 1 to 4 s slower. What the
+tests themselves spent was one second in every wait for an element
+that was already there (`waitForExistence` looks for the first time a
+second after it is called): `wait(_:)` now asks once before it waits.
+The package's `testADeadServerIsOffline` took 40 s there (8 s on the
+owner's Mac, 0.007 s on Linux): Apple's URLSession does not give a
+refused loopback connection up at once, and the wait ended with the
+request's own 40 s limit. The test's request now has 3 s; the answer
+it checks is the same.
 
 **A trap on a long-lived clone.** Stale static products of
 `MuxwayProtocol` and `MuxwayShared` in `build/DerivedData` made the app

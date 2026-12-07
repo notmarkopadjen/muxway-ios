@@ -1261,6 +1261,20 @@ is not:
   `logs/system-<simulator>.log`), so the next such failure says what
   the terminate ran into. Nothing was retried, skipped or removed.
 
+At `97e08c9` both checks were green (`mac`: 494 tests, 0 failed, 92
+skipped, 52 minutes), and at the next commit, `45dc0a1`, which changed
+two documents and nothing else, `mac` failed again: 494 tests, 1
+failed, `testTheInboxAnswersAQuestionAndParksAPane` on the folded Duo,
+"Failed to get matching snapshots: Timed out while evaluating UI
+query" at its first wait after the launch. So the hosted folded Duo is
+not steady, whatever the commit. That run kept the system log: the app
+answered the runner's first snapshot in 3.9 s and its main thread
+"responded in time" 20 s later, and the simulator's system reported no
+jetsam, watchdog or termination in those seconds. Where the other 50 s
+went is not established; it is not in the app. From the commit after
+`45dc0a1` the two simulators run as two jobs on two runners, which was
+done for the time it takes, not as a cure.
+
 Runs on `main` are recorded as `test-run` issues by the workflow; this
 run is recorded with `scripts/record-run.sh` once the pull request's
 checks are green.
