@@ -135,58 +135,121 @@ func waitFor(_ what: String, seconds: Int = 15, ok: () async throws -> Bool) asy
     throw E2EFailure("timed out waiting for \(what)")
 }
 
-/// Sets `p` up to run `argv` with every inherited descriptor above 2 closed first. On Linux
-/// Foundation learns of a child's end through a descriptor the child inherits; a child that
-/// leaves a daemon behind (tmux starting its server, the agent starting a session) hands it
-/// on, and the end is never seen. A shell closes them before the command starts.
-func detached(_ p: Process, _ argv: [String]) {
+/// A child process, started and watched with `posix_spawn` and `waitpid`. Foundation's
+/// `Process` is not used: on Linux it learns of a child's end through a descriptor the child
+/// inherits and a run loop on the launching thread, and inside this suite its
+/// `waitUntilExit` stopped returning once a long-lived child (the hub) was running.
+final class Child: @unchecked Sendable {
+    let processIdentifier: pid_t
+    private let lock = NSLock()
+    private var status: Int32?
+
+    fileprivate init(_ pid: pid_t) { processIdentifier = pid }
+
+    /// The exit code once the child has ended (128 + the signal for one that was killed), else nil.
+    func poll() -> Int32? {
+        lock.lock(); defer { lock.unlock() }
+        if let status { return status }
+        var raw: Int32 = 0
+        let r = waitpid(processIdentifier, &raw, WNOHANG)
+        if r == processIdentifier {
+            status = raw & 0x7f == 0 ? (raw >> 8) & 0xff : 128 + (raw & 0x7f)
+        } else if r < 0 && errno == ECHILD {
+            status = -1
+        }
+        return status
+    }
+
+    var isRunning: Bool { poll() == nil }
+    var terminationStatus: Int32 { poll() ?? -1 }
+    func terminate() { kill(processIdentifier, SIGTERM) }
+
+    /// Waits for the end; false when the deadline passed first.
+    func wait(seconds: TimeInterval) -> Bool {
+        let until = Date().addingTimeInterval(seconds)
+        while isRunning {
+            if Date() >= until { return false }
+            usleep(20_000)
+        }
+        return true
+    }
+}
+
+/// Starts `argv` with its output on the two descriptors and nothing on its input. A shell
+/// closes every other inherited descriptor first, so a daemon the command leaves behind (tmux
+/// starting its server, the agent starting a session) holds nothing of the test runner's:
+/// neither a pipe someone reads to its end, nor the runner's own output.
+func launch(_ argv: [String], env extra: [String: String] = [:], out: Int32, err: Int32) throws -> Child {
     let prelude = "if [ -d /proc/$$/fd ]; then for f in /proc/$$/fd/*; do n=${f##*/}; case $n in 0|1|2|255) ;; *) eval \"exec $n>&-\" 2>/dev/null ;; esac; done; fi; exec \"$@\""
-    p.executableURL = URL(fileURLWithPath: "/bin/bash")
-    p.arguments = ["-c", prelude, "sh"] + argv
+    let args = ["/bin/bash", "-c", prelude, "sh"] + (argv.first?.hasPrefix("/") == true ? argv : ["/usr/bin/env"] + argv)
+    var environment = ProcessInfo.processInfo.environment
+    // The suite's tmux servers are its own: nothing of a tmux the runner may sit in is passed on.
+    environment["TMUX"] = nil
+    environment["TMUX_PANE"] = nil
+    for (k, v) in extra { environment[k] = v }
+    #if canImport(Glibc)
+    var actions = posix_spawn_file_actions_t()
+    #else
+    var actions: posix_spawn_file_actions_t?
+    #endif
+    posix_spawn_file_actions_init(&actions)
+    defer { posix_spawn_file_actions_destroy(&actions) }
+    posix_spawn_file_actions_addopen(&actions, 0, "/dev/null", O_RDONLY, 0)
+    posix_spawn_file_actions_adddup2(&actions, out, 1)
+    posix_spawn_file_actions_adddup2(&actions, err, 2)
+    var cArgs: [UnsafeMutablePointer<CChar>?] = args.map { strdup($0) } + [nil]
+    var cEnv: [UnsafeMutablePointer<CChar>?] = environment.map { strdup("\($0.key)=\($0.value)") } + [nil]
+    defer {
+        for p in cArgs { free(p) }
+        for p in cEnv { free(p) }
+    }
+    var pid: pid_t = 0
+    let rc = posix_spawn(&pid, "/bin/bash", &actions, nil, &cArgs, &cEnv)
+    if rc != 0 { throw E2EFailure("could not start \(argv.first ?? "?"): errno \(rc)") }
+    return Child(pid)
 }
 
 /// One command run to its end: its exit code and what it printed. A name that is no path is
 /// looked up on the PATH. With `merge` the errors come on the output, as a terminal shows them.
-func exec(_ argv: [String], env extra: [String: String] = [:], merge: Bool = false) throws -> (status: Int32, out: String, err: String) {
-    guard let first = argv.first else { throw E2EFailure("nothing to run") }
-    let p = Process()
-    _ = first
-    detached(p, argv)
-    if !extra.isEmpty { p.environment = ProcessInfo.processInfo.environment.merging(extra) { _, new in new } }
-    // Output goes to files, not pipes: a command that leaves a daemon behind (tmux starting its
-    // server) hands the daemon its pipes, and a read to the end of one would never return.
+/// A command that has not ended after `seconds` is killed and the call fails, saying which.
+func exec(_ argv: [String], env extra: [String: String] = [:], merge: Bool = false, seconds: TimeInterval = 30) throws -> (status: Int32, out: String, err: String) {
+    guard argv.first != nil else { throw E2EFailure("nothing to run") }
+    // Output goes to files, not pipes: nothing has to be read while the command runs.
     let base = FileManager.default.temporaryDirectory.appendingPathComponent("mxw-exec-\(UUID().uuidString)")
     let outFile = base.appendingPathExtension("out"), errFile = base.appendingPathExtension("err")
-    FileManager.default.createFile(atPath: outFile.path, contents: nil)
-    FileManager.default.createFile(atPath: errFile.path, contents: nil)
+    let outFd = open(outFile.path, O_WRONLY | O_CREAT | O_TRUNC, 0o600)
+    let errFd = merge ? outFd : open(errFile.path, O_WRONLY | O_CREAT | O_TRUNC, 0o600)
     defer {
+        close(outFd)
+        if !merge { close(errFd) }
         try? FileManager.default.removeItem(at: outFile)
         try? FileManager.default.removeItem(at: errFile)
     }
-    let out = try FileHandle(forWritingTo: outFile)
-    let err = merge ? out : try FileHandle(forWritingTo: errFile)
-    p.standardInput = FileHandle.nullDevice
-    p.standardOutput = out
-    p.standardError = err
-    try p.run()
-    p.waitUntilExit()
-    try? out.close()
-    if !merge { try? err.close() }
+    guard outFd >= 0, errFd >= 0 else { throw E2EFailure("no file for the output of \(argv[0])") }
+    let child = try launch(argv, env: extra, out: outFd, err: errFd)
+    if !child.wait(seconds: seconds) {
+        kill(child.processIdentifier, SIGKILL)
+        _ = child.wait(seconds: 5)
+        throw E2EFailure("\(argv.prefix(4).joined(separator: " ")) had not ended after \(Int(seconds)) s")
+    }
     let printed = (try? Data(contentsOf: outFile)) ?? Data()
     let errors = (try? Data(contentsOf: errFile)) ?? Data()
-    return (p.terminationStatus, String(decoding: printed, as: UTF8.self), String(decoding: errors, as: UTF8.self))
+    return (child.terminationStatus, String(decoding: printed, as: UTF8.self), String(decoding: errors, as: UTF8.self))
 }
 
 private func trimmed(_ s: String) -> String { s.trimmingCharacters(in: .whitespacesAndNewlines) }
 
-/// A file to append to, as a process's output.
-private func appending(_ file: URL) -> FileHandle {
+/// The C `close`, under a name no method here shadows.
+private func closeFd(_ fd: Int32) { close(fd) }
+
+/// A file to append to, as a process's output: its descriptor, or /dev/null's.
+private func appending(_ file: URL) -> Int32 {
     let fd = open(file.path, O_WRONLY | O_CREAT | O_APPEND, 0o644)
-    return fd < 0 ? FileHandle.nullDevice : FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+    return fd >= 0 ? fd : open("/dev/null", O_WRONLY)
 }
 
 /// Ends a process: asked first, killed when it has not gone in five seconds.
-private func end(_ p: Process, kill now: Bool = false) {
+private func end(_ p: Child, kill now: Bool = false) {
     if !p.isRunning { return }
     if now {
         kill(p.processIdentifier, SIGKILL)
@@ -209,7 +272,7 @@ final class Core: @unchecked Sendable {
     let url: String
     /// The name of the test's own tmux server (`tmux -L`).
     let tmux: String
-    private var procs: [(name: String, process: Process)] = []
+    private var procs: [(name: String, process: Child)] = []
     private var closed = false
     let hubDir: URL
     let agentDir: URL
@@ -236,13 +299,9 @@ final class Core: @unchecked Sendable {
     }
 
     private func spawn(_ name: String, _ args: [String]) throws {
-        let p = Process()
-        detached(p, [bin] + args)
         let log = appending(logs.appendingPathComponent("\(name).log"))
-        p.standardInput = FileHandle.nullDevice
-        p.standardOutput = log
-        p.standardError = log
-        try p.run()
+        defer { closeFd(log) }
+        let p = try launch([bin] + args, out: log, err: log)
         procs.append((name, p))
     }
 
@@ -358,13 +417,11 @@ final class Core: @unchecked Sendable {
     func ask(_ pane: String, text: String, _ choices: String..., timeout: String = "60s") throws -> Ask {
         var args = ["ask", "--dir", agentDir.path, "--pane", pane, "--text", text, "--timeout", timeout]
         for c in choices { args += ["--choice", c] }
-        let p = Process()
-        detached(p, [bin] + args)
-        let out = Pipe()
-        p.standardInput = FileHandle.nullDevice
-        p.standardOutput = out
-        p.standardError = appending(logs.appendingPathComponent("ask.log"))
-        try p.run()
+        let out = FileManager.default.temporaryDirectory.appendingPathComponent("mxw-ask-\(UUID().uuidString).out")
+        let outFd = open(out.path, O_WRONLY | O_CREAT | O_TRUNC, 0o600)
+        let errFd = appending(logs.appendingPathComponent("ask.log"))
+        defer { closeFd(outFd); closeFd(errFd) }
+        let p = try launch([bin] + args, out: outFd, err: errFd)
         return Ask(p, out)
     }
 
@@ -383,10 +440,10 @@ final class Core: @unchecked Sendable {
 }
 
 final class Ask: @unchecked Sendable {
-    private let process: Process
-    private let out: Pipe
+    private let process: Child
+    private let out: URL
 
-    fileprivate init(_ process: Process, _ out: Pipe) {
+    fileprivate init(_ process: Child, _ out: URL) {
         self.process = process
         self.out = out
     }
@@ -398,7 +455,8 @@ final class Ask: @unchecked Sendable {
         let until = Date().addingTimeInterval(TimeInterval(seconds))
         while process.isRunning && Date() < until { Thread.sleep(forTimeInterval: 0.05) }
         if process.isRunning { return (-1, "") }
-        let printed = out.fileHandleForReading.readDataToEndOfFile()
+        let printed = (try? Data(contentsOf: out)) ?? Data()
+        try? FileManager.default.removeItem(at: out)
         return (Int(process.terminationStatus), trimmed(String(decoding: printed, as: UTF8.self)))
     }
 
@@ -571,8 +629,8 @@ final class Relay: @unchecked Sendable {
         lock.unlock()
         let line = "\(r.method) \(r.uri) headers=[\(r.headers.keys.sorted().joined(separator: ", "))] body=\(r.body.count)\n"
         let out = appending(log)
-        out.write(Data(line.utf8))
-        try? out.close()
+        _ = line.withCString { write(out, $0, strlen($0)) }
+        closeFd(out)
         let reading = r.method == "GET" && r.path.hasPrefix("/v1/panes/")
         let json = ["Content-Type": "application/json"]
         if reading {
