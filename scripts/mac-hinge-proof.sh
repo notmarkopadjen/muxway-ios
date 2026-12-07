@@ -24,10 +24,16 @@ xcodebuild build-for-testing -project Muxway.xcodeproj -scheme Muxway -configura
     CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- > "$out/build.log" 2>&1 \
     || { grep -E "error:|BUILD" "$out/build.log" | sort -u | head -40 > "$out/build-errors.txt"; echo "build failed"; exit 1; }
 
-runtime=$(xcrun simctl list runtimes | sed -n 's/.* - \(com\.apple\.CoreSimulator\.SimRuntime\.iOS-27-[0-9]*-iPhone[0-9-]*\)$/\1/p' | tail -1)
-[ -n "$runtime" ] || { echo "no iPhone Duo simulator runtime"; exit 1; }
+# The newest runtime an iPhone Duo can be created on: MUXWAY_HINGE_RUNTIME names one, else every
+# iOS 27 runtime is tried from the newest down (the hinge API needs the simulator's side too:
+# the 27.2 runtime answers "Getting hinge angle is unsupported on this device").
+dev=""; runtime=""
+for candidate in ${MUXWAY_HINGE_RUNTIME:-$(xcrun simctl list runtimes | sed -n 's/.* - \(com\.apple\.CoreSimulator\.SimRuntime\.iOS-27-[0-9A-Za-z-]*\)$/\1/p' | sort -r)}; do
+    dev=$(xcrun simctl create "muxway-$id-hinge" com.apple.CoreSimulator.SimDeviceType.iPhone-Duo "$candidate" 2>>"$out/create.log") && { runtime=$candidate; break; }
+    dev=""
+done
+[ -n "$dev" ] || { echo "no runtime an iPhone Duo simulator can be created on"; cat "$out/create.log"; exit 1; }
 echo "runtime $runtime" >> "$out/environment.txt"
-dev=$(xcrun simctl create "muxway-$id-hinge" com.apple.CoreSimulator.SimDeviceType.iPhone-Duo "$runtime")
 trap 'xcrun simctl shutdown "$dev" >/dev/null 2>&1; xcrun simctl delete "$dev" >/dev/null 2>&1' EXIT
 xcrun simctl boot "$dev" >/dev/null 2>&1
 xcrun simctl bootstatus "$dev" -b > "$out/boot.log" 2>&1
