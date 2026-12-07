@@ -13,7 +13,7 @@ mechanics.
 | `MuxwayClient`: the app's model | Linux and macOS | `swift test` against `FixtureHub`, a synthetic hub behind the same `Transport` |
 | The app, the watch app, the widgets | a Mac (the owner's, and GitHub's hosted macOS runner) | `xcodebuild`, unsigned, for the simulator |
 | The app's unit tests (the Keychain item) | the Mac, an iPhone simulator | XCTest hosted in the app |
-| UI tests | GitHub's hosted macOS runner and the owner's Mac, an iPhone 18 Pro and a folded iPhone Duo simulator | XCUITest (`FlowTests`): against the fixture hub everywhere, and on the owner's Mac one test against the run's throwaway hub through a forwarded loopback port |
+| UI tests | GitHub's hosted macOS runner and the owner's Mac, an iPhone 18 Pro and a folded iPhone Duo simulator | XCUITest (`FlowTests`): against the fixture hub everywhere, and on the owner's Mac two tests against the run's throwaway hub through a forwarded loopback port (one pane read and typed into; two real panes in two tiles), in every configuration of the round |
 | iPhone Duo open and part-folded | the owner's Mac only (in every round that reaches it), with Xcode 27.3 beta | the same `FlowTests` in the `duo-open` and `duo-half` configurations: the test sets the hinge itself (`XCUIDevice.shared.hinge`) |
 | What only a device has | the owner's iPhone Duo and Apple Watch | by hand: see *Not covered by any run* |
 
@@ -150,11 +150,11 @@ resolve an element from one snapshot of the app's tree, never with
 element and one attribute at a time, and on the hosted runner such
 walks timed out ("Timed out while evaluating UI query").
 
-**What the macOS job does not do.** The one UI test that types into a
-real pane needs a throwaway hub, an agent and tmux; the hosted image has
-no tmux and the job installs nothing unpinned, so that test is skipped
-there. The hub is covered end to end by the Linux job, and that UI test
-by a run on the owner's Mac (`scripts/mac-run.sh`, through a forwarded
+**What the macOS job does not do.** The two UI tests that work on
+real panes need a throwaway hub, an agent and tmux; the hosted image has
+no tmux and the job installs nothing unpinned, so they are skipped
+there. The hub is covered end to end by the Linux job, and those UI
+tests by a round on the owner's Mac (`scripts/mac-run.sh`, through a forwarded
 loopback port). It cannot set iPhone Duo's hinge (Xcode 27.2), so the
 open and part-folded Duo never run there. Nothing is signed anywhere in
 CI.
@@ -174,13 +174,23 @@ A round asks the Mac for both (`MUXWAY_DUO_POSES=open,half` is
 are skipped with a warning and the reason. What the pose runs found,
 and what is still open, is in [features/duo.md](features/duo.md).
 
+`MUXWAY_TESTS=<name>,<name>` runs only those tests of `FlowTests`, in
+every configuration the run has; `MUXWAY_ONLY=open` only the two poses.
+
+**A trap on a long-lived clone.** Stale static products of
+`MuxwayProtocol` and `MuxwayShared` in `build/DerivedData` made the app
+compile against a frozen interface of the packages (seen on the
+owner's Mac on 2026-12-07). When a package's API changed and the app
+does not see it, remove `build/` in the clone. A fresh clone, and so
+every hosted run, is unaffected.
+
 ## Not covered by the gate, or by any run
 
 Listed so nobody takes a green run for them: iPhone Duo's unfolded and
 part-folded poses (not in the pull request's gate: they run only in a
-round that reaches the owner's Mac, and have open faults: see
-[features/duo.md](features/duo.md)), tiles laid
-around an active fold on a screen, one-handed reach on the outer
+round that reaches the owner's Mac, where one part-folded test still
+fails: see [features/duo.md](features/duo.md)), the tiles' own divider
+on an active fold on a screen, one-handed reach on the outer
 display, Split View beside another app, the Local Network prompt, a
 notification on a Lock Screen and on the wrist, the background
 refresh's timing, a paired real watch, double tap, a complication on a

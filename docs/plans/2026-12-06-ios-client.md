@@ -1085,6 +1085,23 @@ Written 2026-12-07, after the one pull request the owner asked for.
    read from the log.
 9. **Section 8 said one pull request per phase**; the owner asked for one
    for the whole app.
+10. **In regular width the list and the pane view are a row of the app's
+    own, not the system's split view. This needs the owner's eye.** On
+    the open iPhone Duo upright (a regular window 669 pt wide)
+    `NavigationSplitView` laid its sidebar over a full-width detail:
+    the first tile sat under the list, and after a turn the list was
+    hidden with nothing to bring it back. Since `a557dca` the sidebar
+    is put away (`.detailOnly`) and the detail column holds the list
+    and the pane view side by side; part-folded with an upright active
+    fold the list ends at the fold. Compact width is unchanged. It
+    replaces a placement of the system's with the app's own, which
+    AGENTS.md section 4 does not provide for; that section was not
+    edited for it.
+11. **In a tile too narrow for a question and its answers, the answers
+    come first and the text after** (`cbd5bdf`): otherwise the first
+    answer was cut and could not be pressed. Elsewhere the order is as
+    before. Whether that agrees with the core's `docs/ui-guideline.md`
+    is the owner's call.
 
 ### What is unverified
 
@@ -1100,28 +1117,25 @@ Xcode 27.3) the round fails nothing and asks nobody: it prints a
 warning naming what was skipped, writes it into the summary, and
 carries on.
 
-**iPhone Duo open, the main way this app is meant to be used, was seen
-once and has open faults.** A UI test sets the hinge with
-`XCUIDevice.shared.hinge?.angle` where the Xcode 27.3 beta SDK and an
-iOS 27.3 runtime are (the owner's Mac; not GitHub's image, which has
-Xcode 27.2). `docs/features/duo.md` has the one pose run's numbers
-(`pose1` at `d6c3ed5`: one test failed in each pose), the faults it
-showed and what was done about each:
+**iPhone Duo open, the main way this app is meant to be used, was
+reached and tested on the owner's Mac on 2026-12-07.** A UI test sets
+the hinge with `XCUIDevice.shared.hinge?.angle` where the Xcode 27.3
+beta SDK and an iOS 27.3 runtime are (the owner's Mac; not GitHub's
+image, which has Xcode 27.2, so no check on a pull request covers a
+pose). The last round passed in the open pose and failed one test
+part-folded; the numbers are under *Test run*, and
+`docs/features/duo.md` has the faults the first pose run showed and
+what became of each (the sliver was the split view, deviation 10; the
+cut answers, deviation 11; the upside-down captures; the soft wrap,
+a fixture's).
 
-- two tiles in one orientation, the first squeezed to a sliver: **open**;
-  not reproduced in `TileLayout` with the reported sizes and regions,
-  so the cause is in the view code or the system's answer and needs a
-  screen;
-- the pose tests' screenshots upside down: **open**;
-- soft-wrapped content in a narrow tile, and the question row hiding a
-  pane's first lines: judged a fixture artefact and the bottom-anchored
-  body; the second now has a UI test that the row stands above the
-  body, the first is unconfirmed.
+Open: `testTwoTilesAgainstTheThrowawayHub` fails part-folded, in its
+portrait turn ("Neither element nor any descendant has keyboard focus"
+on the input line), twice; app or simulator not established.
 
-Not verified: the pose rerun (under way on 2026-12-07; nothing after `d6c3ed5` has been seen in a pose until its
-numbers are here); tiles laid around an **active** division, never
-exercised on a screen; a real device; a paired real watch; a
-notification on a Lock Screen; signing.
+Not verified: the tiles' own root divider on an **active** division,
+not known to have been exercised on a screen; a real device; a paired
+real watch; a notification on a Lock Screen; signing.
 
 Then everything else that needs the owner's hardware or account: Split
 View, one-handed reach, the camera's scanner, the background refresh's
@@ -1152,20 +1166,28 @@ not carry.
 Of the plan's test table: s1 to s17, f1, f2 and f3 are covered by the
 package's tests; u1, u2, u4 and u5 by the UI tests on the iPhone and
 the folded Duo; u3 (closed to open and back) passed once, in the
-`duo-open` configuration of the pose run below, and is in no routine
-run; **u6 (the watch) is not covered**, and h1 is the owner's.
+`duo-open` configuration of the round on the owner's Mac below, and is
+not in the pull request's gate; **u6 (the watch) is not covered**, and h1 is the owner's.
 
-**The pose run** (`pose1`, the owner's Mac, Xcode 27.3 beta, 2026-12-07
-at `d6c3ed5`; being rerun the same day):
+**The last round on the owner's Mac** (`r7-full`, 2026-12-07, at the
+tree of `cbd5bdf`; the poses with Xcode 27.3 beta):
 
-| Configuration | Tests | Failed | Skipped |
+| Where | Tests | Failed | Skipped |
 |---|---|---|---|
-| `duo-open` | 23 | 1 | 5 |
-| `duo-half` | 23 | 1 | 6 |
+| macOS: the packages | 405 | 0 | 72 |
+| iPhone 18 Pro, iOS 27.2 | 25 | 0 | 8 |
+| iPhone Duo folded, iOS 27.2 | 25 | 0 | 8 |
+| iPhone Duo open (`duo-open`) | 25 | 0 | 4 |
+| iPhone Duo part-folded (`duo-half`) | 25 | 1 | 5 |
+| iPhone 18 Pro, iOS 27.3 | 25 | 0 | 8 |
+| iPhone Duo folded, iOS 27.3 | 25 | 0 | 8 |
 
-The failure in both was `testOpenTheBarsStandWhereTheSystemStandsItsOwn`,
-the test's own orientation bookkeeping, rewritten in `5c41696` and not
-yet rerun in a pose.
+The failure is the open one named under *What is unverified*. The
+skips are by design (pose tests outside a pose, the hinge proof, the
+two back tests in regular width). The first pose run (`pose1`, at
+`d6c3ed5`) had one failure in each pose,
+`testOpenTheBarsStandWhereTheSystemStandsItsOwn`, which was the split
+view hiding the list after a turn.
 
 **The hosted macOS runner** (GitHub's `xcode-27` image, Xcode 27.2, the
 gate on the pull request). As read on 2026-12-07 at `5c41696`, with the
@@ -1189,9 +1211,21 @@ query, a tenth of them over 2 s, the worst 62 s), while the queries
 XCUITest answers from one snapshot of the same tree took 0.12 s
 (median) and under a second at worst. The commit after `5c41696`
 resolves every element from a snapshot instead. No test was removed,
-skipped or retried. **Whether that makes the hosted job green is that
-commit's own run: the pull request's text carries its result, since
-this file cannot name a run of the commit it is part of.** A second
+skipped or retried.
+
+At `a40558d`, with that change: **failed**, 488 tests, 1 failed, 90
+skipped (the packages 435/0/72; iPhone 18 Pro 27/0/9; folded Duo
+24/1/9; 2 checks). No query timed out in its 39 UI tests. The one
+failure was `testConnectingByTheForm` on the folded Duo, at the test's
+`app.launch()`: "Application 'com.example.muxway' does not have a
+process ID". The app's log shows the system started the app 38 s after
+the launch was asked for and it then ran; the test runner never took
+it up and gave up after 206 s. That is the simulator's launch on the
+hosted runner, its cause is not known (the run keeps the app's log,
+not the simulator's system log), and nothing was changed or retried
+for it. **The pull request's text carries the hosted result of later
+commits, since this file cannot name a run of the commit it is part
+of.** A second
 cause is suspected and not addressed: the list, the inbox, the strip
 and the tiles are redrawn every second (the model's `tick`), which may
 be what makes the app's main thread slow to answer on a slow machine.

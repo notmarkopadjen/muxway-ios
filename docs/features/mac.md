@@ -5,7 +5,7 @@ Mac. GitHub's hosted macOS runner is the gate on every pull request
 (`.github/workflows/mac.yml`, see [testing.md](../testing.md)). The
 owner's own Mac, in use, reached from the development machine over SSH,
 is part of **every test round that can reach it** (the owner's rule of
-2026-12-07, no approval per run): it adds the one UI test against a
+2026-12-07, no approval per run): it adds the UI tests against a
 throwaway hub, and iPhone Duo open and part-folded. A round that cannot
 reach it warns, names what was skipped and carries on. This page is the
 contract for that Mac.
@@ -39,6 +39,9 @@ sequenceDiagram
 - Before anything is copied, `scripts/e2e.sh` asks the Mac for nothing
   but an answer (`ssh … true`, batch mode, a timeout of seconds). No
   answer: no Mac half, a warning, and the round goes on.
+- The commit arrives as a bundle and is fetched from that file. The
+  clone's `origin` there is no remote worth the name (a bundle path
+  long gone): nothing may rely on `git fetch origin` on the Mac.
 - The forward binds loopback on both ends and lives as long as the run.
   The simulator shares the Mac's loopback, so the app reaches the test
   hub at `http://127.0.0.1:<port>`, which `HubUrl` accepts in a debug

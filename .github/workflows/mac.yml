@@ -3,7 +3,7 @@ name: mac
 # The app, the watch app and the widgets built unsigned for the simulator on GitHub's own macOS
 # runner, the packages' tests on macOS, and the UI tests on an iPhone and a folded iPhone Duo
 # simulator: the same script the owner's Mac runs (scripts/mac-tests.sh). Hosted runners only;
-# the workflow holds no secret. The one UI test that needs a throwaway hub is skipped here (the
+# the workflow holds no secret. The UI tests that need a throwaway hub are skipped here (the
 # image has no tmux and nothing unpinned is installed): the Linux job covers the hub end to
 # end, and the owner's Mac runs that test through a forwarded port.
 on:

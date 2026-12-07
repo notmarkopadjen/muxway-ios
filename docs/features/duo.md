@@ -55,8 +55,9 @@ its own size class, safe area and regions.
 ## What was seen, and what was not
 
 Dated 2026-12-07. **The open and part-folded poses were reached and
-tested on the owner's Mac, with faults found and not yet fixed. They
-are not in the pull request's gate.**
+tested on the owner's Mac. The faults the first run showed were
+changed and the last round passed in the open pose; one test still
+fails part-folded. They are not in the pull request's gate.**
 
 ### Where the poses run
 
@@ -99,67 +100,103 @@ the test after each step.
   A third-party tool that injects HID events through private
   CoreSimulator entry points was not used.
 
-### What the one pose run showed
+### What the pose runs showed
 
-Run `pose1` on the owner's Mac, 2026-12-07, at `d6c3ed5` (a rerun is
-under way the same day; these are the first run's numbers):
+The last round on the owner's Mac, `r7-full`, 2026-12-07, at the tree
+of `cbd5bdf` (tests / failed / skipped):
 
 | Configuration | Tests | Failed | Skipped |
 |---|---|---|---|
-| `duo-open` (hinge at π) | 23 | 1 | 5 |
-| `duo-half` (hinge at 130°) | 23 | 1 | 6 |
+| macOS: the packages | 405 | 0 | 72 |
+| iPhone 18 Pro, iOS 27.2 | 25 | 0 | 8 |
+| iPhone Duo folded, iOS 27.2 | 25 | 0 | 8 |
+| `duo-open` (hinge at π), Xcode 27.3 beta | 25 | 0 | 4 |
+| `duo-half` (hinge at 130°), Xcode 27.3 beta | 25 | **1** | 5 |
+| iPhone 18 Pro, iOS 27.3 | 25 | 0 | 8 |
+| iPhone Duo folded, iOS 27.3 | 25 | 0 | 8 |
 
-- The one failure in each was
-  `testOpenTheBarsStandWhereTheSystemStandsItsOwn`: the test's own
-  bookkeeping of which orientation the window was in. It was rewritten
-  in `5c41696` to take the window's shape as it finds it. **That
-  rewrite has not been run in a pose.**
+- The skips are by design: the pose tests outside a pose, the hinge
+  proof, and the two back tests in regular width, where there is
+  nothing to go back to. The 27.3 runtime behaved as 27.2 did.
+- **The one failure is open:** `testTwoTilesAgainstTheThrowawayHub` in
+  `duo-half`, in its portrait turn, on the input line: "Neither element
+  nor any descendant has keyboard focus". It happened twice. Whether
+  the app or the simulator is at fault is not established.
+- The throwaway hub now reaches every configuration, the poses
+  included, and that test opens two real panes in two tiles on it.
 - u3 passed in `duo-open`: folded, a line half typed, opened (the line
   and the pane kept, the list beside the pane), closed again (kept).
-- The tiles' view reported its regions in its own coordinates, for
-  example `size 669x559; division 0,320,669,40 off; occlusion
-  611,542,37,58 off` on the open device.
+- The first pose run (`pose1`, at `d6c3ed5`) had 23 tests in each pose
+  and one failure in each, `testOpenTheBarsStandWhereTheSystemStandsItsOwn`;
+  that was the split view's fault below, not the bars'.
 
-### Faults seen in the poses, open
+**Orientation on the open Duo**, as the simulator has it: the device's
+`.portrait` gives a landscape interface, `.landscapeLeft` a portrait
+one, `.landscapeRight` a portrait one upside down. The tests go by the
+window's shape, never by the name of the orientation, and a capture is
+turned by the device's orientation so it is saved upright.
 
-1. **With two tiles on the open and the part-folded Duo, in one
-   orientation the first tile is squeezed to a sliver.** Not fixed.
-   `TileLayout` was fed exactly the reported sizes and regions, in both
-   orientations and both arrangements, on 2026-12-07
-   (`testTwoTilesOnTheOpenDuoShareTheAreaWhateverTheInactiveFoldSays`,
-   `testTwoTilesOnThePartFoldedDuoEachKeepAUsableSide`): it gives each
-   tile half the area and ignores the inactive division, so **the
-   fault did not reproduce there**. The layout function takes no
-   occlusion region at all. The cause is therefore in the view code or
-   in what the system hands the view, and needs a screen to find.
-   `testOpenTwoTilesStandSideBySide` now also fails when one tile is
-   much narrower than the other, so the next pose run names it.
-2. **The pose tests' screenshots are upside down.** Not looked into.
-3. Two judgements made from screenshots, not confirmed:
-   - Pane content that soft-wraps in a narrow tile is believed to be
-     the fixture's own long lines, not a layout fault.
-   - With two tiles on the folded Duo the question row seemed to hide
-     a pane's first lines. In the code the row is a row of its own
-     between the tile's header and its body (a `VStack`), so it takes
-     height from the body and cannot lie over it; the body keeps its
-     bottom in sight (`defaultScrollAnchor(.bottom)`), so with less
-     height the pane's **first** lines scroll out at the top. That is
-     the intended behaviour of a terminal, and
-     `testAQuestionsRowStandsAboveThePanesBodyNotOverIt` asserts on
-     the iPhone and the folded Duo that the body begins under the row.
-     What a test cannot say is which of the pane's lines the owner
-     expected to see there.
+### The list and the pane view in regular width: the app's own row
+
+Found on the screen on 2026-12-07: in a portrait window of the inner
+display (669 pt wide, regular width) `NavigationSplitView` laid its
+sidebar **over** a full-width detail. The first of two tiles sat under
+the 320 pt list, a sliver of it showing; a single pane lost its left
+half; and after a turn to portrait the list was hidden with nothing to
+bring it back.
+
+Since `a557dca`, in regular width the split view's sidebar is put away
+(`.detailOnly`) and the list and the pane view are a row of the app's
+own inside the detail column (`App/Muxway/UI/PanesSection.swift`).
+Part-folded with the fold upright and active, the list ends at the fold
+and the pane view begins after it (`TileLayout.beside`). Compact width
+is unchanged.
+
+**This replaces a placement of the system's with the app's own**, which
+AGENTS.md section 4 ("the system says where; the app draws what") does
+not provide for. It is written down as a deviation in the plan's review
+and waits for the owner's eye.
+
+### Faults seen in the poses, and what became of them
+
+1. **Two tiles upright, the first squeezed to a sliver.** Not the tile
+   layout: fed the reported sizes and regions (`size 669x559; division
+   0,320,669,40 off; occlusion 611,542,37,58 off`), in both
+   orientations and both arrangements, `TileLayout` gives each tile
+   half the area (unit tests, the simulator's real inputs among them).
+   It was the split view above. Changed in `a557dca`;
+   `testOpenTwoTilesStandSideBySide` turns the device both ways and
+   fails when a tile lies under the list or is a sliver; it passed in
+   both poses in `r7-full`.
+2. **The pose tests' screenshots were upside down.** The orientation
+   mapping above; captures are turned since `a557dca`.
+3. **A question's answers were pushed past the edge of a narrow tile**
+   (two tiles on the folded Duo, 189 pt each): the first answer was cut
+   and could not be pressed. Since `cbd5bdf`, where the question and
+   its answers do not fit, the answers come first and the text after
+   them, scrolling. **That changes the order in narrow tiles only, and
+   whether it agrees with the core's `docs/ui-guideline.md` is the
+   owner's call.** The row never covers pane text: it is a row of its
+   own between the tile's header and its body, the body keeps its
+   bottom in sight, and `testAQuestionsRowStandsAboveThePanesBodyNotOverIt`
+   asserts on the iPhone and the folded Duo that the body begins under
+   the row.
+4. **Box drawing broken by soft wrapping was the fixture's own.**
+   Against the real throwaway hub a writable pane is fitted to its tile
+   and its frames are whole; a read-only wide pane is scaled, not
+   wrapped.
 
 ### Not verified
 
-- The pose run is being rerun on the owner's Mac on 2026-12-07. Until its numbers are written here, nothing after
-  `d6c3ed5` has been seen in a pose: not the rewritten bars test, not
-  the tighter two-tile test.
-- **Tiles laid around an ACTIVE division were never exercised on a
-  screen.** That rule (the root divider on the fold, each side keeping
-  its proportions) is unit-tested with synthetic regions only.
+- The failing part-folded test above.
+- The hosted macOS job runs none of this (Xcode 27.2).
+- **The tiles' own root divider sitting on an active fold is not known
+  to have been exercised on a screen.** Part-folded and upright the
+  list now ends at the fold, which was seen; the rule for the tiles
+  themselves (the root divider on the fold, each side keeping its
+  proportions) is unit-tested with synthetic regions, and
   `testHalfNoTileLiesInTheFold` checks only divisions the system
-  reports as active and passes with none.
+  reports as active.
 - A real iPhone Duo: the hinge in the hand, reach on the outer display,
   Split View beside another app.
 - `scripts/mac-shots.sh` also saves `duo-innersize-standin-*`

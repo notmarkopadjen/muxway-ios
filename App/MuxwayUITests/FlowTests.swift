@@ -509,7 +509,7 @@ final class FlowTests: XCTestCase {
         let divisions = said.components(separatedBy: "; ").filter { $0.hasPrefix("division ") }
         // Fully open the division is inactive and the system may report none at all: then there is
         // nothing to place, and the layout must not have assumed one (the tiles test covers that).
-        guard let division = divisions.first else { throw XCTSkip("flat open: no division region is reported (\(said))") }
+        guard let division = divisions.first else { throw XCTSkip("\(config): no division region is reported (\(said))") }
         let fields = division.split(separator: " ")
         let n = fields[1].split(separator: ",").compactMap { Double($0) }
         XCTAssertEqual(n.count, 4, said)
