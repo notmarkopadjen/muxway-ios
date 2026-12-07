@@ -78,7 +78,12 @@ done
 # inner display, in both orientations. Never shut down here. Skipped, and said so, when that
 # simulator is not booted with its inner display active.
 open_id=$(xcrun simctl list devices | grep "muxway-duo-open" | grep "(Booted)" | grep -oE "[0-9A-F-]{36}" | head -1)
-if [ -n "$open_id" ] && xcrun devicectl device info displays --device "$open_id" 2>/dev/null | grep -q "LCD-1 (active)"; then
+open_active() {
+    local said
+    said=$(xcrun devicectl device info displays --device "$1" 2>/dev/null || true)
+    case "$said" in *"LCD-1 (active)"*) return 0 ;; *) return 1 ;; esac
+}
+if [ -n "$open_id" ] && open_active "$open_id"; then
     xcrun simctl install "$open_id" "$app"
     for pose in landscape portrait; do
         [ "$pose" = landscape ] && o=landscapeRight || o=portrait
@@ -95,7 +100,7 @@ if [ -n "$open_id" ] && xcrun devicectl device info displays --device "$open_id"
     done
     xcrun simctl terminate "$open_id" "$bundle" >/dev/null 2>&1
     xcrun simctl ui "$open_id" appearance dark
-    xcrun devicectl device info displays --device "$open_id" 2>/dev/null | grep -q "LCD-1 (active)" \
+    open_active "$open_id" \
         || echo "duo-open INVALID: the inner display was no longer active after the screenshots" > "$out/duo-open-invalid.txt"
 else
     echo "duo-open skipped: the kept simulator is not booted and open" > "$out/duo-open-skipped.txt"

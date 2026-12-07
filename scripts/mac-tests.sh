@@ -9,7 +9,8 @@
 #   scripts/mac-tests.sh <id>
 # MUXWAY_HUB and MUXWAY_TOKEN, when test-runs/<id>/hub.env holds them, point one UI test at the
 # throwaway hub behind the forwarded loopback port. MUXWAY_ONLY=build stops after the build;
-# MUXWAY_ONLY=hub runs only the test that needs that hub, on the iPhone simulator.
+# MUXWAY_ONLY=hub runs only the test that needs that hub, on the iPhone simulator;
+# MUXWAY_ONLY=open only the open configuration.
 set -uo pipefail
 cd "$(git rev-parse --show-toplevel)"
 id=${1:?run id}
@@ -30,7 +31,7 @@ fi
 scripts/xcodegen.sh > "$out/logs/xcodegen.log" 2>&1 || { echo "xcodegen failed" >> "$out/logs/xcodegen.log"; status=1; }
 
 # 1. The package on macOS: Apple's URLSession is another implementation than Linux's.
-if [ "${MUXWAY_ONLY:-}" != hub ]; then
+if [ "${MUXWAY_ONLY:-}" != hub ] && [ "${MUXWAY_ONLY:-}" != open ]; then
     (cd Packages/MuxwayProtocol && swift test) > "$out/logs/swift-macos.log" 2>&1 || status=1
     # This toolchain's --xunit-output leaves XCTest out: the results are read from the log.
     python3 scripts/xctest-log-junit.py macos "$out/logs/swift-macos.log" "$out/xunit/package-macos.xml" || status=1
@@ -98,7 +99,7 @@ run_tests() { # <name> <device id> <extra xcodebuild arguments...>
 if [ "${MUXWAY_ONLY:-}" = hub ] && [ -n "$runtime" ] && [ ! -s "$out/logs/build-errors.txt" ]; then
     # Only the one test that needs the run's throwaway hub, on the iPhone simulator.
     run_tests iphone "$phone" -only-testing:MuxwayUITests/FlowTests/testReadingAndTypingAgainstTheThrowawayHub
-elif [ "${MUXWAY_ONLY:-}" != build ] && [ -n "$runtime" ] && [ ! -s "$out/logs/build-errors.txt" ]; then
+elif [ "${MUXWAY_ONLY:-}" != build ] && [ "${MUXWAY_ONLY:-}" != open ] && [ -n "$runtime" ] && [ ! -s "$out/logs/build-errors.txt" ]; then
     run_tests iphone "$phone"
     run_tests duo "$duo" -skip-testing:MuxwayTests
 fi
@@ -107,7 +108,12 @@ fi
 # hinge, so it runs only on a kept simulator named muxway-duo-open that someone opened by hand
 # and left booted. It is never created, shut down or deleted here, and a run on it counts only
 # if the inner display was the active one before and after.
-open_active() { xcrun devicectl device info displays --device "$1" 2>/dev/null | grep -q "LCD-1 (active)"; }
+open_active() {
+    # Into a variable first: under pipefail a grep that stops reading early fails the pipeline.
+    local said
+    said=$(xcrun devicectl device info displays --device "$1" 2>/dev/null || true)
+    case "$said" in *"LCD-1 (active)"*) return 0 ;; *) return 1 ;; esac
+}
 open_id=$(xcrun simctl list devices | grep "muxway-duo-open" | grep "(Booted)" | grep -oE "[0-9A-F-]{36}" | head -1)
 if [ "${MUXWAY_ONLY:-}" = build ] || [ "${MUXWAY_ONLY:-}" = hub ] || [ -s "$out/logs/build-errors.txt" ]; then
     :
