@@ -205,4 +205,21 @@ final class TileLayoutTests: XCTestCase {
             }
         }
     }
+
+    func testTheListBesideThePaneEndsAtAnActiveUprightFold() {
+        // iPhone Duo part-folded on its side: the row is 867 pt, the fold at 455, 40 wide.
+        let folded = TileLayout.beside(width: 867, fold: .init(frame: Tiles.Rect(x: 455, y: 0, w: 40, h: 669), active: true))
+        XCTAssertEqual(folded.list, 455)
+        XCTAssertEqual(folded.gap, 40)
+        // Flat, the same fold is inactive: the list has its width and a rule follows.
+        let flat = TileLayout.beside(width: 867, fold: .init(frame: Tiles.Rect(x: 455, y: 0, w: 40, h: 669), active: false))
+        XCTAssertEqual(flat.list, 320)
+        XCTAssertEqual(flat.gap, 1)
+        // Upright (669 pt) the fold lies across and is no business of the row's.
+        let upright = TileLayout.beside(width: 669, fold: .init(frame: Tiles.Rect(x: 0, y: 320, w: 669, h: 40), active: true))
+        XCTAssertEqual(upright.list, 320)
+        XCTAssertEqual(TileLayout.beside(width: 669, fold: nil).list, 320)
+        // A fold too near an edge is left to the tiles.
+        XCTAssertEqual(TileLayout.beside(width: 867, fold: .init(frame: Tiles.Rect(x: 100, y: 0, w: 40, h: 669), active: true)).list, 320)
+    }
 }

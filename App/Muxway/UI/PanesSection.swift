@@ -16,8 +16,12 @@ struct PanesSection: View {
     @Environment(\.horizontalSizeClass) private var h
     @State private var columns: NavigationSplitViewVisibility = .all
 
-    /// The list's width beside the pane view, the width the system gives a sidebar.
-    static let listWidth: CGFloat = 320
+    /// The list's width and the gap after it, in the row that `g` measures.
+    private static func row(_ g: GeometryProxy) -> (list: CGFloat, gap: CGFloat) {
+        let fold = PaneScreen.fold(g, vertical: true)
+        let b = TileLayout.beside(width: Double(g.size.width), fold: fold)
+        return (CGFloat(b.list), CGFloat(b.gap))
+    }
 
     var body: some View {
         @Bindable var model = model
@@ -26,15 +30,20 @@ struct PanesSection: View {
         } detail: {
             // The pane view keeps its place in this row in both widths, so it stays the same
             // view, with its state, when the device is opened or closed.
-            HStack(spacing: 0) {
-                if h == .regular {
-                    PaneListView().frame(width: PanesSection.listWidth)
-                    Rectangle().fill(theme.rule).frame(width: 1)
-                }
-                if model.view.tiles.isEmpty {
-                    EmptyDetail()
-                } else {
-                    PaneScreen()
+            GeometryReader { g in
+                // Part-folded with the fold upright, the list ends at the fold and the pane view
+                // begins after it, as the system's own sidebar did.
+                let beside = PanesSection.row(g)
+                HStack(spacing: 0) {
+                    if h == .regular {
+                        PaneListView().frame(width: beside.list)
+                        Rectangle().fill(beside.gap > 1 ? theme.bg : theme.rule).frame(width: beside.gap)
+                    }
+                    if model.view.tiles.isEmpty {
+                        EmptyDetail()
+                    } else {
+                        PaneScreen()
+                    }
                 }
             }
         }

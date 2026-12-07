@@ -95,6 +95,18 @@ public enum TileLayout {
         return (top, bottom)
     }
 
+    /// The list beside the pane view, in a row `width` points wide: the list's width and the gap
+    /// after it. Flat, the list has its usual width and a rule's point follows. Part-folded with
+    /// the fold standing upright, the list takes the side before the fold and the gap is the
+    /// fold, so the pane view begins after it and nothing of either lies in the curve; a side
+    /// too narrow to use (`least`) leaves the fold to the tiles' own layout.
+    public static func beside(width: Double, fold: Fold?, list: Double = 320, least: Double = 200) -> (list: Double, gap: Double) {
+        if let fold, fold.active, fold.vertical, fold.frame.x >= least, width - (fold.frame.x + fold.frame.w) >= least {
+            return (fold.frame.x, fold.frame.w)
+        }
+        return (min(list, max(width - least, 0)), 1)
+    }
+
     /// An active fold that really lies inside the area; anything else is no fold.
     private static func usable(_ fold: Fold, width: Double, height: Double) -> Fold? {
         guard fold.active, fold.frame.w >= 0, fold.frame.h >= 0 else { return nil }

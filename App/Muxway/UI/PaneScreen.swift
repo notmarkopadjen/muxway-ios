@@ -445,31 +445,46 @@ private struct HeaderButton: View {
     }
 }
 
-/// A question's fixed answers, in the tile that asks.
+/// A question's fixed answers, in the tile that asks. Where the row has room it reads as the
+/// question and then its answers. In a tile too narrow for both (two tiles on a folded iPhone
+/// Duo, or beside the list on an open one) the answers come first and the question's text
+/// after them, the row scrolling sideways: the answers are what the row is for, and the text
+/// used to push them out of sight.
 struct ChoiceRow: View {
     let key: String
     let attention: Attention
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                Text("?").font(Term.ui(13, bold: true)).foregroundStyle(theme.bright)
-                if !attention.text.isEmpty { Text(attention.text).font(Term.ui(12)).foregroundStyle(theme.ink).lineLimit(1) }
-                ForEach(Input.choices(attention.choices), id: \.self) { c in
-                    Button("[\(c)]") { model.answer(key, choice: c) }
-                        .buttonStyle(BracketButtonStyle())
-                        .accessibilityLabel("Answer \(c)")
-                        .accessibilityIdentifier("choice.\(c)")
-                }
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 8) { mark; text; answers }
+                .padding(.horizontal, 8).padding(.vertical, 5)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) { mark; answers; text }
+                    .padding(.horizontal, 8).padding(.vertical, 5)
             }
-            .padding(.horizontal, 8).padding(.vertical, 5)
         }
         .clipped()
         .background(theme.panel)
         // The row as one place a test can ask about: it stands above the body, never over it.
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("choices")
+    }
+
+    private var mark: some View { Text("?").font(Term.ui(13, bold: true)).foregroundStyle(theme.bright) }
+
+    @ViewBuilder private var text: some View {
+        if !attention.text.isEmpty { Text(attention.text).font(Term.ui(12)).foregroundStyle(theme.ink).lineLimit(1).fixedSize() }
+    }
+
+    private var answers: some View {
+        ForEach(Input.choices(attention.choices), id: \.self) { c in
+            Button("[\(c)]") { model.answer(key, choice: c) }
+                .buttonStyle(BracketButtonStyle())
+                .accessibilityLabel("Answer \(c)")
+                .accessibilityIdentifier("choice.\(c)")
+        }
     }
 }
 

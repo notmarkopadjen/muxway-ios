@@ -633,6 +633,8 @@ final class FlowTests: XCTestCase {
             a.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0)).withOffset(CGVector(dx: 0, dy: 16)).tap()
             let line = wait("line")
             line.tap()
+            // A tap that lands while the tile is still being sized is lost: asked once more.
+            if (line.value(forKey: "hasKeyboardFocus") as? Bool) != true { pause(2); line.tap() }
             line.typeText("clear; box")
             element("send").tap()
             _ = wait("choice.yes", 30)
@@ -650,6 +652,10 @@ final class FlowTests: XCTestCase {
             XCTAssertTrue(text.contains("before asking"), "the row before the question is not among the tile's rows")
             // The bar stands above the text, not over it.
             XCTAssertLessThanOrEqual(element("choices").frame.maxY, content.frame.minY + 1, "the question's bar lies over the pane's text")
+            // The answer is in sight and can be pressed, however narrow the tile.
+            XCTAssertTrue(element("choice.yes").isHittable, "the answer is out of sight in a tile \(Int(a.frame.width)) pt wide")
+            XCTAssertGreaterThanOrEqual(element("choice.yes").frame.minX, a.frame.minX - 1, "the answer is cut at the tile's edge")
+            XCTAssertLessThanOrEqual(element("choice.yes").frame.maxX, a.frame.maxX + 1, "the answer is cut at the tile's edge")
             element("choice.yes").tap()
             let answered = NSPredicate(format: "value CONTAINS %@", "answer: yes")
             XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: answered, object: content)], timeout: 30), .completed, "the answer did not reach the pane")
