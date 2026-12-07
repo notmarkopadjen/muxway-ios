@@ -150,7 +150,12 @@ runner of the owner's. Every step has its own time limit.
 
 **A change to documents alone does not start `mac`** (`paths-ignore`:
 `docs/**`, any `*.md`, `LICENSE`): nothing it builds or runs reads
-them. `e2e` still runs on every change (it takes three minutes). The
+them. `e2e` still runs on every change (it takes three minutes). On a
+pull request GitHub applies the filter to the pull request's whole
+difference from its base, not to the last push: a pull request that
+changes code keeps starting `mac` at every push, a documents commit
+among them (seen on this client's first pull request, at `e22d583`);
+only one that changes documents and nothing else starts none. The
 trap: if `mac (iphone)` and `mac (duo)` are ever made required checks
 of the branch, a pull request that changes documents alone waits for
 checks that never report. Then either the requirement names `e2e`
