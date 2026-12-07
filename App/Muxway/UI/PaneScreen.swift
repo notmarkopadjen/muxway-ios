@@ -219,7 +219,7 @@ private struct TilesArea: View {
                         .allowsHitTesting(false)
                         .accessibilityElement()
                         .accessibilityIdentifier("debug.regions")
-                        .accessibilityValue(TilesArea.describe(g))
+                        .accessibilityValue(TilesArea.describe(g, tree: view.tree, weights: view.weights, placed: placed))
                 }
             }
             .contentShape(Rectangle())
@@ -242,7 +242,26 @@ extension TilesArea {
         #endif
     }()
 
-    /// `size WxH; division x,y,w,h on|off; occlusion x,y,w,h on|off; …`, in the view's own points.
+    /// `size WxH; division x,y,w,h on|off; occlusion x,y,w,h on|off; …`, in the view's own points,
+    /// then the layout's other inputs and its answer: `at x,y` (the view's place on the screen),
+    /// `tree …`, `weights …`, and a `tile i x,y,w,h` for each frame `TileLayout.place` gave.
+    static func describe(_ g: GeometryProxy, tree: WindowLayout.Node, weights: [String: [Double]], placed: [Int: TileLayout.Placed]) -> String {
+        func shape(_ n: WindowLayout.Node) -> String {
+            switch n {
+            case .leaf(let index): return "\(index)"
+            case .split(let horizontal, let children, _): return (horizontal ? "row(" : "column(") + children.map(shape).joined(separator: " ") + ")"
+            }
+        }
+        let origin = g.frame(in: .global)
+        let shares = weights.keys.sorted().map { key in "\(key)=" + (weights[key] ?? []).map { String(format: "%.3f", $0) }.joined(separator: "/") }
+        let layout = ["at \(Int(origin.minX)),\(Int(origin.minY))", "tree \(shape(tree))", "weights \(shares.isEmpty ? "equal" : shares.joined(separator: ","))"]
+            + placed.keys.sorted().map { i in
+                let f = placed[i]!.frame
+                return "tile \(i) \(Int(f.x)),\(Int(f.y)),\(Int(f.w)),\(Int(f.h))"
+            }
+        return describe(g) + "; " + layout.joined(separator: "; ")
+    }
+
     static func describe(_ g: GeometryProxy) -> String {
         func text(_ name: String, _ f: CGRect, _ on: Bool) -> String {
             "\(name) \(Int(f.minX)),\(Int(f.minY)),\(Int(f.width)),\(Int(f.height)) \(on ? "on" : "off")"

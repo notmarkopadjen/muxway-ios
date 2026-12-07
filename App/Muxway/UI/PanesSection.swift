@@ -2,25 +2,50 @@ import MuxwayClient
 import MuxwayProtocol
 import SwiftUI
 
-/// *Panes*: the list, and the pane view. One split view on both displays: collapsed to the list
-/// and a pushed pane view in compact width, both side by side in regular width.
+/// *Panes*: the list, and the pane view. One split view on both displays. In compact width it is
+/// collapsed: the list, and a pushed pane view. In regular width the app lays the two side by
+/// side itself, inside the split view's detail column, and the split view's own sidebar is put
+/// away: left to itself the split view lays its sidebar OVER a full-width detail where the
+/// window is regular but narrow (iPhone Duo open and upright, 669 pt; `.balanced` changes
+/// nothing there, seen on iOS 27.3), so the first of two tiles lay under the list, and it
+/// hides the sidebar when the device is turned upright, with its bar hidden and nothing to
+/// bring the list back.
 struct PanesSection: View {
     @Environment(AppModel.self) private var model
+    @Environment(\.theme) private var theme
     @Environment(\.horizontalSizeClass) private var h
     @State private var columns: NavigationSplitViewVisibility = .all
+
+    /// The list's width beside the pane view, the width the system gives a sidebar.
+    static let listWidth: CGFloat = 320
 
     var body: some View {
         @Bindable var model = model
         NavigationSplitView(columnVisibility: $columns) {
-            PaneListView()
+            if h == .regular { Color.clear } else { PaneListView() }
         } detail: {
-            if model.view.tiles.isEmpty {
-                EmptyDetail()
-            } else {
-                PaneScreen()
+            // The pane view keeps its place in this row in both widths, so it stays the same
+            // view, with its state, when the device is opened or closed.
+            HStack(spacing: 0) {
+                if h == .regular {
+                    PaneListView().frame(width: PanesSection.listWidth)
+                    Rectangle().fill(theme.rule).frame(width: 1)
+                }
+                if model.view.tiles.isEmpty {
+                    EmptyDetail()
+                } else {
+                    PaneScreen()
+                }
             }
         }
-        .onChange(of: h, initial: true) { _, now in model.regularWidth = now == .regular }
+        .onChange(of: h, initial: true) { _, now in
+            model.regularWidth = now == .regular
+            columns = now == .regular ? .detailOnly : .all
+        }
+        // A swipe from the edge would bring the system's sidebar over the pane: it stays away.
+        .onChange(of: columns) { _, now in
+            if h == .regular && now != .detailOnly { columns = .detailOnly }
+        }
     }
 }
 

@@ -174,4 +174,35 @@ final class TileLayoutTests: XCTestCase {
         XCTAssertEqual(inner?.along ?? 0, 1, accuracy: 0.0001)
         XCTAssertTrue(TileLayout.handles(.leaf(index: 0), weights: [:]).isEmpty)
     }
+
+    // What the tiles' view was really given on an iPhone Duo simulator (iOS 27.3), two tiles in a
+    // row. The layout is not what squeezed the first tile there: the split view laid the list over
+    // a full-width pane view, and these are the frames it answered all along.
+
+    func testOpenUprightTheInactiveFoldAcrossIsNotLaidAround() {
+        // size 669x559; division 0,320,669,40 off; occlusion 611,542,37,58 off
+        let fold = TileLayout.Fold(frame: Tiles.Rect(x: 0, y: 320, w: 669, h: 40), active: false)
+        let placed = TileLayout.place(row(2), weights: [:], width: 669, height: 559, fold: fold)
+        XCTAssertEqual(placed[0]?.frame, Tiles.Rect(x: 0, y: 0, w: 334.5, h: 559))
+        XCTAssertEqual(placed[1]?.frame, Tiles.Rect(x: 334.5, y: 0, w: 334.5, h: 559))
+        XCTAssertEqual(placed, TileLayout.place(row(2), weights: [:], width: 669, height: 559))
+        XCTAssertNil(TileLayout.seat(height: 559, fold: fold))
+    }
+
+    func testPartFoldedOnItsSideNoFoldIsReportedAndTheTilesAreEqual() {
+        // size 371x434; occlusion 181,-10,58,37 off: the view stands beside the fold, and a
+        // camera's region is no input of the layout at all.
+        let placed = TileLayout.place(row(2), weights: [:], width: 371, height: 434, fold: nil)
+        XCTAssertEqual(placed[0]?.frame.w ?? 0, 185.5, accuracy: 0.001)
+        XCTAssertEqual(placed[1]?.frame.w ?? 0, 185.5, accuracy: 0.001)
+    }
+
+    func testAnInactiveFoldNeverMovesATileWhateverItsPlace() {
+        for frame in [Tiles.Rect(x: 0, y: 320, w: 669, h: 40), Tiles.Rect(x: 10, y: 0, w: 40, h: 559), Tiles.Rect(x: 611, y: 542, w: 37, h: 58)] {
+            for n in 1...4 {
+                XCTAssertEqual(TileLayout.place(row(n), weights: [:], width: 669, height: 559, fold: .init(frame: frame, active: false)),
+                               TileLayout.place(row(n), weights: [:], width: 669, height: 559), "\(n) tiles, \(frame)")
+            }
+        }
+    }
 }

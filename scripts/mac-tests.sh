@@ -10,7 +10,8 @@
 # MUXWAY_HUB and MUXWAY_TOKEN, when test-runs/<id>/hub.env holds them, point one UI test at the
 # throwaway hub behind the forwarded loopback port. MUXWAY_ONLY=build stops after the build;
 # MUXWAY_ONLY=hub runs only the test that needs that hub, on the iPhone simulator;
-# MUXWAY_ONLY=open only the open configuration.
+# MUXWAY_ONLY=open only the open and part-folded configurations. MUXWAY_TESTS=<name>,<name>
+# runs only those tests of FlowTests, in every configuration the run has.
 set -uo pipefail
 cd "$(git rev-parse --show-toplevel)"
 id=${1:?run id}
@@ -64,6 +65,15 @@ else
     note "simulators: $phone_type ($runtime), $duo_type ($duo_runtime)"
 fi
 
+only_tests=()
+if [ -n "${MUXWAY_TESTS:-}" ]; then
+    IFS=, read -r -a picked <<< "$MUXWAY_TESTS"
+    for t in "${picked[@]}"; do
+        case "$t" in *[!A-Za-z0-9_]*|"") echo "not a test name: $t" >&2; exit 1 ;; esac
+        only_tests+=("-only-testing:MuxwayUITests/FlowTests/$t")
+    done
+fi
+
 derived="$PWD/build/DerivedData"
 build() {
     xcodebuild build-for-testing -project Muxway.xcodeproj -scheme Muxway -configuration Debug \
@@ -105,7 +115,7 @@ run_tests() { # <name> <device id> <extra xcodebuild arguments...>
     TEST_RUNNER_MUXWAY_SHOTS="$out/screens/$name" TEST_RUNNER_MUXWAY_HUB="$hub" TEST_RUNNER_MUXWAY_TOKEN="$token" TEST_RUNNER_MUXWAY_CONFIG="$name" \
     xcodebuild test-without-building -project Muxway.xcodeproj -scheme Muxway -configuration Debug \
         -destination "platform=iOS Simulator,id=$device" -derivedDataPath "$derived" -resultBundlePath "$result" \
-        -parallel-testing-enabled NO "$@" > "$out/logs/xcodebuild-test-$name.log" 2>&1 || status=1
+        -parallel-testing-enabled NO "$@" ${only_tests[@]+"${only_tests[@]}"} > "$out/logs/xcodebuild-test-$name.log" 2>&1 || status=1
     # The result as JUnit XML, for the run's one results.xml.
     xcrun xcresulttool get test-results tests --path "$result" > "$out/logs/$name-tests.json" 2>/dev/null \
         && python3 scripts/xcresult-junit.py "$name" "$out/logs/$name-tests.json" "$out/xunit/$name.xml" || status=1
@@ -166,9 +176,10 @@ else
                 xcrun simctl bootstatus "$device" -b >> "$out/logs/simctl.log" 2>&1
                 sleep 20
                 DEVELOPER_DIR="$beta_dev" TEST_RUNNER_MUXWAY_SHOTS="$out/screens/$name" TEST_RUNNER_MUXWAY_CONFIG="$name" \
+                TEST_RUNNER_MUXWAY_HUB="$hub" TEST_RUNNER_MUXWAY_TOKEN="$token" \
                 xcodebuild test-without-building -project Muxway.xcodeproj -scheme Muxway -configuration Debug \
                     -destination "platform=iOS Simulator,id=$device" -derivedDataPath "$derived3" -resultBundlePath "$result" \
-                    -parallel-testing-enabled NO "$@" > "$out/logs/xcodebuild-test-$name.log" 2>&1 || status=1
+                    -parallel-testing-enabled NO "$@" ${only_tests[@]+"${only_tests[@]}"} > "$out/logs/xcodebuild-test-$name.log" 2>&1 || status=1
                 DEVELOPER_DIR="$beta_dev" xcrun xcresulttool get test-results tests --path "$result" > "$out/logs/$name-tests.json" 2>/dev/null \
                     && python3 scripts/xcresult-junit.py "$name" "$out/logs/$name-tests.json" "$out/xunit/$name.xml" || status=1
                 # What the displays say when the configuration's tests are over, from outside the tests.

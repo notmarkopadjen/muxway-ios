@@ -18,10 +18,30 @@ start)
     sock="mxw-ios-$port"
     url="http://127.0.0.1:$port"
     printf '%s\n' "$dir" > "$state/dir"; printf '%s\n' "$sock" > "$state/sock"
-    shell="env -i PATH=/usr/bin:/bin TERM=xterm LANG=C.UTF-8 PS1='$ ' bash --norc --noprofile"
+    # `box`, for the pane's own shell: a frame of box drawing as wide as the pane is at that
+    # moment, then a question with fixed answers put to the pane's owner, and the answer.
+    mkdir -p "$dir/bin"
+    cat > "$dir/bin/box" <<BOX
+#!/bin/bash
+w=\$(tput cols)
+line() { printf '%s' "\$1"; printf '─%.0s' \$(seq \$((w - 2))); printf '%s\\n' "\$2"; }
+line ┌ ┐
+for word in synthetic "\$w columns" "box ends here"; do printf '│ %-*s│\\n' \$((w - 3)) "\$word"; done
+line └ ┘
+echo "row before the question"
+echo "answer: \$("$bin" ask --dir "$dir/agent" --pane "\$TMUX_PANE" --text "Deploy the build?" --choice yes --choice no --timeout 5m)"
+BOX
+    chmod 700 "$dir/bin/box"
+    # A frame drawn once at 110 columns, for a pane this client may only read (it cannot size it).
+    { printf '┌'; printf '─%.0s' $(seq 108); printf '┐\n'
+      for word in "drawn at 110 columns" "read only" "box ends here"; do printf '│ %-107s│\n' "$word"; done
+      printf '└'; printf '─%.0s' $(seq 108); printf '┘\n'; } > "$dir/wide.txt"
+    shell="env -i PATH=/usr/bin:/bin:$dir/bin TERM=xterm LANG=C.UTF-8 PS1='$ ' TMUX_PANE=\$TMUX_PANE bash --norc --noprofile"
     tmux -L "$sock" -f /dev/null new-session -d -s work -n shell -x 80 -y 24 "$shell"
     tmux -L "$sock" set-option -g default-command "$shell"
     tmux -L "$sock" select-pane -t work:0.0 -T test-pane
+    tmux -L "$sock" new-session -d -s wide -n frame -x 120 -y 30 "cat '$dir/wide.txt'; exec $shell"
+    tmux -L "$sock" select-pane -t wide:0.0 -T wide-pane
     "$bin" hub serve --dir "$dir/hub" --listen "127.0.0.1:$port" --public-url "$url" >> "$run/logs/ui/hub.log" 2>&1 &
     echo $! > "$state/hub.pid"
     for _ in $(seq 100); do [ -S "$dir/hub/admin.sock" ] && break; sleep 0.1; done
@@ -32,6 +52,7 @@ start)
     echo $! > "$state/agent.pid"
     for _ in $(seq 100); do "$bin" hub agents --dir "$dir/hub" | grep -q "alice-laptop.*online" && break; sleep 0.1; done
     "$bin" expose --tmux-name "$sock" -t work:0.0 --write >/dev/null
+    "$bin" expose --tmux-name "$sock" -t wide:0.0 >/dev/null
     token=$("$bin" hub token create --dir "$dir/hub" --name phone --read 'alice-laptop/*' --write 'alice-laptop/*')
     # The token is the run's secret: it is searched for in every log afterwards.
     umask 077

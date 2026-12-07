@@ -42,14 +42,48 @@ final class FlowTests: XCTestCase {
 
     /// A screenshot of the step, attached to the result and, when the run names a directory, written there.
     private func shot(_ name: String) {
-        let image = XCUIScreen.main.screenshot()
-        let attachment = XCTAttachment(screenshot: image)
+        let image = upright(XCUIScreen.main.screenshot().image)
+        let attachment = XCTAttachment(image: image)
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)
         if let dir = ProcessInfo.processInfo.environment["MUXWAY_SHOTS"], !dir.isEmpty {
             try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
-            try? image.pngRepresentation.write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(name).png"))
+            try? image.pngData()?.write(to: URL(fileURLWithPath: dir).appendingPathComponent("\(name).png"))
+        }
+    }
+
+    /// The capture turned the way the interface stands. On iPhone Duo's inner display the screen's
+    /// capture comes as the panel lies, not as the interface is turned (seen on the iOS 27.3
+    /// simulator): with the device said to be upright the interface is landscape and the capture
+    /// lies on its side. The turn is by the device's orientation, and a quarter turn is made only
+    /// when it gives the capture the window's own shape, so a capture that is already upright
+    /// (every other device, and the outer display) is left alone.
+    private func upright(_ image: UIImage) -> UIImage {
+        guard posed, let cg = image.cgImage else { return image }
+        let quarters: Int
+        switch XCUIDevice.shared.orientation {
+        case .portrait: quarters = 1
+        case .landscapeRight: quarters = 2
+        case .portraitUpsideDown: quarters = 3
+        default: quarters = 0
+        }
+        if quarters == 0 { return image }
+        let w = CGFloat(cg.width), h = CGFloat(cg.height)
+        if quarters % 2 == 1 {
+            let window = app.windows.firstMatch.frame
+            if (window.width > window.height) != (h > w) { return image }
+        } else {
+            let window = app.windows.firstMatch.frame
+            if (window.width > window.height) != (w > h) { return image }
+        }
+        let size = quarters % 2 == 0 ? CGSize(width: w, height: h) : CGSize(width: h, height: w)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: size, format: format).image { c in
+            c.cgContext.translateBy(x: size.width / 2, y: size.height / 2)
+            c.cgContext.rotate(by: CGFloat(quarters) * .pi / 2)
+            UIImage(cgImage: cg).draw(in: CGRect(x: -w / 2, y: -h / 2, width: w, height: h))
         }
     }
 
@@ -280,19 +314,31 @@ final class FlowTests: XCTestCase {
 
     // MARK: iPhone Duo open and part-folded (the duo-open and duo-half configurations; skipped everywhere else)
 
-    /// Asks for an orientation and says whether the screen took it: on iPhone Duo the call is
-    /// reported to succeed and change nothing, so the window's own shape is what counts.
-    @discardableResult
-    private func rotate(_ orientation: UIDeviceOrientation) -> Bool {
-        XCUIDevice.shared.orientation = orientation
-        _ = XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(value: false), object: nil)], timeout: 2)
-        return landscape == orientation.isLandscape
-    }
-
     private var landscape: Bool {
         let f = app.windows.firstMatch.frame
         return f.width > f.height
     }
+
+    /// Turns the device until the window has the shape asked for, and says whether it took it.
+    /// Which device orientation gives which interface is the device's own business: on iPhone
+    /// Duo's inner display an upright device has a landscape interface, and turned left a
+    /// portrait one, the other way round from an ordinary iPhone. So both are tried.
+    @discardableResult
+    private func turn(landscape want: Bool) -> Bool {
+        if landscape == want { return true }
+        for orientation in [UIDeviceOrientation.portrait, .landscapeLeft] {
+            XCUIDevice.shared.orientation = orientation
+            pause(2)
+            if landscape == want { return true }
+        }
+        return false
+    }
+
+    private func pause(_ seconds: TimeInterval) {
+        _ = XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(value: false), object: nil)], timeout: seconds)
+    }
+
+    private func shape() -> String { landscape ? "landscape" : "portrait" }
 
     /// Sets the hinge where the SDK can (`XCUIDevice.hinge`, which Xcode 27.3 adds; reached by
     /// name so that 27.2 still compiles this). False today: the pose the device is in is used.
@@ -357,26 +403,51 @@ final class FlowTests: XCTestCase {
         try XCTSkipUnless(posed, "not an open or part-folded configuration")
         launch(["-fixture", "demo", "-screen", "pane"])
         _ = wait("pane.content")
-        for orientation in [UIDeviceOrientation.landscapeRight, .portrait] {
+        var seen: [String] = []
+        for want in [true, false] {
             // An orientation the simulator does not take is not tested, and the name says which one was.
-            guard rotate(orientation) else { continue }
-            XCTAssertTrue(wait(shell).isHittable, "the list is not beside the pane")
+            guard turn(landscape: want) else { continue }
+            XCTAssertTrue(wait(shell).isHittable, "\(shape()): the list is not beside the pane")
             XCTAssertFalse(element("bar.Back").exists, "regular width has nothing to go back to")
             XCTAssertFalse(element("tab.alice-laptop/work/1.1").exists, "the list is the strip in regular width")
-            shot(landscape ? "open-landscape-pane" : "open-portrait-pane")
+            // Beside, not over: the pane's text begins where the list ends.
+            XCTAssertGreaterThanOrEqual(element("pane.content").frame.minX, element(shell).frame.maxX - 1, "\(shape()): the list lies over the pane")
+            seen.append(shape())
+            shot("open-\(shape())-pane")
         }
-        rotate(.landscapeRight)
+        note("orientations-pane", "orientations seen: \(seen.joined(separator: ", "))")
+        XCTAssertEqual(seen.count, 2, "one orientation was not taken: \(seen)")
+        turn(landscape: true)
     }
 
     func testOpenTwoTilesStandSideBySide() throws {
         try XCTSkipUnless(posed, "not an open or part-folded configuration")
-        launch(["-fixture", "demo", "-screen", "tiles"])
-        let a = wait("tile.alice-laptop/work/1.0").frame, b = wait("tile.alice-laptop/work/1.1").frame
-        XCTAssertFalse(a.intersects(b.insetBy(dx: 2, dy: 2)), "the tiles overlap")
-        XCTAssertEqual(a.minY, b.minY, accuracy: 4, "a row of two")
-        // Equal shares: neither is a sliver beside the other (seen once, on 2026-12-07).
-        XCTAssertEqual(a.width, b.width, accuracy: max(a.width, b.width) * 0.25, "one tile is squeezed (\(a) beside \(b))")
-        shot(landscape ? "open-landscape-tiles" : "open-portrait-tiles")
+        launch(["-fixture", "demo", "-screen", "tiles", "-debugRegions", "YES"])
+        var seen: [String] = []
+        for want in [true, false] {
+            guard turn(landscape: want) else { continue }
+            let a = wait("tile.alice-laptop/work/1.0").frame, b = wait("tile.alice-laptop/work/1.1").frame
+            let list = wait(shell).frame, window = app.windows.firstMatch.frame
+            // What the layout was given and what it answered, kept with the run.
+            let said = wait("debug.regions").value as? String ?? ""
+            note("layout-\(config)-\(shape())", "\(said); tile frames on screen \(a) \(b); list row \(list); window \(window)")
+            XCTAssertFalse(a.intersects(b.insetBy(dx: 2, dy: 2)), "\(shape()): the tiles overlap")
+            XCTAssertEqual(a.minY, b.minY, accuracy: 4, "\(shape()): a row of two")
+            // Neither tile under the list, neither off the screen, neither a sliver.
+            for (name, tile) in [("first", a), ("second", b)] {
+                XCTAssertGreaterThanOrEqual(tile.minX, list.maxX - 1, "\(shape()): the \(name) tile lies under the list (\(said))")
+                XCTAssertLessThanOrEqual(tile.maxX, window.maxX + 1, "\(shape()): the \(name) tile runs off the screen (\(said))")
+                XCTAssertGreaterThan(tile.width, 100, "\(shape()): the \(name) tile is a sliver (\(said))")
+            }
+            // No active fold among the tiles: equal shares are equal widths.
+            if !said.contains(" on;") && !said.hasSuffix(" on") {
+                XCTAssertEqual(a.width, b.width, accuracy: 4, "\(shape()): equal shares, unequal tiles (\(said))")
+            }
+            seen.append(shape())
+            shot("open-\(shape())-tiles")
+        }
+        XCTAssertEqual(seen.count, 2, "one orientation was not taken: \(seen)")
+        turn(landscape: true)
     }
 
     /// Where the app's bars stand on the inner display: at the side in landscape, in rows in
@@ -405,11 +476,11 @@ final class FlowTests: XCTestCase {
             shot("\(config)-bars-\(shape)")
         }
         check()
-        for orientation in [UIDeviceOrientation.landscapeRight, .portrait, .landscapeLeft] {
-            rotate(orientation)
+        for want in [true, false] {
+            turn(landscape: want)
             check()
         }
-        rotate(.portrait)
+        turn(landscape: true)
         // Which orientations this run really had: the other one is not verified by it.
         let note = XCTAttachment(string: "orientations seen: \(seen.joined(separator: ", "))")
         note.name = "orientations"
@@ -500,13 +571,23 @@ final class FlowTests: XCTestCase {
     /// Every main screen in this pose, for the eye: amber, and the list and the pane in all three themes.
     func testPoseScreens() throws {
         try XCTSkipUnless(posed, "not an open or part-folded configuration")
-        for (screen, theme) in [("list", "amber"), ("pane", "amber"), ("tiles", "amber"), ("inbox", "amber"), ("mail", "amber"), ("settings", "amber"),
-                                ("list", "green"), ("pane", "green"), ("list", "paper"), ("pane", "paper")] {
-            launch(["-fixture", "demo", "-screen", screen, "-theme", theme])
-            _ = wait("bar.Panes")
-            _ = XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(value: false), object: nil)], timeout: 3)
-            shot("\(config)-\(screen)-\(theme)")
+        var screens = [("list", "amber"), ("pane", "amber"), ("tiles", "amber"), ("inbox", "amber"), ("mail", "amber"), ("settings", "amber")]
+        if open { screens += [("list", "green"), ("pane", "green"), ("list", "paper"), ("pane", "paper")] }
+        var seen: [String] = []
+        launch()
+        for want in [true, false] {
+            guard turn(landscape: want) else { continue }
+            seen.append(shape())
+            for (screen, theme) in screens {
+                launch(["-fixture", "demo", "-screen", screen, "-theme", theme])
+                _ = wait("bar.Panes")
+                pause(3)
+                XCTAssertEqual(landscape, want, "the orientation did not hold over a launch")
+                shot("\(config)-\(shape())-\(screen)-\(theme)")
+            }
         }
+        note("orientations-screens", "orientations seen: \(seen.joined(separator: ", "))")
+        turn(landscape: true)
     }
 
     // MARK: against a throwaway hub
@@ -527,5 +608,53 @@ final class FlowTests: XCTestCase {
         element("send").tap()
         XCTAssertTrue(waitValue("pane.content", contains: word, 30))
         shot("hub-typed")
+    }
+
+    /// Two tiles of real panes: one this client sizes, with a frame of box drawing drawn at the
+    /// pane's width and then a question with fixed answers; one it may only read, 120 columns
+    /// wide with a frame drawn at 110. For the eye (the screenshots) and for two rules: a frame
+    /// drawn after the tile sized its pane is as wide as the tile's columns, and the question's
+    /// bar leaves the row before it among the rows the tile shows.
+    func testTwoTilesAgainstTheThrowawayHub() throws {
+        let env = ProcessInfo.processInfo.environment
+        guard let hub = env["MUXWAY_HUB"], let token = env["MUXWAY_TOKEN"], !hub.isEmpty, !token.isEmpty else {
+            throw XCTSkip("no throwaway hub in reach of this run")
+        }
+        let name = config.isEmpty ? "device" : config
+        let mine = "tile.alice-laptop/work/0.0", wide = "tile.alice-laptop/wide/0.0"
+        for want in posed ? [true, false] : [landscape] {
+            launch(["-uitestHub", hub, "-uitestToken", token, "-screen", "tiles", "-debugRegions", "YES"])
+            guard turn(landscape: want) else { continue }
+            let a = wait(mine, 40), b = wait(wide, 40)
+            let content = a.descendants(matching: .any).matching(identifier: "pane.content").element(boundBy: 0)
+            XCTAssertTrue(content.waitForExistence(timeout: 20))
+            pause(6) // the tile measures itself and the host sizes the pane
+            // The tile's header takes the focus (its body takes a tap only on its rows).
+            a.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0)).withOffset(CGVector(dx: 0, dy: 16)).tap()
+            let line = wait("line")
+            line.tap()
+            line.typeText("clear; box")
+            element("send").tap()
+            _ = wait("choice.yes", 30)
+            pause(3)
+            let text = content.value as? String ?? ""
+            let said = element("debug.regions").value as? String ?? ""
+            note("hub-tiles-\(name)-\(shape())", "\(said)\ntiles on screen \(a.frame) \(b.frame); content \(content.frame); choice \(element("choice.yes").frame)\n\(text)")
+            shot("hub-tiles-\(name)-\(shape())-question")
+            // The frame is whole: its top and bottom rules are each one row, as wide as each other.
+            let rows = text.components(separatedBy: "\n")
+            let top = rows.first { $0.hasPrefix("┌") }, bottom = rows.first { $0.hasPrefix("└") }
+            XCTAssertNotNil(top, "no frame in the tile: \(text)")
+            XCTAssertEqual(top?.count, bottom?.count, "the frame's rules differ: \(text)")
+            XCTAssertTrue(top?.hasSuffix("┐") == true && bottom?.hasSuffix("┘") == true, "the frame was cut or wrapped: \(text)")
+            XCTAssertTrue(text.contains("before asking"), "the row before the question is not among the tile's rows")
+            // The bar stands above the text, not over it.
+            XCTAssertLessThanOrEqual(element("choices").frame.maxY, content.frame.minY + 1, "the question's bar lies over the pane's text")
+            element("choice.yes").tap()
+            let answered = NSPredicate(format: "value CONTAINS %@", "answer: yes")
+            XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: answered, object: content)], timeout: 30), .completed, "the answer did not reach the pane")
+            shot("hub-tiles-\(name)-\(shape())-answered")
+        }
+        if posed { turn(landscape: true) }
     }
 }
