@@ -1,0 +1,75 @@
+name: mac
+
+# The app, the watch app and the widgets built unsigned for the simulator on GitHub's own macOS
+# runner, the packages' tests on macOS, and the UI tests on an iPhone and a folded iPhone Duo
+# simulator: the same script the owner's Mac runs (scripts/mac-tests.sh). Hosted runners only;
+# the workflow holds no secret. The one UI test that needs a throwaway hub is skipped here (the
+# image has no tmux and nothing unpinned is installed): the Linux job covers the hub end to
+# end, and the owner's Mac runs that test through a forwarded port.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mac-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mac:
+    # The image with Xcode 27: arm64, the iOS 27.2 runtimes (iPhone Duo's included) and watchOS 27.2.
+    runs-on: xcode-27
+    timeout-minutes: 75
+    env:
+      # The image's default is Xcode 27.1; the Duo APIs this app uses are built with 27.2.
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    steps:
+      # Actions are pinned to commit SHAs; the tag is in the comment.
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        timeout-minutes: 5
+        with:
+          persist-credentials: false
+
+      # XcodeGen is built from its pinned source by scripts/xcodegen.sh; the build is kept
+      # between runs, keyed on the script that names the pin.
+      - name: XcodeGen, from the cache
+        timeout-minutes: 5
+        uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: tools/XcodeGen
+          key: xcodegen-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/xcodegen.sh') }}
+
+      - name: Build, and test on the simulators
+        id: run
+        timeout-minutes: 55
+        run: |
+          echo "suite=yes" >> "$GITHUB_OUTPUT"
+          scripts/mac-tests.sh "ci-${GITHUB_RUN_ID}"
+
+      # Nothing leaves the runner unread: the run's secrets (none are made here) and anything
+      # that looks like a machine's own path are searched for first, and only a clean run
+      # directory is kept.
+      - name: Search the run directory
+        id: check
+        if: always() && steps.run.outputs.suite == 'yes'
+        timeout-minutes: 5
+        run: |
+          run="test-runs/ci-${GITHUB_RUN_ID}"
+          mkdir -p "$run/xunit"
+          python3 scripts/check-run.py "$run"
+          echo "clean=yes" >> "$GITHUB_OUTPUT"
+          python3 scripts/junit-report.py "$run" "$run/xunit" || true
+          cat "$run/summary.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep results, logs and screenshots
+        if: always() && steps.check.outputs.clean == 'yes'
+        timeout-minutes: 10
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: mac-run-${{ github.run_id }}
+          path: test-runs/
+          retention-days: 30

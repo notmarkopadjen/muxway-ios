@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Runs ON THE MAC, in the clone, started over SSH by scripts/mac-run.sh. Builds everything
+# Runs ON A MAC, in the clone: on the owner's, started over SSH by scripts/mac-run.sh, and on
+# GitHub's hosted macOS runner, started by .github/workflows/mac.yml. Builds everything
 # unsigned for the simulator and runs the tests there:
 #   the protocol package's tests on macOS, the app's unit tests, and the UI tests on an iPhone
 #   and an iPhone Duo simulator this run creates and deletes.
@@ -36,6 +37,10 @@ if [ "${MUXWAY_ONLY:-}" != hub ]; then
 fi
 
 # 2. Simulators of this run's own.
+# The simulators' device types: an ordinary iPhone that the owner's Mac and GitHub's hosted image
+# both have, and iPhone Duo. MUXWAY_PHONE_TYPE and MUXWAY_DUO_TYPE name others.
+phone_type=${MUXWAY_PHONE_TYPE:-iPhone-17}
+duo_type=${MUXWAY_DUO_TYPE:-iPhone-Duo}
 runtime=$(xcrun simctl list runtimes | sed -n 's/^iOS 27.* - \(com\.apple\.CoreSimulator\.SimRuntime\.iOS-27-[0-9]*\)$/\1/p' | tail -1)
 duo_runtime=$(xcrun simctl list runtimes | sed -n 's/.* - \(com\.apple\.CoreSimulator\.SimRuntime\.iOS-27-[0-9]*-iPhone[0-9-]*\)$/\1/p' | tail -1)
 [ -n "$duo_runtime" ] || duo_runtime=$runtime
@@ -49,9 +54,9 @@ trap cleanup EXIT
 if [ -z "$runtime" ]; then
     echo "skipped: no iOS 27 simulator runtime on this Mac" > "$out/ui-skipped.txt"
 else
-    phone=$(xcrun simctl create "muxway-$id-phone" com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro "$runtime" 2>>"$out/logs/simctl.log")
-    duo=$(xcrun simctl create "muxway-$id-duo" com.apple.CoreSimulator.SimDeviceType.iPhone-Duo "$duo_runtime" 2>>"$out/logs/simctl.log")
-    note "simulators: iPhone 17 Pro ($runtime), iPhone Duo ($duo_runtime)"
+    phone=$(xcrun simctl create "muxway-$id-phone" "com.apple.CoreSimulator.SimDeviceType.$phone_type" "$runtime" 2>>"$out/logs/simctl.log")
+    duo=$(xcrun simctl create "muxway-$id-duo" "com.apple.CoreSimulator.SimDeviceType.$duo_type" "$duo_runtime" 2>>"$out/logs/simctl.log")
+    note "simulators: $phone_type ($runtime), $duo_type ($duo_runtime)"
 fi
 
 derived="$PWD/build/DerivedData"

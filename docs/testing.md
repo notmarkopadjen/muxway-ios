@@ -11,9 +11,9 @@ mechanics.
 | `MuxwayProtocol`: every rule, `Api`, `Json`, the transport | Linux (the pinned Swift container), and macOS | `swift test`: XCTest, the Android client's cases ported one for one |
 | `MuxwayProtocol` against a real hub, agent and tmux | Linux, in the same container | the end-to-end class `E2ETests`, started by `scripts/e2e.sh` with the core's binary |
 | `MuxwayClient`: the app's model | Linux and macOS | `swift test` against `FixtureHub`, a synthetic hub behind the same `Transport` |
-| The app, the watch app, the widgets | the Mac | `xcodebuild`, unsigned, for the simulator |
+| The app, the watch app, the widgets | a Mac (the owner's, and GitHub's hosted macOS runner) | `xcodebuild`, unsigned, for the simulator |
 | The app's unit tests (the Keychain item) | the Mac, an iPhone simulator | XCTest hosted in the app |
-| UI tests | the Mac, an iPhone and an iPhone Duo simulator | XCUITest (`FlowTests`): against the fixture hub, and one test against the run's throwaway hub through a forwarded loopback port |
+| UI tests | a Mac (the owner's, and GitHub's hosted macOS runner), an iPhone and an iPhone Duo simulator | XCUITest (`FlowTests`): against the fixture hub everywhere, and on the owner's Mac one test against the run's throwaway hub through a forwarded loopback port |
 | What only a device has | the owner's iPhone Duo and Apple Watch | by hand: see *Not covered by any run* |
 
 ## Test environment
@@ -93,16 +93,31 @@ Mac's output is never posted unread.
 
 ## CI
 
-`.github/workflows/e2e.yml` runs `scripts/e2e.sh` on GitHub's own Linux
-runners for every push to `main` and every pull request: the package's
-unit, model and end-to-end tests against a hub built from the core. It
-has no Mac half, holds no secret, and names no runner but GitHub's. Each
-run gets a check with a per-test table, keeps its run directory as an
-artifact for 90 days, and on `main` is recorded as a test-run issue.
+Two workflows, both on GitHub's own runners, for every push to `main`
+and every pull request. Neither holds a secret, and neither names a
+runner of the owner's. Every step has its own time limit.
 
-**A green check therefore says nothing about the app's own code**: that
-is built and run on the Mac by a run started over SSH, and a pull
-request says which of its parts were built, run or neither.
+- **`.github/workflows/e2e.yml`** (Linux) runs `scripts/e2e.sh`: the
+  packages' unit, model and end-to-end tests in the pinned Swift
+  container, against a hub built from the core. Each run gets a check
+  with a per-test table, keeps its run directory as an artifact for 90
+  days, and on `main` is recorded as a test-run issue.
+- **`.github/workflows/mac.yml`** (macOS, the `xcode-27` image, Xcode
+  27.2 selected explicitly) runs `scripts/mac-tests.sh`, the same script
+  the owner's Mac runs: XcodeGen from its pinned source (cached, keyed
+  on the pin), the app, the watch app and the widgets built unsigned
+  for the simulator, the packages' tests on macOS, and the UI tests on
+  an iPhone and a folded iPhone Duo simulator the run creates and
+  deletes. Then `scripts/check-run.py` searches the run directory, and
+  only a clean one is kept as an artifact (results, logs, screenshots)
+  for 30 days. A newer push cancels a run it supersedes.
+
+**What the macOS job does not do.** The one UI test that types into a
+real pane needs a throwaway hub, an agent and tmux; the hosted image has
+no tmux and the job installs nothing unpinned, so that test is skipped
+there. The hub is covered end to end by the Linux job, and that UI test
+by a run on the owner's Mac (`scripts/mac-run.sh`, through a forwarded
+loopback port). Nothing is signed anywhere in CI.
 
 ## Not covered by any run
 

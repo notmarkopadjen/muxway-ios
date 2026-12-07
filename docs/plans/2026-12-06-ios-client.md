@@ -695,6 +695,11 @@ runners are an optional later addition for builds on every push; they
 would need an image with Xcode 27.1 or later [?] and are not part of
 this plan.
 
+> **2026-12-07:** added after all, at the owner's word. The hosted
+> `xcode-27` image carries Xcode 27.2 and the iOS 27.2 and watchOS 27.2
+> simulator runtimes; `.github/workflows/mac.yml` runs
+> `scripts/mac-tests.sh` there. Still no runner on the owner's Mac.
+
 ## 3. Protocol and API changes
 
 **For parity: none.** The client speaks protocol v1 as it is, the calls
@@ -1000,6 +1005,10 @@ only after the owner has said the plan is approved.
     pinned to 6.4.2. *Recommended: all three.* GitHub's hosted macOS
     runners can be added later for a build on every push; no runner is
     ever put on the Mac.
+    *Done on 2026-12-07 at the owner's word:* GitHub's hosted macOS
+    runner (the `xcode-27` image, Xcode 27.2) builds the app and runs
+    the simulator tests on every pull request
+    (`.github/workflows/mac.yml`); see `docs/testing.md`.
 16. **iPad and Mac**: out of scope; the layout adapts by size class, so
     they are cheap to add later. *Recommended: leave out.*
 17. **The hardware keyboard setting** is dropped (iOS hides its keyboard

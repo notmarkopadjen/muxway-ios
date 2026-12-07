@@ -15,12 +15,16 @@ app="$PWD/build/DerivedData/Build/Products/Debug-iphonesimulator/Muxway.app"
 [ -d "$app" ] || { echo "no build at $app: run scripts/mac-tests.sh first" >&2; exit 1; }
 bundle=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")
 
+# The simulators' device types: an ordinary iPhone that the owner's Mac and GitHub's hosted image
+# both have, and iPhone Duo. MUXWAY_PHONE_TYPE and MUXWAY_DUO_TYPE name others.
+phone_type=${MUXWAY_PHONE_TYPE:-iPhone-17}
+duo_type=${MUXWAY_DUO_TYPE:-iPhone-Duo}
 runtime=$(xcrun simctl list runtimes | sed -n 's/^iOS 27.* - \(com\.apple\.CoreSimulator\.SimRuntime\.iOS-27-[0-9]*\)$/\1/p' | tail -1)
 duo_runtime=$(xcrun simctl list runtimes | sed -n 's/.* - \(com\.apple\.CoreSimulator\.SimRuntime\.iOS-27-[0-9]*-iPhone[0-9-]*\)$/\1/p' | tail -1)
 [ -n "$duo_runtime" ] || duo_runtime=$runtime
 [ -n "$runtime" ] || { echo "no iOS 27 simulator runtime on this Mac" >&2; exit 1; }
-phone=$(xcrun simctl create "muxway-$id-shots-phone" com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro "$runtime")
-duo=$(xcrun simctl create "muxway-$id-shots-duo" com.apple.CoreSimulator.SimDeviceType.iPhone-Duo "$duo_runtime")
+phone=$(xcrun simctl create "muxway-$id-shots-phone" "com.apple.CoreSimulator.SimDeviceType.$phone_type" "$runtime")
+duo=$(xcrun simctl create "muxway-$id-shots-duo" "com.apple.CoreSimulator.SimDeviceType.$duo_type" "$duo_runtime")
 cleanup() {
     for d in "$phone" "$duo"; do
         xcrun simctl shutdown "$d" >/dev/null 2>&1

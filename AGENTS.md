@@ -207,9 +207,10 @@ limits; and that no secret appears in any response or log.
   only simulators of its own and deletes them, builds unsigned, and
   never touches a signing identity. No self-hosted runner is ever
   registered for this repository: it is public and the Mac is personal.
-  Workflows run on GitHub's own runners only, hold no secret, and build
-  nothing but the protocol package unless hosted macOS runners are
-  added by a plan.
+  Workflows run on GitHub's own runners only and hold no secret: a
+  Linux one for the packages and the end-to-end suite, and a hosted
+  macOS one that builds the app unsigned and runs the simulator tests
+  (added on 2026-12-07, see the plan's 2.8).
 
 ## 7. This repository
 
