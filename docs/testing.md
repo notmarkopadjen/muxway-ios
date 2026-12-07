@@ -150,6 +150,11 @@ resolve an element from one snapshot of the app's tree, never with
 element and one attribute at a time, and on the hosted runner such
 walks timed out ("Timed out while evaluating UI query").
 
+The job takes about fifty minutes, most of it the simulators; its
+build-and-test step has 75 minutes. A step that runs into its limit
+leaves no artifact: the run directory is scrubbed of the runner's paths
+only when the script ends, and an unscrubbed one is not kept.
+
 **What the macOS job does not do.** The two UI tests that work on
 real panes need a throwaway hub, an agent and tmux; the hosted image has
 no tmux and the job installs nothing unpinned, so they are skipped

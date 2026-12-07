@@ -23,7 +23,9 @@ jobs:
   mac:
     # The image with Xcode 27: arm64, the iOS 27.2 runtimes (iPhone Duo's included) and watchOS 27.2.
     runs-on: xcode-27
-    timeout-minutes: 75
+    # The build and the two simulators' suites took 46 to 52 minutes on 2026-12-07 with 23 UI
+    # tests a simulator, and ran into a limit of 55 with 25: the limits leave a third in hand.
+    timeout-minutes: 100
     env:
       # The image's default is Xcode 27.1; the Duo APIs this app uses are built with 27.2.
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
@@ -45,7 +47,7 @@ jobs:
 
       - name: Build, and test on the simulators
         id: run
-        timeout-minutes: 55
+        timeout-minutes: 75
         run: |
           echo "suite=yes" >> "$GITHUB_OUTPUT"
           # A hosted runner's simulators are several times slower than a Mac on a desk: they
