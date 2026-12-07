@@ -177,7 +177,8 @@ struct PaneListView: View {
                     Text("offline").font(Term.ui(12)).foregroundStyle(theme.dim).rowChrome(theme)
                 }
                 ForEach(rows) { p in
-                    PaneRow(pane: p, status: model.status(p), selected: model.viewOpen && model.view.tiles.contains(p.key),
+                    PaneRow(pane: p, status: model.status(p), selected: model.viewOpen && model.view.focused == p.key,
+                            shown: model.viewOpen && model.view.tiles.contains(p.key),
                             picked: picking ? model.picked.contains(p.key) : nil, group: groups[p.key], colour: model.colour(of: p),
                             age: model.ago(p.attention?.at ?? p.activity))
                         .tag(Optional(p.key))
@@ -222,7 +223,10 @@ extension View {
 struct PaneRow: View {
     let pane: Pane
     let status: Lens.Status
+    /// The focused tile's pane: inverted.
     let selected: Bool
+    /// Shown in a tile: a thick frame and no inversion, so the focused one stays the only inverted row.
+    var shown = false
     /// Non-nil while rows are picked: whether this one is.
     let picked: Bool?
     let group: Int?
@@ -271,13 +275,13 @@ struct PaneRow: View {
         .padding(.horizontal, 8).padding(.vertical, 7)
         .frame(minHeight: 44)
         .background(selected ? theme.ink : theme.bg)
-        .overlay(Rectangle().stroke(hot ? theme.bright : theme.rule, lineWidth: 1))
+        .overlay(Rectangle().stroke(hot ? theme.bright : (shown ? theme.ink : theme.rule), lineWidth: shown && !selected ? 3 : 1))
         // Panes that talked lately share a rule in the talk hue at the leading edge.
         .overlay(alignment: .leading) { if group != nil { Rectangle().fill(theme.talk).frame(width: 3) } }
         .rowChrome(theme)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(d.name)\(d.status.isEmpty ? "" : ", \(d.status)"), \(pane.place)")
-        .accessibilityValue("\(word)\(age.isEmpty ? "" : ", \(age)")\(pane.writable ? "" : ", read only")\(picked == true ? ", picked" : "")")
+        .accessibilityValue("\(word)\(age.isEmpty ? "" : ", \(age)")\(pane.writable ? "" : ", read only")\(picked == true ? ", picked" : "")\(shown && !selected ? ", open in a tile" : "")")
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : [.isButton])
         .accessibilityIdentifier("pane.\(pane.address)")
     }

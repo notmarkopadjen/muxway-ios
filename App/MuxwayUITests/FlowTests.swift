@@ -9,14 +9,35 @@ final class FlowTests: XCTestCase {
     private let claude = "pane.alice-laptop/work/1.0"
     private let shell = "pane.alice-laptop/work/1.1"
 
-    override func setUp() {
+    /// Which configuration the run script says this is: `duo-open` and `duo-half` set the pose
+    /// themselves, before every test, and check after every launch that the inner display took the app.
+    private var config: String { ProcessInfo.processInfo.environment["MUXWAY_CONFIG"] ?? "" }
+    private var open: Bool { config == "duo-open" }
+    private var half: Bool { config == "duo-half" }
+    private var posed: Bool { open || half }
+    private static let halfAngle = Double.pi * 130 / 180
+
+    override func setUpWithError() throws {
         continueAfterFailure = false
         app = XCUIApplication()
+        if posed {
+            guard hingeAngle != nil else {
+                XCTFail("\(config) needs XCUIDevice.hinge (the Xcode 27.3 SDK and an iOS 27.3 simulator)")
+                throw XCTSkip("no hinge")
+            }
+            let asked = open ? Double.pi : FlowTests.halfAngle
+            XCTAssertEqual(try sweepHinge(to: asked), asked, accuracy: 0.05, "the hinge did not take the pose")
+        }
     }
 
     private func launch(_ arguments: [String] = ["-fixture", "demo"]) {
         app.launchArguments = arguments
         app.launch()
+        if posed {
+            // Never folded and called open: the inner display's window is far wider than the outer's.
+            let w = app.windows.firstMatch.frame
+            XCTAssertGreaterThan(max(w.width, w.height), 800, "\(config): the app is not on the inner display (\(Int(w.width))x\(Int(w.height)))")
+        }
     }
 
     /// A screenshot of the step, attached to the result and, when the run names a directory, written there.
@@ -236,8 +257,6 @@ final class FlowTests: XCTestCase {
 
     // MARK: iPhone Duo open (the kept simulator someone opened by hand; skipped everywhere else)
 
-    private var open: Bool { ProcessInfo.processInfo.environment["MUXWAY_CONFIG"] == "duo-open" }
-
     /// Asks for an orientation and says whether the screen took it: on iPhone Duo the call is
     /// reported to succeed and change nothing, so the window's own shape is what counts.
     @discardableResult
@@ -271,8 +290,10 @@ final class FlowTests: XCTestCase {
     }
 
     /// Moves the hinge to `radians` in steps, not in one jump, and says what angle it read back.
+    @discardableResult
     private func sweepHinge(to radians: Double) throws -> Double {
         guard let from = hingeAngle else { throw XCTSkip("this SDK or device has no XCUIDevice.hinge") }
+        if abs(from - radians) < 0.01 { return from }
         let steps = 12
         for i in 1...steps {
             XCTAssertTrue(setHinge(radians: from + (radians - from) * Double(i) / Double(steps)))
@@ -310,7 +331,7 @@ final class FlowTests: XCTestCase {
     }
 
     func testOpenTheListStandsBesideThePaneAndThereIsNothingToGoBackTo() throws {
-        try XCTSkipUnless(open, "not the open configuration")
+        try XCTSkipUnless(posed, "not an open or part-folded configuration")
         launch(["-fixture", "demo", "-screen", "pane"])
         _ = wait("pane.content")
         for orientation in [UIDeviceOrientation.landscapeRight, .portrait] {
@@ -325,7 +346,7 @@ final class FlowTests: XCTestCase {
     }
 
     func testOpenTwoTilesStandSideBySide() throws {
-        try XCTSkipUnless(open, "not the open configuration")
+        try XCTSkipUnless(posed, "not an open or part-folded configuration")
         launch(["-fixture", "demo", "-screen", "tiles"])
         let a = wait("tile.alice-laptop/work/1.0").frame, b = wait("tile.alice-laptop/work/1.1").frame
         XCTAssertFalse(a.intersects(b.insetBy(dx: 2, dy: 2)), "the tiles overlap")
@@ -336,7 +357,7 @@ final class FlowTests: XCTestCase {
     /// Where the app's bars stand on the inner display: at the side in landscape, in rows in
     /// portrait, as Apple's page says the system stands its own.
     func testOpenTheBarsStandWhereTheSystemStandsItsOwn() throws {
-        try XCTSkipUnless(open, "not the open configuration")
+        try XCTSkipUnless(posed, "not an open or part-folded configuration")
         launch()
         _ = wait(claude)
         var seen: [String] = []
@@ -368,7 +389,7 @@ final class FlowTests: XCTestCase {
     /// in the view's own coordinates, lies across the middle of the display, and is inactive
     /// while the device is flat. Nothing of a tile's header lies under a camera's region.
     func testOpenTheFoldIsReportedInTheViewsOwnCoordinates() throws {
-        try XCTSkipUnless(open, "not the open configuration")
+        try XCTSkipUnless(posed, "not an open or part-folded configuration")
         launch(["-fixture", "demo", "-screen", "tiles", "-debugRegions", "YES"])
         let area = wait("debug.regions")
         let said = area.value as? String ?? ""
@@ -388,12 +409,70 @@ final class FlowTests: XCTestCase {
         let fields = division.split(separator: " ")
         let n = fields[1].split(separator: ",").compactMap { Double($0) }
         XCTAssertEqual(n.count, 4, said)
-        XCTAssertEqual(String(fields[2]), "off", "flat open: the fold is inactive (\(said))")
+        if open { XCTAssertEqual(String(fields[2]), "off", "flat open: the fold is inactive (\(said))") }
+        if half { XCTAssertEqual(String(fields[2]), "on", "part-folded: the fold is active (\(said))") }
         let vertical = n[3] >= n[2]
         if vertical {
             XCTAssertEqual(Double(area.frame.minX) + n[0] + n[2] / 2, Double(window.midX), accuracy: 12, "the fold is not at the screen's middle: \(said), area \(area.frame)")
         } else {
             XCTAssertEqual(Double(area.frame.minY) + n[1] + n[3] / 2, Double(window.midY), accuracy: 12, "the fold is not at the screen's middle: \(said), area \(area.frame)")
+        }
+    }
+
+    /// Part-folded: no tile's frame lies in the fold as the system reports it (frames on the
+    /// screen: the view's place plus the region's own frame).
+    func testHalfNoTileLiesInTheFold() throws {
+        try XCTSkipUnless(half, "not the part-folded configuration")
+        launch(["-fixture", "demo", "-screen", "tiles", "-debugRegions", "YES"])
+        let area = wait("debug.regions")
+        let said = area.value as? String ?? ""
+        note("regions-half", "\(said); area \(area.frame); window \(app.windows.firstMatch.frame)")
+        for division in said.components(separatedBy: "; ") where division.hasPrefix("division ") && division.hasSuffix(" on") {
+            let n = division.split(separator: " ")[1].split(separator: ",").compactMap { Double($0) }
+            guard n.count == 4 else { continue }
+            let fold = CGRect(x: Double(area.frame.minX) + n[0], y: Double(area.frame.minY) + n[1], width: n[2], height: n[3])
+            for id in ["tile.alice-laptop/work/1.0", "tile.alice-laptop/work/1.1"] {
+                XCTAssertFalse(element(id).frame.intersects(fold.insetBy(dx: 1, dy: 1)), "\(id) lies in the fold \(fold)")
+            }
+        }
+        shot("\(config)-tiles-regions")
+    }
+
+    /// u3: closed to open and back with a pane open and a line half typed. The tiles, the focus
+    /// and the line are one model, so folding loses none of them.
+    func testFoldingAndUnfoldingKeepsThePaneAndTheHalfTypedLine() throws {
+        try XCTSkipUnless(open, "needs the hinge: the open configuration")
+        try sweepHinge(to: 0)
+        app.launchArguments = ["-fixture", "demo"]
+        app.launch()
+        wait(shell).tap()
+        XCTAssertTrue(waitValue("pane.content", contains: "git status"))
+        let line = wait("line")
+        line.tap()
+        line.typeText("echo half")
+        shot("u3-1-closed-typed")
+        try sweepHinge(to: .pi)
+        XCTAssertTrue(waitValue("line", contains: "echo half"), "the half-typed line was lost on opening")
+        XCTAssertTrue(waitValue("pane.content", contains: "git status"), "the pane was lost on opening")
+        XCTAssertTrue(wait(shell).exists, "open: the list is beside the pane")
+        let w = app.windows.firstMatch.frame
+        XCTAssertGreaterThan(max(w.width, w.height), 800, "not on the inner display after opening")
+        shot("u3-2-open")
+        try sweepHinge(to: 0)
+        XCTAssertTrue(waitValue("line", contains: "echo half"), "the half-typed line was lost on closing")
+        XCTAssertTrue(waitValue("pane.content", contains: "git status"), "the pane was lost on closing")
+        shot("u3-3-closed-again")
+    }
+
+    /// Every main screen in this pose, for the eye: amber, and the list and the pane in all three themes.
+    func testPoseScreens() throws {
+        try XCTSkipUnless(posed, "not an open or part-folded configuration")
+        for (screen, theme) in [("list", "amber"), ("pane", "amber"), ("tiles", "amber"), ("inbox", "amber"), ("mail", "amber"), ("settings", "amber"),
+                                ("list", "green"), ("pane", "green"), ("list", "paper"), ("pane", "paper")] {
+            launch(["-fixture", "demo", "-screen", screen, "-theme", theme])
+            _ = wait("bar.Panes")
+            _ = XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(value: false), object: nil)], timeout: 3)
+            shot("\(config)-\(screen)-\(theme)")
         }
     }
 

@@ -104,32 +104,66 @@ elif [ "${MUXWAY_ONLY:-}" != build ] && [ "${MUXWAY_ONLY:-}" != open ] && [ -n "
     run_tests duo "$duo" -skip-testing:MuxwayTests
 fi
 
-# The third configuration, iPhone Duo OPEN: the app's main one. No command opens the simulator's
-# hinge, so it runs only on a kept simulator named muxway-duo-open that someone opened by hand
-# and left booted. It is never created, shut down or deleted here, and a run on it counts only
-# if the inner display was the active one before and after.
-open_active() {
-    # Into a variable first: under pipefail a grep that stops reading early fails the pipeline.
-    local said
-    said=$(xcrun devicectl device info displays --device "$1" 2>/dev/null || true)
-    case "$said" in *"LCD-1 (active)"*) return 0 ;; *) return 1 ;; esac
-}
-open_id=$(xcrun simctl list devices | grep "muxway-duo-open" | grep "(Booted)" | grep -oE "[0-9A-F-]{36}" | head -1)
+# iPhone Duo OPEN (the app's main configuration) and PART-FOLDED. A test sets the pose itself
+# with XCUIDevice.hinge, which needs the Xcode 27.3 SDK and an iOS 27.3 simulator runtime: the
+# 27.2 runtime answers "Getting hinge angle is unsupported on this device". MUXWAY_XCODE_BETA
+# names that Xcode; it is used through DEVELOPER_DIR for these commands alone and the machine's
+# selected Xcode is not touched. Where it or the runtime is missing (the hosted runner too) the
+# configurations are skipped and the summary says why. The same build also runs the iPhone and
+# the folded Duo suites on the 27.3 runtime, to tell the two SDKs apart.
+beta=${MUXWAY_XCODE_BETA:-}
+beta_devs=""
+beta_cleanup() { for d in $beta_devs; do xcrun simctl shutdown "$d" >/dev/null 2>&1; xcrun simctl delete "$d" >/dev/null 2>&1; done; }
+skip_poses() { note "duo-open and duo-half skipped: $1"; echo "duo-open and duo-half skipped: $1" > "$out/duo-open-skipped.txt"; }
 if [ "${MUXWAY_ONLY:-}" = build ] || [ "${MUXWAY_ONLY:-}" = hub ] || [ -s "$out/logs/build-errors.txt" ]; then
     :
-elif [ -n "$open_id" ] && open_active "$open_id"; then
-    run_tests duo-open "$open_id" -skip-testing:MuxwayTests
-    if open_active "$open_id"; then
-        note "duo-open: ran on the kept simulator, the inner display active before and after"
-    else
-        note "duo-open INVALID: the inner display was no longer the active one after the run"
-        echo "duo-open invalid: the pose changed during the run; its results are not the open configuration's" > "$out/duo-open-invalid.txt"
-        rm -f "$out/xunit/duo-open.xml"
-        status=1
-    fi
+elif [ -z "$beta" ] || [ ! -d "$beta/Contents/Developer" ]; then
+    skip_poses "no Xcode with the hinge API here (MUXWAY_XCODE_BETA names one; the API is new in Xcode 27.3)"
 else
-    note "duo-open skipped: the kept simulator is not booted and open"
-    echo "duo-open skipped: the kept simulator is not booted and open" > "$out/duo-open-skipped.txt"
+    beta_dev="$beta/Contents/Developer"
+    runtime3=$(DEVELOPER_DIR="$beta_dev" xcrun simctl list runtimes | sed -n 's/^iOS 27\.[3-9].* - \(com\.apple\.CoreSimulator\.SimRuntime\.iOS-27-[0-9]*\)$/\1/p' | tail -1)
+    if [ -z "$runtime3" ]; then
+        skip_poses "no iOS 27.3 simulator runtime on this Mac"
+    else
+        derived3="$PWD/build/DerivedDataBeta"
+        note "poses: $(DEVELOPER_DIR="$beta_dev" xcodebuild -version | tr '\n' ' '), runtime $runtime3"
+        if ! DEVELOPER_DIR="$beta_dev" xcodebuild build-for-testing -project Muxway.xcodeproj -scheme Muxway -configuration Debug \
+            -destination "generic/platform=iOS Simulator" -derivedDataPath "$derived3" \
+            CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- > "$out/logs/xcodebuild-build-beta.log" 2>&1; then
+            status=1
+            grep -E "error:|BUILD" "$out/logs/xcodebuild-build-beta.log" | sort -u | head -40 > "$out/logs/build-errors-beta.txt"
+            skip_poses "the build with the other Xcode failed (logs/build-errors-beta.txt)"
+        else
+            run_beta() { # <name> <device type> <extra arguments...>
+                local name=$1 type=$2; shift 2
+                local device result="$out/$name.xcresult"
+                device=$(DEVELOPER_DIR="$beta_dev" xcrun simctl create "muxway-$id-$name" "com.apple.CoreSimulator.SimDeviceType.$type" "$runtime3" 2>>"$out/logs/simctl.log") || { status=1; return; }
+                beta_devs="$beta_devs $device"
+                xcrun simctl boot "$device" >/dev/null 2>&1
+                xcrun simctl bootstatus "$device" -b >> "$out/logs/simctl.log" 2>&1
+                sleep 20
+                DEVELOPER_DIR="$beta_dev" TEST_RUNNER_MUXWAY_SHOTS="$out/screens/$name" TEST_RUNNER_MUXWAY_CONFIG="$name" \
+                xcodebuild test-without-building -project Muxway.xcodeproj -scheme Muxway -configuration Debug \
+                    -destination "platform=iOS Simulator,id=$device" -derivedDataPath "$derived3" -resultBundlePath "$result" \
+                    -parallel-testing-enabled NO "$@" > "$out/logs/xcodebuild-test-$name.log" 2>&1 || status=1
+                DEVELOPER_DIR="$beta_dev" xcrun xcresulttool get test-results tests --path "$result" > "$out/logs/$name-tests.json" 2>/dev/null \
+                    && python3 scripts/xcresult-junit.py "$name" "$out/logs/$name-tests.json" "$out/xunit/$name.xml" || status=1
+                # What the displays say when the configuration's tests are over, from outside the tests.
+                { xcrun devicectl device info displays --device "$device" 2>/dev/null || true; } | grep -E "[0-9]: LCD" > "$out/logs/$name-displays.txt"
+                xcrun simctl shutdown "$device" >/dev/null 2>&1
+                xcrun simctl delete "$device" >/dev/null 2>&1
+                rm -rf "${result:?}"
+                note "$name: $type on $runtime3, built with the Xcode at MUXWAY_XCODE_BETA"
+            }
+            run_beta duo-open "$duo_type" -skip-testing:MuxwayTests
+            run_beta duo-half "$duo_type" -skip-testing:MuxwayTests
+            if [ "${MUXWAY_ONLY:-}" != open ]; then
+                run_beta iphone-27-3 "$phone_type"
+                run_beta duo-27-3 "$duo_type" -skip-testing:MuxwayTests
+            fi
+            beta_cleanup
+        fi
+    fi
 fi
 
 # The account's home path and the machine's names never leave the Mac: replaced in every text

@@ -74,37 +74,8 @@ for pair in "phone:$phone:" "duo-folded:$duo:--display=1"; do
     xcrun simctl shutdown "$dev" >/dev/null 2>&1
 done
 
-# iPhone Duo OPEN, on the kept simulator someone opened by hand (see scripts/mac-tests.sh): the
-# inner display, in both orientations. Never shut down here. Skipped, and said so, when that
-# simulator is not booted with its inner display active.
-open_id=$(xcrun simctl list devices | grep "muxway-duo-open" | grep "(Booted)" | grep -oE "[0-9A-F-]{36}" | head -1)
-open_active() {
-    local said
-    said=$(xcrun devicectl device info displays --device "$1" 2>/dev/null || true)
-    case "$said" in *"LCD-1 (active)"*) return 0 ;; *) return 1 ;; esac
-}
-if [ -n "$open_id" ] && open_active "$open_id"; then
-    xcrun simctl install "$open_id" "$app"
-    for pose in landscape portrait; do
-        [ "$pose" = landscape ] && o=landscapeRight || o=portrait
-        xcrun devicectl device orientation set --device "$open_id" "$o" -q >/dev/null 2>&1
-        sleep 2
-        for spec in list:amber pane:amber pane:green pane:paper tiles:amber inbox:amber mail:amber settings:amber; do
-            screen=${spec%%:*}; theme=${spec#*:}
-            xcrun simctl terminate "$open_id" "$bundle" >/dev/null 2>&1
-            [ "$theme" = paper ] && xcrun simctl ui "$open_id" appearance light || xcrun simctl ui "$open_id" appearance dark
-            xcrun simctl launch "$open_id" "$bundle" -fixture demo -screen "$screen" -theme "$theme" >/dev/null
-            sleep 4
-            xcrun simctl io "$open_id" screenshot --display=3 "$out/duo-open-$pose-$screen-$theme.png" >/dev/null 2>&1 || echo "no screenshot: duo-open $pose $screen"
-        done
-    done
-    xcrun simctl terminate "$open_id" "$bundle" >/dev/null 2>&1
-    xcrun simctl ui "$open_id" appearance dark
-    open_active "$open_id" \
-        || echo "duo-open INVALID: the inner display was no longer active after the screenshots" > "$out/duo-open-invalid.txt"
-else
-    echo "duo-open skipped: the kept simulator is not booted and open" > "$out/duo-open-skipped.txt"
-fi
+# iPhone Duo open and part-folded are captured by the UI tests themselves (a test sets the
+# hinge): scripts/mac-tests.sh leaves them in screens/duo-open and screens/duo-half.
 
 # The watch app, where a watchOS 27 runtime is installed (MUXWAY_WATCH_TYPE names the watch;
 # Apple Watch Series 11, 46 mm, unless said otherwise): the board, a pane and the reply menu
