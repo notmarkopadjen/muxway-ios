@@ -148,24 +148,29 @@ func exec(_ argv: [String], env extra: [String: String] = [:], merge: Bool = fal
         p.arguments = argv
     }
     if !extra.isEmpty { p.environment = ProcessInfo.processInfo.environment.merging(extra) { _, new in new } }
-    let out = Pipe()
-    let err = merge ? out : Pipe()
+    // Output goes to files, not pipes: a command that leaves a daemon behind (tmux starting its
+    // server) hands the daemon its pipes, and a read to the end of one would never return.
+    let base = FileManager.default.temporaryDirectory.appendingPathComponent("mxw-exec-\(UUID().uuidString)")
+    let outFile = base.appendingPathExtension("out"), errFile = base.appendingPathExtension("err")
+    FileManager.default.createFile(atPath: outFile.path, contents: nil)
+    FileManager.default.createFile(atPath: errFile.path, contents: nil)
+    defer {
+        try? FileManager.default.removeItem(at: outFile)
+        try? FileManager.default.removeItem(at: errFile)
+    }
+    let out = try FileHandle(forWritingTo: outFile)
+    let err = merge ? out : try FileHandle(forWritingTo: errFile)
     p.standardInput = FileHandle.nullDevice
     p.standardOutput = out
     p.standardError = err
     try p.run()
-    let errors = Bytes()
-    let group = DispatchGroup()
-    if !merge {
-        DispatchQueue.global().async(group: group) { errors.data = err.fileHandleForReading.readDataToEndOfFile() }
-    }
-    let printed = out.fileHandleForReading.readDataToEndOfFile()
-    group.wait()
     p.waitUntilExit()
-    return (p.terminationStatus, String(decoding: printed, as: UTF8.self), String(decoding: errors.data, as: UTF8.self))
+    try? out.close()
+    if !merge { try? err.close() }
+    let printed = (try? Data(contentsOf: outFile)) ?? Data()
+    let errors = (try? Data(contentsOf: errFile)) ?? Data()
+    return (p.terminationStatus, String(decoding: printed, as: UTF8.self), String(decoding: errors, as: UTF8.self))
 }
-
-private final class Bytes: @unchecked Sendable { var data = Data() }
 
 private func trimmed(_ s: String) -> String { s.trimmingCharacters(in: .whitespacesAndNewlines) }
 
