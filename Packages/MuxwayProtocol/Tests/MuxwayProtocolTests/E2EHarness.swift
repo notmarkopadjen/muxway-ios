@@ -203,8 +203,23 @@ func launch(_ argv: [String], env extra: [String: String] = [:], out: Int32, err
         for p in cArgs { free(p) }
         for p in cEnv { free(p) }
     }
+    // Signals as a login shell would have them: nothing ignored, nothing blocked. A pane's shell
+    // inherits these through tmux, and a program started there must die of a Ctrl+C.
+    #if canImport(Glibc)
+    var attr = posix_spawnattr_t()
+    #else
+    var attr: posix_spawnattr_t?
+    #endif
+    posix_spawnattr_init(&attr)
+    defer { posix_spawnattr_destroy(&attr) }
+    var all = sigset_t(), none = sigset_t()
+    sigfillset(&all)
+    sigemptyset(&none)
+    posix_spawnattr_setsigdefault(&attr, &all)
+    posix_spawnattr_setsigmask(&attr, &none)
+    posix_spawnattr_setflags(&attr, Int16(POSIX_SPAWN_SETSIGDEF | POSIX_SPAWN_SETSIGMASK))
     var pid: pid_t = 0
-    let rc = posix_spawn(&pid, "/bin/bash", &actions, nil, &cArgs, &cEnv)
+    let rc = posix_spawn(&pid, "/bin/bash", &actions, &attr, &cArgs, &cEnv)
     if rc != 0 { throw E2EFailure("could not start \(argv.first ?? "?"): errno \(rc)") }
     return Child(pid)
 }

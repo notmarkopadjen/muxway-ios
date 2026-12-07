@@ -23,4 +23,6 @@ fi
 if [ -n "${MUXWAY_RUN_DIR:-}" ]; then
     args+=(-v "$MUXWAY_RUN_DIR:$MUXWAY_RUN_DIR" -e "MUXWAY_RUN_DIR=$MUXWAY_RUN_DIR")
 fi
-exec docker run "${args[@]}" "$image" swift "$@"
+# A deadline inside the container, so a suite that hangs ends with its container and its hub,
+# agent and tmux with it: MUXWAY_SWIFT_TIMEOUT seconds, 25 minutes unless said otherwise.
+exec docker run "${args[@]}" "$image" timeout -k 10 "${MUXWAY_SWIFT_TIMEOUT:-1500}" swift "$@"

@@ -31,6 +31,7 @@ jobs:
 
       # The hub and agent are built from the core checkout.
       - name: Check out the core
+        timeout-minutes: 5
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
           repository: notmarkopadjen/muxway
@@ -42,8 +43,11 @@ jobs:
           go-version-file: muxway/go.mod
           cache-dependency-path: muxway/go.sum
 
+      # The suite has its own deadlines (every child process, every request, 25 minutes for the
+      # container); this is the last one.
       - name: Run the suite
         id: run
+        timeout-minutes: 35
         run: |
           echo "suite=yes" >> "$GITHUB_OUTPUT"
           scripts/e2e.sh
@@ -54,6 +58,7 @@ jobs:
         run: sudo chown -R "$(id -u):$(id -g)" test-runs || true
 
       - name: Keep logs
+        timeout-minutes: 10
         if: always() && steps.run.outputs.suite == 'yes'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
@@ -62,6 +67,7 @@ jobs:
           retention-days: 90
 
       - name: Check run with per-test results
+        timeout-minutes: 5
         if: always() && steps.run.outputs.suite == 'yes' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
         uses: dorny/test-reporter@dc3a92680fcc15842eef52e8c4606ea7ce6bd3f3 # v2.1.1
         with:
@@ -70,6 +76,7 @@ jobs:
           reporter: java-junit
 
       - name: Record the run as an issue
+        timeout-minutes: 5
         if: always() && steps.run.outputs.suite == 'yes' && github.event_name != 'pull_request'
         env:
           GH_TOKEN: ${{ github.token }}
