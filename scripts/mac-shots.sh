@@ -15,9 +15,9 @@ app="$PWD/build/DerivedData/Build/Products/Debug-iphonesimulator/Muxway.app"
 [ -d "$app" ] || { echo "no build at $app: run scripts/mac-tests.sh first" >&2; exit 1; }
 bundle=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$app/Info.plist")
 
-# The simulators' device types: an ordinary iPhone that the owner's Mac and GitHub's hosted image
-# both have, and iPhone Duo. MUXWAY_PHONE_TYPE and MUXWAY_DUO_TYPE name others.
-phone_type=${MUXWAY_PHONE_TYPE:-iPhone-17}
+# The simulators' device types: an ordinary iPhone (iPhone 18 Pro, which the owner's Mac and
+# GitHub's hosted image both have) and iPhone Duo. MUXWAY_PHONE_TYPE and MUXWAY_DUO_TYPE name others.
+phone_type=${MUXWAY_PHONE_TYPE:-iPhone-18-Pro}
 duo_type=${MUXWAY_DUO_TYPE:-iPhone-Duo}
 runtime=$(xcrun simctl list runtimes | sed -n 's/^iOS 27.* - \(com\.apple\.CoreSimulator\.SimRuntime\.iOS-27-[0-9]*\)$/\1/p' | tail -1)
 duo_runtime=$(xcrun simctl list runtimes | sed -n 's/.* - \(com\.apple\.CoreSimulator\.SimRuntime\.iOS-27-[0-9]*-iPhone[0-9-]*\)$/\1/p' | tail -1)
@@ -56,13 +56,14 @@ for pair in "phone:$phone:" "duo-folded:$duo:--display=1"; do
     xcrun simctl shutdown "$dev" >/dev/null 2>&1
 done
 
-# The watch app, where a watchOS 27 runtime is installed: the board, a pane and the reply menu
+# The watch app, where a watchOS 27 runtime is installed (MUXWAY_WATCH_TYPE names the watch;
+# Apple Watch Series 11, 46 mm, unless said otherwise): the board, a pane and the reply menu
 # from its own fixture (no phone, no link).
 watch_app="$PWD/build/DerivedData/Build/Products/Debug-watchsimulator/MuxwayWatch.app"
 watch_runtime=$(xcrun simctl list runtimes | sed -n 's/^watchOS 27.* - \(com\.apple\.CoreSimulator\.SimRuntime\.watchOS-27-[0-9]*\)$/\1/p' | tail -1)
 if [ -d "$watch_app" ] && [ -n "$watch_runtime" ]; then
     watch_bundle=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$watch_app/Info.plist")
-    watch=$(xcrun simctl create "muxway-$id-shots-watch" com.apple.CoreSimulator.SimDeviceType.Apple-Watch-Series-11-46mm "$watch_runtime")
+    watch=$(xcrun simctl create "muxway-$id-shots-watch" "com.apple.CoreSimulator.SimDeviceType.${MUXWAY_WATCH_TYPE:-Apple-Watch-Series-11-46mm}" "$watch_runtime")
     xcrun simctl boot "$watch" >/dev/null 2>&1
     xcrun simctl bootstatus "$watch" -b >/dev/null 2>&1
     xcrun simctl install "$watch" "$watch_app"
