@@ -349,7 +349,12 @@ final class ApiTests: XCTestCase {
     func testADeadServerIsOffline() async throws {
         hub.close()
         let held = HeldPort()
-        let e = await refusal(try await Api(baseUrl: "http://127.0.0.1:\(held.port)", token: token, userAgent: "test").hosts())
+        // A request's own limit is 40 s, and Apple's URLSession does not give a refused loopback
+        // connection up at once: it took 8 s on a Mac on a desk and the whole 40 s on a hosted
+        // runner (0.007 s on Linux). The answer is the same whichever ends the wait, so this
+        // request is given 3 s.
+        let e = await refusal(try await Api(baseUrl: "http://127.0.0.1:\(held.port)", token: token, userAgent: "test",
+                                            transport: Hurried(seconds: 3)).hosts())
         XCTAssertEqual("offline", e?.code)
         XCTAssertEqual("No connection", e?.message)
         withExtendedLifetime(held) {}
@@ -669,5 +674,16 @@ final class ApiTests: XCTestCase {
         XCTAssertEqual("application/json", sent[0].headers["Accept"])
         XCTAssertNil(sent[3].headers["Accept"])
         XCTAssertEqual("audio/wav", sent[4].headers["Content-Type"])
+    }
+}
+
+/// The real transport with every request's time limit cut to `seconds`.
+private struct Hurried: Transport {
+    let seconds: TimeInterval
+    private let inner = URLSessionTransport()
+    func send(_ request: HTTPRequest) async throws -> HTTPResponse {
+        var r = request
+        r.timeout = min(r.timeout, seconds)
+        return try await inner.send(r)
     }
 }

@@ -99,6 +99,9 @@ final class FlowTests: XCTestCase {
 
     private func wait(_ id: String, _ seconds: TimeInterval = 40, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
         let e = element(id)
+        // Asked once before waiting: `waitForExistence` looks for the first time a second after it
+        // is called, a second that every wait for something already there used to spend.
+        if e.exists { return e }
         XCTAssertTrue(e.waitForExistence(timeout: seconds), "\(id) did not appear", file: file, line: line)
         return e
     }
