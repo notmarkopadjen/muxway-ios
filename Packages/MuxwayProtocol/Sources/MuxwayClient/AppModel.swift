@@ -714,11 +714,15 @@ public final class AppModel {
             sendError = ApiError.messageFor(409, "no_question")
             return
         }
-        let sent = send(key) { api, address in
+        let c = conn(of: key)
+        send(key) { [weak self] api, address in
             try await api.answer(address, choice: choice)
+            // The listing is asked for once the hub has taken the answer. Asked for beside it,
+            // the listing could come back first and leave the question standing as if it still
+            // waited, until something else listed again.
+            if let self, let c { await self.list(c) }
             return nil
         }
-        if sent, let c = conn(of: key) { Task { await self.list(c) } }
     }
 
     /// Parks a pane for later, or wakes it.
