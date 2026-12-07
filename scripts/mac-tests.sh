@@ -83,7 +83,7 @@ run_tests() { # <name> <device id> <extra xcodebuild arguments...>
     xcrun simctl boot "$device" >/dev/null 2>&1
     xcrun simctl bootstatus "$device" -b >> "$out/logs/simctl.log" 2>&1
     sleep 20
-    TEST_RUNNER_MUXWAY_SHOTS="$out/screens/$name" TEST_RUNNER_MUXWAY_HUB="$hub" TEST_RUNNER_MUXWAY_TOKEN="$token" \
+    TEST_RUNNER_MUXWAY_SHOTS="$out/screens/$name" TEST_RUNNER_MUXWAY_HUB="$hub" TEST_RUNNER_MUXWAY_TOKEN="$token" TEST_RUNNER_MUXWAY_CONFIG="$name" \
     xcodebuild test-without-building -project Muxway.xcodeproj -scheme Muxway -configuration Debug \
         -destination "platform=iOS Simulator,id=$device" -derivedDataPath "$derived" -resultBundlePath "$result" \
         -parallel-testing-enabled NO "$@" > "$out/logs/xcodebuild-test-$name.log" 2>&1 || status=1
@@ -91,7 +91,8 @@ run_tests() { # <name> <device id> <extra xcodebuild arguments...>
     xcrun xcresulttool get test-results tests --path "$result" > "$out/logs/$name-tests.json" 2>/dev/null \
         && python3 scripts/xcresult-junit.py "$name" "$out/logs/$name-tests.json" "$out/xunit/$name.xml" || status=1
     xcrun simctl spawn "$device" log show --last 30m --predicate 'process == "Muxway"' --style compact > "$out/logs/console-$name.log" 2>/dev/null
-    xcrun simctl shutdown "$device" >/dev/null 2>&1
+    # The kept open simulator is never shut down: its pose would be lost.
+    [ "$name" = duo-open ] || xcrun simctl shutdown "$device" >/dev/null 2>&1
     rm -rf "${result:?}"
 }
 if [ "${MUXWAY_ONLY:-}" = hub ] && [ -n "$runtime" ] && [ ! -s "$out/logs/build-errors.txt" ]; then
@@ -100,6 +101,29 @@ if [ "${MUXWAY_ONLY:-}" = hub ] && [ -n "$runtime" ] && [ ! -s "$out/logs/build-
 elif [ "${MUXWAY_ONLY:-}" != build ] && [ -n "$runtime" ] && [ ! -s "$out/logs/build-errors.txt" ]; then
     run_tests iphone "$phone"
     run_tests duo "$duo" -skip-testing:MuxwayTests
+fi
+
+# The third configuration, iPhone Duo OPEN: the app's main one. No command opens the simulator's
+# hinge, so it runs only on a kept simulator named muxway-duo-open that someone opened by hand
+# and left booted. It is never created, shut down or deleted here, and a run on it counts only
+# if the inner display was the active one before and after.
+open_active() { xcrun devicectl device info displays --device "$1" 2>/dev/null | grep -q "LCD-1 (active)"; }
+open_id=$(xcrun simctl list devices | grep "muxway-duo-open" | grep "(Booted)" | grep -oE "[0-9A-F-]{36}" | head -1)
+if [ "${MUXWAY_ONLY:-}" = build ] || [ "${MUXWAY_ONLY:-}" = hub ] || [ -s "$out/logs/build-errors.txt" ]; then
+    :
+elif [ -n "$open_id" ] && open_active "$open_id"; then
+    run_tests duo-open "$open_id" -skip-testing:MuxwayTests
+    if open_active "$open_id"; then
+        note "duo-open: ran on the kept simulator, the inner display active before and after"
+    else
+        note "duo-open INVALID: the inner display was no longer the active one after the run"
+        echo "duo-open invalid: the pose changed during the run; its results are not the open configuration's" > "$out/duo-open-invalid.txt"
+        rm -f "$out/xunit/duo-open.xml"
+        status=1
+    fi
+else
+    note "duo-open skipped: the kept simulator is not booted and open"
+    echo "duo-open skipped: the kept simulator is not booted and open" > "$out/duo-open-skipped.txt"
 fi
 
 # The account's home path and the machine's names never leave the Mac: replaced in every text

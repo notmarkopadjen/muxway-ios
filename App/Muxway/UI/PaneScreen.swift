@@ -211,6 +211,17 @@ private struct TilesArea: View {
                 }
             }
             .frame(width: g.size.width, height: g.size.height, alignment: .topLeading)
+            .overlay {
+                // For the UI tests alone (`-debugRegions YES`, a debug build): what the system
+                // reports for this view, so a test can check the fold's place against the screen.
+                if TilesArea.debugRegions {
+                    Color.clear
+                        .allowsHitTesting(false)
+                        .accessibilityElement()
+                        .accessibilityIdentifier("debug.regions")
+                        .accessibilityValue(TilesArea.describe(g))
+                }
+            }
             .contentShape(Rectangle())
             // A swipe across the body: the next or the previous pane. One that starts at the
             // leading edge is the system's back swipe and is left to it.
@@ -219,6 +230,27 @@ private struct TilesArea: View {
                 model.cycle(d.translation.width < 0 ? 1 : -1)
             })
         }
+    }
+}
+
+extension TilesArea {
+    static let debugRegions: Bool = {
+        #if DEBUG
+        return UserDefaults.standard.bool(forKey: "debugRegions")
+        #else
+        return false
+        #endif
+    }()
+
+    /// `size WxH; division x,y,w,h on|off; occlusion x,y,w,h on|off; …`, in the view's own points.
+    static func describe(_ g: GeometryProxy) -> String {
+        func text(_ name: String, _ f: CGRect, _ on: Bool) -> String {
+            "\(name) \(Int(f.minX)),\(Int(f.minY)),\(Int(f.width)),\(Int(f.height)) \(on ? "on" : "off")"
+        }
+        let divisions = g.reservedRegions(kind: .division, options: .includeInactive).map { text("division", $0.frame, $0.isActive) }
+        let occlusions = g.reservedRegions(kind: .occlusion, options: .includeInactive).map { text("occlusion", $0.frame, $0.isActive) }
+        let parts = ["size \(Int(g.size.width))x\(Int(g.size.height))"] + divisions + occlusions
+        return parts.joined(separator: "; ")
     }
 }
 

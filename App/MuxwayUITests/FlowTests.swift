@@ -234,6 +234,93 @@ final class FlowTests: XCTestCase {
         XCTAssertTrue(element("send").isHittable)
     }
 
+    // MARK: iPhone Duo open (the kept simulator someone opened by hand; skipped everywhere else)
+
+    private var open: Bool { ProcessInfo.processInfo.environment["MUXWAY_CONFIG"] == "duo-open" }
+
+    private func rotate(_ orientation: UIDeviceOrientation) {
+        XCUIDevice.shared.orientation = orientation
+        _ = XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: NSPredicate(value: false), object: nil)], timeout: 2)
+    }
+
+    func testOpenTheListStandsBesideThePaneAndThereIsNothingToGoBackTo() throws {
+        try XCTSkipUnless(open, "not the open configuration")
+        for orientation in [UIDeviceOrientation.landscapeRight, .portrait] {
+            rotate(orientation)
+            launch(["-fixture", "demo", "-screen", "pane"])
+            _ = wait("pane.content")
+            XCTAssertTrue(wait(shell).isHittable, "the list is not beside the pane")
+            XCTAssertFalse(element("bar.Back").exists, "regular width has nothing to go back to")
+            XCTAssertFalse(element("tab.alice-laptop/work/1.1").exists, "the list is the strip in regular width")
+            shot(orientation == .portrait ? "open-portrait-pane" : "open-landscape-pane")
+        }
+        rotate(.landscapeRight)
+    }
+
+    func testOpenTwoTilesStandSideBySide() throws {
+        try XCTSkipUnless(open, "not the open configuration")
+        rotate(.landscapeRight)
+        launch(["-fixture", "demo", "-screen", "tiles"])
+        let a = wait("tile.alice-laptop/work/1.0").frame, b = wait("tile.alice-laptop/work/1.1").frame
+        XCTAssertFalse(a.intersects(b.insetBy(dx: 2, dy: 2)), "the tiles overlap")
+        XCTAssertEqual(a.minY, b.minY, accuracy: 4, "a row of two")
+        shot("open-landscape-tiles")
+    }
+
+    /// Where the app's bars stand on the inner display: at the side in landscape, in rows in
+    /// portrait, as Apple's page says the system stands its own.
+    func testOpenTheBarsStandWhereTheSystemStandsItsOwn() throws {
+        try XCTSkipUnless(open, "not the open configuration")
+        let window = app.windows.firstMatch
+        rotate(.landscapeRight)
+        launch()
+        _ = wait(claude)
+        var panes = element("bar.Panes").frame, inbox = element("bar.Inbox").frame
+        XCTAssertEqual(panes.minX, inbox.minX, accuracy: 2, "landscape: the sections are a column")
+        XCTAssertGreaterThan(panes.minX, window.frame.width * 0.8, "landscape: the column is at the trailing side")
+        shot("open-landscape-list")
+        rotate(.portrait)
+        _ = wait(claude)
+        panes = element("bar.Panes").frame
+        inbox = element("bar.Inbox").frame
+        XCTAssertEqual(panes.minY, inbox.minY, accuracy: 2, "portrait: the sections are a row")
+        XCTAssertGreaterThan(panes.minY, window.frame.height * 0.8, "portrait: the row is at the bottom")
+        shot("open-portrait-list")
+        rotate(.landscapeRight)
+    }
+
+    /// The fold as the system reports it to the tiles' view, against the screen: its frame is
+    /// in the view's own coordinates, lies across the middle of the display, and is inactive
+    /// while the device is flat. Nothing of a tile's header lies under a camera's region.
+    func testOpenTheFoldIsReportedInTheViewsOwnCoordinates() throws {
+        try XCTSkipUnless(open, "not the open configuration")
+        rotate(.landscapeRight)
+        launch(["-fixture", "demo", "-screen", "tiles", "-debugRegions", "YES"])
+        let area = wait("debug.regions")
+        let said = area.value as? String ?? ""
+        let attachment = XCTAttachment(string: said)
+        attachment.name = "regions"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        if let dir = ProcessInfo.processInfo.environment["MUXWAY_SHOTS"], !dir.isEmpty {
+            try? FileManager.default.createDirectory(atPath: dir, withIntermediateDirectories: true)
+            try? said.write(toFile: dir + "/regions.txt", atomically: true, encoding: .utf8)
+        }
+        let window = app.windows.firstMatch.frame
+        let divisions = said.components(separatedBy: "; ").filter { $0.hasPrefix("division ") }
+        let division = try XCTUnwrap(divisions.first, "no division region reported: \(said)")
+        let fields = division.split(separator: " ")
+        let n = fields[1].split(separator: ",").compactMap { Double($0) }
+        XCTAssertEqual(n.count, 4, said)
+        XCTAssertEqual(String(fields[2]), "off", "flat open: the fold is inactive (\(said))")
+        let vertical = n[3] >= n[2]
+        if vertical {
+            XCTAssertEqual(Double(area.frame.minX) + n[0] + n[2] / 2, Double(window.midX), accuracy: 12, "the fold is not at the screen's middle: \(said), area \(area.frame)")
+        } else {
+            XCTAssertEqual(Double(area.frame.minY) + n[1] + n[3] / 2, Double(window.midY), accuracy: 12, "the fold is not at the screen's middle: \(said), area \(area.frame)")
+        }
+    }
+
     // MARK: against a throwaway hub
 
     func testReadingAndTypingAgainstTheThrowawayHub() throws {
