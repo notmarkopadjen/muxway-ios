@@ -1020,11 +1020,75 @@ only after the owner has said the plan is approved.
 
 ## Review (after implementation)
 
-- [ ] Diff matches the plan, deviations explained here
-- [ ] Security rules (AGENTS.md section 2) hold
-- [ ] Privacy check passed: `scripts/prepush-check.sh` clean and diff read
-- [ ] Docs and diagrams updated
+Written 2026-12-07, after the one pull request the owner asked for.
+
+- [x] Diff matches the plan, deviations explained here
+- [x] Security rules (AGENTS.md section 2) hold
+- [x] Privacy check passed: `scripts/prepush-check.sh` clean and diff read
+- [x] Docs and diagrams updated
+
+### What was built, by phase
+
+| Phase | Built | Not built |
+|---|---|---|
+| 0 | `scripts/e2e.sh`, `mac-run.sh`, `mac-tests.sh`, `mac-shots.sh`, `test-hub.sh`, `check-run.py`, `record-run.sh`, the Linux workflow, `docs/testing.md`, `mac.md` | |
+| 1 | `MuxwayProtocol`: every file of the Android client's `protocol` module in Swift with its tests one for one, `Api` over a `Transport`, the end-to-end class (71 tests) | |
+| 2 | the project (XcodeGen), the three themes, the app-drawn bars (D2), Settings with the hubs, the form, the scanner and the Keychain, the pane list | |
+| 3 | the pane view with one pane: body in colour, the size, the strip, the key row, the line, the command row, the swipe, the lens, pinch | Claude Code's reshaping on the phone; the wheel where the program has the mouse |
+| 4 | tiles (up to four, presets, shares dragged, zoom), the split view on the inner display, the fold in the layout, the add menu, close, new pane and session, the desk (read, open, write) | dragging a header or a tab to swap, split or lay across; following a desk that changes under an open view |
+| 5 | the inbox and its count, answers, later and the parked chips, local notifications with *Open* first and the choices after | a Live Activity (it needs push) |
+| 6 | the watch app (board, pane, reply menu), the gate on the phone, the board on request and as application context, complications in four families, the Smart Stack widget | the microphone clip (dictation is the plan's answer) |
+| 7a | groups in the list and the strip, the mail sheet, the *Mail* section, share, pane names, the colour mark | |
+| 7b | | attachments and the share extension, the file sheet, changes, the shell helper's links, copy a block (their rules are ported and tested; no screen calls them) |
+| 7c | the two pane chords on a hardware keyboard | completion and the ghost word, the keyboard board, the microphone, direct typing on a hardware keyboard |
+| 7d | admin, help | the ear (by the plan), status cards |
+| P | | push: a plan of its own in the core, not written (core issue for the proposal) |
+
+### Deviations
+
+1. **The model is a library, not part of the app target.** `AppModel` lives
+   in `MuxwayClient` beside `MuxwayProtocol` and imports Foundation and
+   Observation only, so it is built and tested on Linux against a
+   synthetic hub (`FixtureHub`) behind the same `Transport` a real hub is
+   reached by. The plan's 2.6 drew it inside the app. Reason: the Mac was
+   out of reach for most of the work, and this way most of the app's
+   behaviour has tests that run without one.
+2. **`MuxwayShared` holds the Keychain vault only.** Settings and the
+   notification plan are pure and went into `MuxwayClient`; the watch
+   link's two ends are in their apps.
+3. **Dim text is lifted.** The guideline's `dim` is under 4.5:1 as text on
+   amber's background and paper's panel; text takes `#a87100` and
+   `#566656`. Reported to the core.
+4. **Fonts.** Chrome is the system's Menlo (it has a bold), pane content
+   the bundled DejaVu Sans Mono; headings are a pixel face drawn in code,
+   as the prototype's were, so no pixel font file is bundled.
+5. **The back swipe needed a delegate.** With the navigation bar hidden
+   UIKit switches the pop gesture off; `BackSwipe` gives it back. The
+   fallback to look D1 for the pane view's bar was not needed.
+6. **In regular width the bar is the pane's**, and the list's own actions
+   are a row at its top. The plan did not say whose the one bar is when
+   list and pane stand side by side.
+7. **The watch's *phone* entry is a message**, which opens the pane in the
+   iPhone app, not Handoff.
+8. **`scripts/swift.sh`** is the one way to run Swift here: the Mac's own
+   toolchain, or the pinned container. On macOS this toolchain's
+   `--xunit-output` leaves XCTest out, so the Mac's package results are
+   read from the log.
+9. **Section 8 said one pull request per phase**; the owner asked for one
+   for the whole app.
+
+### What is unverified
+
+Everything that needs the owner's hardware or account: a real iPhone
+Duo's unfolded and part-folded poses (the fold's layout is unit-tested
+with synthetic regions and was never seen on a screen; the simulator's
+hinge moves only by hand), Split View, one-handed reach, the camera's
+scanner, a notification on a Lock Screen, the background refresh's
+timing, the Local Network prompt, a paired real watch, double tap, a
+complication on a real face, the Smart Stack, VoiceOver by ear, signing.
+On the simulator the watch app was launched from its own fixture only:
+no simulator pair carried a message between the two apps.
 
 ## Test run
 
-None yet: there is nothing to run.
+See the pull request for the run's numbers and where its directory is.

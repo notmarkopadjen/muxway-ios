@@ -54,10 +54,16 @@ its own size class, safe area and regions.
 
 ## What was seen, and what was not
 
-The layout function is unit-tested with synthetic regions (`TileLayoutTests`:
-no fold, a fold along each axis, active and inactive, one to four
-tiles). On the simulator the folded Duo's outer display is what the UI
-tests and the screenshots cover. **No real unfolded or part-folded pose
-was seen**: the simulator's hinge moves only by hand in its window, and
-no command sets it. Those poses, the reach of a thumb on the outer
-display and Split View are the owner's to check on the device.
+On the simulator (iOS 27.2) the **folded iPhone Duo's outer display** is
+what the UI tests and the screenshots cover: the bars stand in a column
+at the trailing side there, the back swipe works, and every flow of the
+iPhone run passes on it too.
+
+**No unfolded or part-folded pose was seen.** The simulator's hinge
+moves only by hand in its window and no command sets it. The fold's
+layout is unit-tested with synthetic regions (`TileLayoutTests`: no
+fold, a fold along each axis, active and inactive, one to four tiles),
+and how the system reports a region's frame to this view is taken from
+Apple's page, not from a screen. The inner display, the fold under
+tiles and under the deck, the reach of a thumb on the outer display and
+Split View are the owner's to check on the device.
