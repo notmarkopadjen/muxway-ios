@@ -135,18 +135,23 @@ func waitFor(_ what: String, seconds: Int = 15, ok: () async throws -> Bool) asy
     throw E2EFailure("timed out waiting for \(what)")
 }
 
+/// Sets `p` up to run `argv` with every inherited descriptor above 2 closed first. On Linux
+/// Foundation learns of a child's end through a descriptor the child inherits; a child that
+/// leaves a daemon behind (tmux starting its server, the agent starting a session) hands it
+/// on, and the end is never seen. A shell closes them before the command starts.
+func detached(_ p: Process, _ argv: [String]) {
+    let prelude = "if [ -d /proc/$$/fd ]; then for f in /proc/$$/fd/*; do n=${f##*/}; case $n in 0|1|2|255) ;; *) eval \"exec $n>&-\" 2>/dev/null ;; esac; done; fi; exec \"$@\""
+    p.executableURL = URL(fileURLWithPath: "/bin/bash")
+    p.arguments = ["-c", prelude, "sh"] + argv
+}
+
 /// One command run to its end: its exit code and what it printed. A name that is no path is
 /// looked up on the PATH. With `merge` the errors come on the output, as a terminal shows them.
 func exec(_ argv: [String], env extra: [String: String] = [:], merge: Bool = false) throws -> (status: Int32, out: String, err: String) {
     guard let first = argv.first else { throw E2EFailure("nothing to run") }
     let p = Process()
-    if first.hasPrefix("/") {
-        p.executableURL = URL(fileURLWithPath: first)
-        p.arguments = Array(argv.dropFirst())
-    } else {
-        p.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-        p.arguments = argv
-    }
+    _ = first
+    detached(p, argv)
     if !extra.isEmpty { p.environment = ProcessInfo.processInfo.environment.merging(extra) { _, new in new } }
     // Output goes to files, not pipes: a command that leaves a daemon behind (tmux starting its
     // server) hands the daemon its pipes, and a read to the end of one would never return.
@@ -232,8 +237,7 @@ final class Core: @unchecked Sendable {
 
     private func spawn(_ name: String, _ args: [String]) throws {
         let p = Process()
-        p.executableURL = URL(fileURLWithPath: bin)
-        p.arguments = args
+        detached(p, [bin] + args)
         let log = appending(logs.appendingPathComponent("\(name).log"))
         p.standardInput = FileHandle.nullDevice
         p.standardOutput = log
@@ -355,8 +359,7 @@ final class Core: @unchecked Sendable {
         var args = ["ask", "--dir", agentDir.path, "--pane", pane, "--text", text, "--timeout", timeout]
         for c in choices { args += ["--choice", c] }
         let p = Process()
-        p.executableURL = URL(fileURLWithPath: bin)
-        p.arguments = args
+        detached(p, [bin] + args)
         let out = Pipe()
         p.standardInput = FileHandle.nullDevice
         p.standardOutput = out
