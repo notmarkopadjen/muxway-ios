@@ -19,22 +19,22 @@ struct PaneScreen: View {
         @Bindable var model = model
         GeometryReader { g in
             // The fold lying across, while the device sits like a laptop: the tiles take what is
-            // above it and the deck what is below.
+            // above it and the deck what is below. While the line is being typed into, the
+            // keyboard has the part below the fold and the deck rides above it with the tiles.
             let fold = PaneScreen.fold(g, vertical: false)
-            let seat = TileLayout.seat(height: g.size.height, fold: fold)
-            VStack(spacing: 0) {
-                if let seat {
-                    VStack(spacing: 0) { top }.frame(height: seat.tiles)
-                    Color.clear.frame(height: seat.deck - seat.tiles)
+            let seat = typing ? nil : TileLayout.seat(height: g.size.height, fold: fold)
+            // One deck in one place, seated or not: the input line is the same view when the
+            // layout changes under it, so it keeps the keyboard. (As two decks, one per layout,
+            // the keyboard coming up left the seat, which took the line being typed into away
+            // with its deck: the line never took the keyboard on a seated iPhone Duo.) Seated,
+            // the deck's place is everything below the fold, the deck at its top, and the tiles
+            // end above the fold.
+            VStack(spacing: 0) { top }
+                .padding(.bottom, seat.map { CGFloat($0.deck - $0.tiles) } ?? 0)
+                .safeAreaInset(edge: .bottom, spacing: 0) {
                     Deck(showKeys: showKeys, typing: $typing)
-                    Spacer(minLength: 0)
-                } else {
-                    top
+                        .frame(height: seat.map { max(g.size.height - CGFloat($0.deck), 0) }, alignment: .top)
                 }
-            }
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                if seat == nil { Deck(showKeys: showKeys, typing: $typing) }
-            }
         }
         .background(theme.bg)
         // The two pane chords of every client, for a hardware keyboard; the system lists them

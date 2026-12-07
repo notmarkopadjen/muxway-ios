@@ -296,8 +296,16 @@ final class FlowTests: XCTestCase {
         }
         wait(shell).tap()
         _ = wait("pane.content")
+        // What the audit finds is kept with the run: its own message names no element.
+        var found: [String] = []
         try app.performAccessibilityAudit(for: [.sufficientElementDescription, .hitRegion, .elementDetection, .trait]) { issue in
-            issue.element?.identifier == "pane.content"
+            if issue.element?.identifier == "pane.content" { return true }
+            let e = issue.element
+            found.append("\(issue.compactDescription): \(issue.detailedDescription); element \(e?.identifier ?? "none") '\(e?.label ?? "")' \(e.map { "\($0.elementType.rawValue) \($0.frame)" } ?? "")")
+            // Written at once: the failure that follows ends the test where it stands.
+            self.note("audit-pane", found.joined(separator: "\n"))
+            self.shot("audit-pane")
+            return false
         }
     }
 
@@ -523,23 +531,46 @@ final class FlowTests: XCTestCase {
         }
     }
 
-    /// Part-folded: no tile's frame lies in the fold as the system reports it (frames on the
-    /// screen: the view's place plus the region's own frame).
+    /// Part-folded, both ways up: no tile lies in the fold. The fold is the 40 pt strip across
+    /// the middle of the inner display (what the system reported to a view that spans it:
+    /// `division 455,0,40,669 on` of a 951 pt window), and wherever a division is reported
+    /// active inside the tiles' own view, that region too. As the app is laid out no pose puts an
+    /// active division inside the tiles' view: on its side the list ends at the fold and the
+    /// pane view begins after it; seated, the tiles end above it and the deck stands below. The
+    /// note of each orientation says what was reported.
     func testHalfNoTileLiesInTheFold() throws {
         try XCTSkipUnless(half, "not the part-folded configuration")
         launch(["-fixture", "demo", "-screen", "tiles", "-debugRegions", "YES"])
-        let area = wait("debug.regions")
-        let said = area.value as? String ?? ""
-        note("regions-half", "\(said); area \(area.frame); window \(app.windows.firstMatch.frame)")
-        for division in said.components(separatedBy: "; ") where division.hasPrefix("division ") && division.hasSuffix(" on") {
-            let n = division.split(separator: " ")[1].split(separator: ",").compactMap { Double($0) }
-            guard n.count == 4 else { continue }
-            let fold = CGRect(x: Double(area.frame.minX) + n[0], y: Double(area.frame.minY) + n[1], width: n[2], height: n[3])
-            for id in ["tile.alice-laptop/work/1.0", "tile.alice-laptop/work/1.1"] {
-                XCTAssertFalse(element(id).frame.intersects(fold.insetBy(dx: 1, dy: 1)), "\(id) lies in the fold \(fold)")
+        var seen: [String] = []
+        for want in [true, false] {
+            guard turn(landscape: want) else { continue }
+            let area = wait("debug.regions")
+            let said = area.value as? String ?? ""
+            let window = app.windows.firstMatch.frame
+            let middle = landscape ? CGRect(x: window.midX - 20, y: window.minY, width: 40, height: window.height)
+                                   : CGRect(x: window.minX, y: window.midY - 20, width: window.width, height: 40)
+            var folds = [middle]
+            for division in said.components(separatedBy: "; ") where division.hasPrefix("division ") && division.hasSuffix(" on") {
+                let n = division.split(separator: " ")[1].split(separator: ",").compactMap { Double($0) }
+                guard n.count == 4 else { continue }
+                folds.append(CGRect(x: Double(area.frame.minX) + n[0], y: Double(area.frame.minY) + n[1], width: n[2], height: n[3]))
             }
+            let tiles = ["tile.alice-laptop/work/1.0", "tile.alice-laptop/work/1.1"].map { (id: $0, frame: wait($0).frame) }
+            note("regions-half-\(shape())", "\(said); area \(area.frame); window \(window); the fold \(folds); tiles \(tiles.map(\.frame)); active divisions inside the tiles' view: \(folds.count - 1)")
+            for fold in folds {
+                for tile in tiles {
+                    XCTAssertFalse(tile.frame.intersects(fold.insetBy(dx: 1, dy: 1)), "\(shape()): \(tile.id) \(tile.frame) lies in the fold \(fold)")
+                }
+            }
+            // Seated, the line and its keys stand below the fold, not in it.
+            if !landscape, element("line").exists {
+                XCTAssertFalse(element("line").frame.intersects(middle.insetBy(dx: 1, dy: 1)), "the input line lies in the fold")
+            }
+            seen.append(shape())
+            shot("\(config)-tiles-regions-\(shape())")
         }
-        shot("\(config)-tiles-regions")
+        XCTAssertEqual(seen.count, 2, "one orientation was not taken: \(seen)")
+        turn(landscape: true)
     }
 
     /// u3: closed to open and back with a pane open and a line half typed. The tiles, the focus
@@ -635,6 +666,11 @@ final class FlowTests: XCTestCase {
             line.tap()
             // A tap that lands while the tile is still being sized is lost: asked once more.
             if (line.value(forKey: "hasKeyboardFocus") as? Bool) != true { pause(2); line.tap() }
+            // Where the line stood and whether it took the keyboard, kept with the run: a line
+            // that does not take it is the next step's failure, and this says what was on screen.
+            let focus = (line.value(forKey: "hasKeyboardFocus") as? Bool) == true
+            note("hub-tiles-\(name)-\(shape())-line", "line \(line.frame) hittable \(line.isHittable) focus \(focus); keyboards \(app.keyboards.count) \(app.keyboards.count > 0 ? "\(app.keyboards.element(boundBy: 0).frame)" : ""); window \(app.windows.firstMatch.frame); \(element("debug.regions").value as? String ?? "")")
+            if !focus { shot("hub-tiles-\(name)-\(shape())-no-focus") }
             line.typeText("clear; box")
             element("send").tap()
             _ = wait("choice.yes", 30)
