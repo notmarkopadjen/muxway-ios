@@ -28,7 +28,7 @@ line() { printf '%s' "\$1"; printf '─%.0s' \$(seq \$((w - 2))); printf '%s\\n'
 line ┌ ┐
 for word in synthetic "\$w columns" "box ends here"; do printf '│ %-*s│\\n' \$((w - 3)) "\$word"; done
 line └ ┘
-echo "row before the question"
+echo "before asking"
 echo "answer: \$("$bin" ask --dir "$dir/agent" --pane "\$TMUX_PANE" --text "Deploy the build?" --choice yes --choice no --timeout 5m)"
 BOX
     chmod 700 "$dir/bin/box"
