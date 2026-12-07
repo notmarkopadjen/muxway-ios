@@ -3,16 +3,17 @@
 
     scripts/xctest-log-junit.py <suite name> <log> <out.xml>
 
-On macOS this toolchain's `--xunit-output` writes only the Swift Testing results, so the
-XCTest ones are read from the log: lines like
+This toolchain's `--xunit-output` writes only the Swift Testing results, so the XCTest ones
+are read from the log: lines like
     Test Case '-[MuxwayProtocolTests.KeysTests testAKeyNamesItsHub]' passed (0.001 seconds).
 """
 import re
 import sys
 import xml.etree.ElementTree as ET
 
-CASE = re.compile(r"^Test Case '-\[(\S+) (\S+)\]' (passed|failed|skipped) \(([0-9.]+) seconds\)")
-FAIL = re.compile(r"^(.*?): error: -\[(\S+) (\S+)\] : (.*)$")
+# macOS writes '-[Module.Class name]', Linux 'Class.name'.
+CASE = re.compile(r"^Test Case '(?:-\[(\S+) (\S+)\]|([^.'\s]+)\.(\S+))' (passed|failed|skipped) \(([0-9.]+) seconds\)")
+FAIL = re.compile(r"^(.*?): error: (?:-\[(\S+) (\S+)\]|([^.\s]+)\.(\S+)) : (.*)$")
 
 
 def main():
@@ -22,11 +23,11 @@ def main():
         for line in f:
             m = CASE.match(line)
             if m:
-                cases.append(m.groups())
+                cases.append((m.group(1) or m.group(3), m.group(2) or m.group(4), m.group(5), m.group(6)))
                 continue
             m = FAIL.match(line)
             if m:
-                why.setdefault((m.group(2), m.group(3)), []).append(m.group(4).strip())
+                why.setdefault((m.group(2) or m.group(4), m.group(3) or m.group(5)), []).append(m.group(6).strip())
     root = ET.Element("testsuite", name=suite, tests=str(len(cases)))
     failures = skipped = 0
     for cls, name, result, seconds in cases:

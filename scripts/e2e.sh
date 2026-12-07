@@ -19,11 +19,12 @@ id="$(date -u +%Y%m%d-%H%M%S)-$(git rev-parse --short HEAD)"
 run="$PWD/test-runs/$id"
 mkdir -p "$run/logs" "$run/xunit" "$run/bin"
 (cd "$core" && CGO_ENABLED=0 go build -o "$run/bin/muxway" ./cmd/muxway)
-{ echo "core $(git -C "$core" rev-parse --short HEAD)"; echo "swift $(cat .swift-version) (container, linux)"; uname -sm; } > "$run/environment.txt"
+{ echo "core $(git -C "$core" rev-parse --short HEAD 2>/dev/null || echo "not a git checkout")"; echo "swift $(cat .swift-version) (container, linux)"; uname -sm; } > "$run/environment.txt"
 
 status=0
-MUXWAY_BIN="$run/bin/muxway" MUXWAY_RUN_DIR="$run" scripts/swift.sh test --xunit-output "$run/xunit/package-linux.xml" \
-    > "$run/logs/swift-linux.log" 2>&1 || status=$?
+MUXWAY_BIN="$run/bin/muxway" MUXWAY_RUN_DIR="$run" scripts/swift.sh test > "$run/logs/swift-linux.log" 2>&1 || status=$?
+# The toolchain's --xunit-output leaves XCTest out: the results are read from the log.
+python3 -I scripts/xctest-log-junit.py linux "$run/logs/swift-linux.log" "$run/xunit/package-linux.xml" || status=1
 
 if [ -n "${MUXWAY_MAC:-}" ] && [ "${MUXWAY_UI:-1}" = 1 ]; then
     command -v tmux >/dev/null || { echo "the Mac half needs tmux here, for the throwaway hub" >&2; exit 1; }
