@@ -1172,13 +1172,16 @@ the folded Duo; u3 (closed to open and back) passed once, in the
 not in the pull request's gate; **u6 (the watch) is not covered**, and h1 is the owner's.
 
 **The last round on the owner's Mac** (by `scripts/e2e.sh`, run
-`20261207-172342`, 2026-12-07, at `97e08c9`; the poses with Xcode 27.3
-beta): passed, 1036 tests, 0 failed, 114 skipped, the run's two checks
-among them. The run before it (`20261207-164226`, at `fd741b3`, the
-first of `scripts/e2e.sh` with the Mac answering) had every test green
-with the same counts and failed on its own two checks: the simulator's
-system log, kept there as a trial, held the run's throwaway token and a
-home path; it is no longer kept in a run that has a hub.
+`20261207-203218`, 2026-12-07, at `616aff6`; the poses with Xcode 27.3
+beta): passed, 983 tests, 0 failed, 98 skipped, the run's two checks
+among them, in 26 minutes. The round at `97e08c9` (`20261207-172342`)
+was the same with the iPhone and the folded Duo on iOS 27.3 as well
+(25/0/8 each; 1036 tests, 38 minutes); that pair is no longer part of a
+round. The run `20261207-164226`, at `fd741b3`, the first of
+`scripts/e2e.sh` with the Mac answering, had every test green and
+failed on its own two checks: the simulator's system log, kept there
+as a trial, held the run's throwaway token and a home path; it is no
+longer kept in a run that has a hub.
 
 | Where | Tests | Failed | Skipped |
 |---|---|---|---|
@@ -1188,8 +1191,9 @@ home path; it is no longer kept in a run that has a hub.
 | iPhone Duo folded, iOS 27.2 | 25 | 0 | 8 |
 | iPhone Duo open (`duo-open`) | 25 | 0 | 4 |
 | iPhone Duo part-folded (`duo-half`) | 25 | 0 | 5 |
-| iPhone 18 Pro, iOS 27.3 | 25 | 0 | 8 |
-| iPhone Duo folded, iOS 27.3 | 25 | 0 | 8 |
+
+Open: part-folded, the app now and then does not come to rest for
+XCUITest (60 s lost each time, no test failed; `docs/features/duo.md`).
 
 The skips are by design (pose tests outside a pose, the hinge proof,
 the two back tests in regular width, u3 outside `duo-open`, the
@@ -1274,6 +1278,11 @@ jetsam, watchdog or termination in those seconds. Where the other 50 s
 went is not established; it is not in the app. From the commit after
 `45dc0a1` the two simulators run as two jobs on two runners, which was
 done for the time it takes, not as a cure.
+
+At `616aff6`, as two jobs: `mac (iphone)` passed in 23 minutes (469
+tests with the packages, 0 failed, 82 skipped) and `mac (duo)` passed
+in 30 (27 tests, 0 failed, 10 skipped), side by side, against 52
+minutes as one job.
 
 Runs on `main` are recorded as `test-run` issues by the workflow; this
 run is recorded with `scripts/record-run.sh` once the pull request's

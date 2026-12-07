@@ -103,9 +103,10 @@ the test after each step.
 ### What the pose runs showed
 
 The last round on the owner's Mac, by `scripts/e2e.sh` itself, run
-`20261207-172342`, 2026-12-07, at `97e08c9`: passed, 1036 tests in all
-with the Linux half and the run's two checks, 0 failed, 114 skipped.
-The Mac's part (tests / failed / skipped):
+`20261207-203218`, 2026-12-07, at `616aff6`: passed, 983 tests in all
+with the Linux half and the run's two checks, 0 failed, 98 skipped, in
+26 minutes (the round before, with the 27.3 pair, took 38). The Mac's
+part (tests / failed / skipped):
 
 | Configuration | Tests | Failed | Skipped |
 |---|---|---|---|
@@ -114,10 +115,21 @@ The Mac's part (tests / failed / skipped):
 | iPhone Duo folded, iOS 27.2 | 25 | 0 | 8 |
 | `duo-open` (hinge at π), Xcode 27.3 beta | 25 | 0 | 4 |
 | `duo-half` (hinge at 130°), Xcode 27.3 beta | 25 | 0 | 5 |
-| iPhone 18 Pro, iOS 27.3 | 25 | 0 | 8 |
-| iPhone Duo folded, iOS 27.3 | 25 | 0 | 8 |
 
-- The run before it, `20261207-164226` at `fd741b3`, was the first of
+- The iPhone and the folded Duo on the iOS 27.3 runtime ran in the two
+  rounds before (25 / 0 / 8 each, as on 27.2) and are no longer part of
+  a round (`MUXWAY_COMPARE=1` asks for them).
+- **Open, part-folded: now and then the app does not come to rest.**
+  In three of ten part-folded runs on 2026-12-07 XCUITest waited its
+  whole 60 s for the app to idle ("App animations complete notification
+  not received") and went on: twice after the zsh pane was opened with
+  the fold upright, once after a turn. One run had it at every step
+  from one test on, relaunches included, and was stopped; the same
+  tests alone, right after, had none. No test fails by it; it costs a
+  minute each time. Whether it is the app (something redrawn without
+  end in that layout) or the simulator is not established. The open
+  and the folded Duo never showed it.
+- The run `20261207-164226` at `fd741b3` was the first of
   `scripts/e2e.sh` with the Mac answering. Every test passed with these
   same counts, and the run failed on its own two checks: the
   simulator's system log, kept there as a trial, held the run's
