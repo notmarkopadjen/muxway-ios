@@ -1,12 +1,23 @@
 #!/usr/bin/env bash
 # The suite. Builds the hub from the core checkout, runs the protocol package's unit and
-# end-to-end tests here in the pinned Swift container and, when MUXWAY_MAC names the Mac, the
+# end-to-end tests here in the pinned Swift container and, when the owner's Mac answers, the
 # package's tests on macOS and the app's unit and UI tests on its simulators through a forwarded
-# loopback port. Writes test-runs/<id>/: summary.md, results.xml, logs/, the secret and
-# privacy checks' results, and the UI run's screenshots.
-#   MUXWAY_CORE  checkout of the core repository (default: ../muxway)
-#   MUXWAY_MAC   SSH destination of the Mac; without it the Mac half is skipped and said so
-#   MUXWAY_UI=0  skip the Mac half even with MUXWAY_MAC
+# loopback port, iPhone Duo open and part-folded included. Writes test-runs/<id>/: summary.md,
+# results.xml, logs/, the secret and privacy checks' results, and the UI run's screenshots.
+#
+# The Mac is part of every round when it is in reach, and never a reason to fail or to ask:
+# it is probed over SSH with a short timeout, and when it is not named, does not answer, or
+# has no Xcode with the hinge API, the run prints a WARNING naming what was skipped, writes
+# the same into the summary, and carries on with its exit status untouched by the skip.
+#   MUXWAY_CORE            checkout of the core repository (default: ../muxway)
+#   MUXWAY_MAC             SSH destination of the Mac
+#   MUXWAY_MAC_DIR         the clone there (default: sources/muxway-ios under the home)
+#   MUXWAY_MAC_XCODE_BETA  the path there of an Xcode with the hinge API (27.3), for the poses
+#   MUXWAY_DUO_POSES       the poses asked of the Mac (default: open,half; empty asks for none)
+#   MUXWAY_UI=0            skip the Mac half even with a Mac in reach
+# The three MUXWAY_MAC* values are the owner's own and are in no tracked file: they come from
+# the environment or, where it does not set them, from .env.mac at the top of the checkout
+# (ignored by git; lines of NAME=value, read, never executed).
 set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 for tool in go python3 docker git; do
@@ -26,13 +37,44 @@ MUXWAY_BIN="$run/bin/muxway" MUXWAY_RUN_DIR="$run" scripts/swift.sh test > "$run
 # The toolchain's --xunit-output leaves XCTest out: the results are read from the log.
 python3 -I scripts/xctest-log-junit.py linux "$run/logs/swift-linux.log" "$run/xunit/package-linux.xml" || status=1
 
-if [ -n "${MUXWAY_MAC:-}" ] && [ "${MUXWAY_UI:-1}" = 1 ]; then
+# The Mac's own values: the environment's, else .env.mac's.
+for name in MUXWAY_MAC MUXWAY_MAC_DIR MUXWAY_MAC_XCODE_BETA; do
+    if [ -z "${!name:-}" ] && [ -f .env.mac ]; then
+        value=$(sed -n "s/^$name=//p" .env.mac | head -1)
+        [ -n "$value" ] && export "$name=$value"
+    fi
+done
+export MUXWAY_DUO_POSES="${MUXWAY_DUO_POSES-open,half}"
+all_of_it="the app, the watch app and the UI tests (iPhone, folded iPhone Duo) were neither built nor run here, and iPhone Duo open and part-folded were not run"
+# Why the Mac half does not run, or nothing. The destination itself is never printed.
+mac_skip=""
+if [ "${MUXWAY_UI:-1}" != 1 ]; then
+    mac_skip="MUXWAY_UI=0 asked for no Mac half"
+elif [ -z "${MUXWAY_MAC:-}" ]; then
+    mac_skip="no Mac is named for this run (MUXWAY_MAC, or .env.mac)"
+elif ! timeout 20 ssh -o BatchMode=yes -o ConnectTimeout=8 "$MUXWAY_MAC" true >/dev/null 2>&1; then
+    mac_skip="the Mac did not answer over SSH within its timeout"
+fi
+if [ -z "$mac_skip" ]; then
     command -v tmux >/dev/null || { echo "the Mac half needs tmux here, for the throwaway hub" >&2; exit 1; }
     scripts/mac-run.sh "$run" "$run/bin/muxway" || status=$?
     [ -f "$run/mac/ui-skipped.txt" ] && cp "$run/mac/ui-skipped.txt" "$run/ui-skipped.txt"
+    echo "The Mac half: ran" > "$run/mac-status.txt"
+    if [ -f "$run/mac/duo-open-skipped.txt" ]; then
+        echo "WARNING: iPhone Duo open and part-folded: $(cat "$run/mac/duo-open-skipped.txt")" >> "$run/mac-status.txt"
+    elif [ -f "$run/mac/xunit/duo-open.xml" ] || [ -f "$run/mac/xunit/duo-half.xml" ]; then
+        poses=""
+        [ -f "$run/mac/xunit/duo-open.xml" ] && poses="open"
+        [ -f "$run/mac/xunit/duo-half.xml" ] && poses="${poses:+$poses and }part-folded"
+        echo "iPhone Duo in a pose: ran ($poses)" >> "$run/mac-status.txt"
+    else
+        echo "WARNING: iPhone Duo open and part-folded: not run (no result of either is in the run; see logs/mac-run.log)" >> "$run/mac-status.txt"
+    fi
 else
-    echo "skipped: no Mac in reach of this run (MUXWAY_MAC is not set); the app, the watch app and the UI tests were neither built nor run" > "$run/ui-skipped.txt"
+    echo "skipped: $mac_skip; $all_of_it" > "$run/ui-skipped.txt"
+    echo "WARNING: the Mac half was skipped: $mac_skip; $all_of_it" > "$run/mac-status.txt"
 fi
+cat "$run/mac-status.txt"
 
 rm -f "${run:?}/bin/muxway"
 rmdir "${run:?}/bin" 2>/dev/null || true

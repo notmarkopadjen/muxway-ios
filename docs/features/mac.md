@@ -1,8 +1,14 @@
 # The Mac
 
 The app, the watch app and the UI tests can only be built and run on a
-Mac. The one that does it is the owner's own, in use, reached from the
-development machine over SSH. This page is the contract.
+Mac. GitHub's hosted macOS runner is the gate on every pull request
+(`.github/workflows/mac.yml`, see [testing.md](../testing.md)). The
+owner's own Mac, in use, reached from the development machine over SSH,
+is part of **every test round that can reach it** (the owner's rule of
+2026-12-07, no approval per run): it adds the one UI test against a
+throwaway hub, and iPhone Duo open and part-folded. A round that cannot
+reach it warns, names what was skipped and carries on. This page is the
+contract for that Mac.
 
 ## How a run reaches it
 
@@ -27,7 +33,12 @@ sequenceDiagram
 
 - `MUXWAY_MAC` is the SSH destination and `MUXWAY_MAC_DIR` the clone
   (default `sources/muxway-ios` under the account's home). Both come
-  from the environment; neither is in a tracked file.
+  from the environment or, where it does not set them, from `.env.mac`
+  at the top of the checkout on the development machine (ignored by
+  git); neither is in a tracked file.
+- Before anything is copied, `scripts/e2e.sh` asks the Mac for nothing
+  but an answer (`ssh … true`, batch mode, a timeout of seconds). No
+  answer: no Mac half, a warning, and the round goes on.
 - The forward binds loopback on both ends and lives as long as the run.
   The simulator shares the Mac's loopback, so the app reaches the test
   hub at `http://127.0.0.1:<port>`, which `HubUrl` accepts in a debug
@@ -44,6 +55,13 @@ iPhone Duo included), and the watchOS 27 runtime to *run* the watch app
 source into `tools/` inside the clone by `scripts/xcodegen.sh`, with the
 Mac's own Swift; nothing is installed on the machine.
 
+For iPhone Duo open and part-folded (`MUXWAY_DUO_POSES=open,half`, a
+round's default) it also needs Xcode 27.3 beta and the iOS 27.3 simulator runtime, both
+the owner's to download; `MUXWAY_MAC_XCODE_BETA` is that Xcode's path
+on the Mac. It is used through `DEVELOPER_DIR` for the run's own
+commands, and the selected Xcode stays as it is. Without them the
+poses are skipped with a warning; the rest of the Mac half runs.
+
 ## What a run never does there
 
 - It works only in the clone. It installs nothing, downloads nothing
@@ -52,8 +70,8 @@ Mac's own Swift; nothing is installed on the machine.
   deletes them; it touches no other simulator.
 - It builds unsigned for the simulator and never touches a signing
   identity, a keychain, a team or a provisioning profile.
-- One run at a time. No run is scheduled; each is started by hand or by
-  the owner's agent when a change needs it.
+- One run at a time. No run is scheduled; each is part of a test round
+  started by hand or by the owner's agent.
 - No GitHub Actions runner is ever registered on it: this repository is
   public, and a runner there would let a workflow, and in the worst
   case a pull request, run code on a personal machine and print its

@@ -116,6 +116,51 @@ final class TileLayoutTests: XCTestCase {
         XCTAssertNil(TileLayout.seat(height: h, fold: .init(frame: Tiles.Rect(x: 0, y: 40, w: 900, h: 20), active: true)))
     }
 
+    // The tiles' view of the open iPhone Duo as the app reported it on 2026-12-07
+    // (`size 669x559; division 0,320,669,40 off; occlusion 611,542,37,58 off`), where the first
+    // of two tiles was seen squeezed to a sliver in one orientation. The division is inactive,
+    // so nothing is laid around it; an occlusion region is not this layout's to know at all.
+    func testTwoTilesOnTheOpenDuoShareTheAreaWhateverTheInactiveFoldSays() {
+        // (width, height, the inactive division): the reported orientation and the same turned.
+        let cases: [(Double, Double, Tiles.Rect)] = [
+            (669, 559, Tiles.Rect(x: 0, y: 320, w: 669, h: 40)),
+            (559, 669, Tiles.Rect(x: 320, y: 0, w: 40, h: 669)),
+        ]
+        for (width, height, division) in cases {
+            for node in [row(2), column(2)] {
+                let fold = TileLayout.Fold(frame: division, active: false)
+                let placed = TileLayout.place(node, weights: [:], width: width, height: height, fold: fold)
+                XCTAssertEqual(placed, TileLayout.place(node, weights: [:], width: width, height: height), "\(width)x\(height)")
+                XCTAssertEqual(placed.count, 2)
+                for (i, p) in placed {
+                    // Half the area each: never a sliver.
+                    XCTAssertEqual(p.frame.w * p.frame.h, width * height / 2, accuracy: 0.001, "tile \(i) at \(width)x\(height)")
+                    XCTAssertGreaterThanOrEqual(min(p.frame.w, p.frame.h), 279, "tile \(i) at \(width)x\(height)")
+                    XCTAssertNil(p.headerGap)
+                }
+                XCTAssertNil(TileLayout.seat(height: height, fold: fold))
+            }
+        }
+    }
+
+    // The same sizes with the division ACTIVE (the part-folded Duo): each tile keeps a usable
+    // side of the fold, whichever way the two are arranged.
+    func testTwoTilesOnThePartFoldedDuoEachKeepAUsableSide() {
+        let cases: [(Double, Double, Tiles.Rect)] = [
+            (669, 559, Tiles.Rect(x: 0, y: 320, w: 669, h: 40)),
+            (559, 669, Tiles.Rect(x: 320, y: 0, w: 40, h: 669)),
+        ]
+        for (width, height, division) in cases {
+            for node in [row(2), column(2)] {
+                let placed = TileLayout.place(node, weights: [:], width: width, height: height, fold: .init(frame: division, active: true))
+                XCTAssertEqual(placed.count, 2)
+                for (i, p) in placed {
+                    XCTAssertGreaterThanOrEqual(min(p.frame.w, p.frame.h), 199, "tile \(i) at \(width)x\(height): \(p.frame)")
+                }
+            }
+        }
+    }
+
     func testEverySplitHasABarBetweenNeighbours() {
         let node: Node = .split(horizontal: true, children: [.leaf(index: 0), .split(horizontal: false, children: [.leaf(index: 1), .leaf(index: 2)], key: "r1")], key: "r")
         let handles = TileLayout.handles(node, weights: ["r": [0.25, 0.75]])

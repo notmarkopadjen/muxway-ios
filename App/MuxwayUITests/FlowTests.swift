@@ -55,7 +55,13 @@ final class FlowTests: XCTestCase {
 
     // The waits are long on purpose: a hosted runner's simulator is several times slower than a
     // Mac on a desk, and a wait that is met returns at once.
-    private func element(_ id: String) -> XCUIElement { app.descendants(matching: .any).matching(identifier: id).firstMatch }
+    //
+    // An element is resolved from one snapshot of the app's tree (`element(boundBy:)`), not with
+    // `firstMatch`: a first-match query walks the tree an element and an attribute at a time,
+    // hundreds of calls into the app's main thread, and on a hosted runner such a walk took up
+    // to a minute and timed out ("Timed out while evaluating UI query") where a snapshot of the
+    // same tree took a fifth of a second (the run logs of 2026-12-07).
+    private func element(_ id: String) -> XCUIElement { app.descendants(matching: .any).matching(identifier: id).element(boundBy: 0) }
 
     private func wait(_ id: String, _ seconds: TimeInterval = 40, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
         let e = element(id)
@@ -146,6 +152,23 @@ final class FlowTests: XCTestCase {
         _ = wait("tile.alice-laptop/work/1.0")
         XCTAssertTrue(wait("tile.alice-laptop/work/1.1").exists)
         shot("tiles")
+    }
+
+    /// A question's answers are a row of the tile's own, between its header and its body: the
+    /// body begins under the row and is not covered by it. Two tiles, the first one asking.
+    func testAQuestionsRowStandsAboveThePanesBodyNotOverIt() {
+        launch(["-fixture", "demo", "-screen", "tiles"])
+        let tile = wait("tile.alice-laptop/work/1.0").frame
+        let row = wait("choices").frame
+        _ = wait("pane.content")
+        let bodies = app.descendants(matching: .any).matching(identifier: "pane.content").allElementsBoundByIndex.map(\.frame)
+        guard let body = bodies.first(where: { tile.contains(CGPoint(x: $0.midX, y: $0.midY)) }) else {
+            return XCTFail("the asking tile has no body (tile \(tile), bodies \(bodies))")
+        }
+        XCTAssertTrue(tile.contains(CGPoint(x: row.midX, y: row.midY)), "the row is not in the asking tile (\(row) in \(tile))")
+        XCTAssertLessThanOrEqual(row.maxY, body.minY + 1, "the row covers the top of the body (\(row) over \(body))")
+        XCTAssertGreaterThan(body.height, 60, "the body has no room under the row (\(body))")
+        shot("question-row")
     }
 
     func testAReadOnlyPaneHasNoLine() {
@@ -255,7 +278,7 @@ final class FlowTests: XCTestCase {
         XCTAssertTrue(element("send").isHittable)
     }
 
-    // MARK: iPhone Duo open (the kept simulator someone opened by hand; skipped everywhere else)
+    // MARK: iPhone Duo open and part-folded (the duo-open and duo-half configurations; skipped everywhere else)
 
     /// Asks for an orientation and says whether the screen took it: on iPhone Duo the call is
     /// reported to succeed and change nothing, so the window's own shape is what counts.
@@ -351,6 +374,8 @@ final class FlowTests: XCTestCase {
         let a = wait("tile.alice-laptop/work/1.0").frame, b = wait("tile.alice-laptop/work/1.1").frame
         XCTAssertFalse(a.intersects(b.insetBy(dx: 2, dy: 2)), "the tiles overlap")
         XCTAssertEqual(a.minY, b.minY, accuracy: 4, "a row of two")
+        // Equal shares: neither is a sliver beside the other (seen once, on 2026-12-07).
+        XCTAssertEqual(a.width, b.width, accuracy: max(a.width, b.width) * 0.25, "one tile is squeezed (\(a) beside \(b))")
         shot(landscape ? "open-landscape-tiles" : "open-portrait-tiles")
     }
 

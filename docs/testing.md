@@ -13,8 +13,36 @@ mechanics.
 | `MuxwayClient`: the app's model | Linux and macOS | `swift test` against `FixtureHub`, a synthetic hub behind the same `Transport` |
 | The app, the watch app, the widgets | a Mac (the owner's, and GitHub's hosted macOS runner) | `xcodebuild`, unsigned, for the simulator |
 | The app's unit tests (the Keychain item) | the Mac, an iPhone simulator | XCTest hosted in the app |
-| UI tests | a Mac (the owner's, and GitHub's hosted macOS runner), an iPhone and an iPhone Duo simulator | XCUITest (`FlowTests`): against the fixture hub everywhere, and on the owner's Mac one test against the run's throwaway hub through a forwarded loopback port |
+| UI tests | GitHub's hosted macOS runner and the owner's Mac, an iPhone 18 Pro and a folded iPhone Duo simulator | XCUITest (`FlowTests`): against the fixture hub everywhere, and on the owner's Mac one test against the run's throwaway hub through a forwarded loopback port |
+| iPhone Duo open and part-folded | the owner's Mac only (in every round that reaches it), with Xcode 27.3 beta | the same `FlowTests` in the `duo-open` and `duo-half` configurations: the test sets the hinge itself (`XCUIDevice.shared.hinge`) |
 | What only a device has | the owner's iPhone Duo and Apple Watch | by hand: see *Not covered by any run* |
+
+## The gate, and the Mac
+
+The owner's rule, decided 2026-12-07:
+
+- **GitHub's hosted runners are the gate on every pull request**: the
+  Linux suite (`e2e`) and, on hosted macOS (`mac`), the build, the
+  packages' tests, and the UI tests on iPhone 18 Pro and on the folded
+  iPhone Duo.
+- **A test round (`scripts/e2e.sh`) always includes the owner's Mac
+  when it is reachable**, with iPhone Duo open and part-folded. No
+  approval is asked per run.
+- **A Mac that is not reachable fails nothing and asks nobody.** The
+  round probes it over SSH with a short timeout; if it is not named,
+  does not answer, or has no Xcode with the hinge API, the round prints
+  a `WARNING` line naming what was skipped (the Mac suites, the open
+  and part-folded Duo), writes the same under *The Mac* in
+  `summary.md`, and carries on. The skip alone never changes the exit
+  status. The summary always says plainly whether the Mac half and the
+  poses ran.
+
+Where the Mac's name comes from: `MUXWAY_MAC` (the SSH destination),
+`MUXWAY_MAC_DIR` (the clone) and `MUXWAY_MAC_XCODE_BETA` (the Xcode with
+the hinge API, a path on the Mac) are read from the environment, and
+where it does not set them from `.env.mac` at the top of the checkout:
+lines of `NAME=value`, read and never executed, ignored by git
+(`.env.*`). No tracked file names the machine.
 
 ## Test environment
 
@@ -48,11 +76,12 @@ flowchart LR
 ```
 
 `scripts/e2e.sh` needs Go, Docker and Python here, and a checkout of the
-core (`MUXWAY_CORE`, default `../muxway`). With `MUXWAY_MAC` set to the
-Mac's SSH destination it also runs the Mac half; without it that half is
-skipped and the summary says, in those words, that the app was neither
-built nor run. The destination is the owner's and is read from the
-environment only: it is in no tracked file.
+core (`MUXWAY_CORE`, default `../muxway`). With a Mac named and
+answering it also runs the Mac half, the poses included
+(`MUXWAY_DUO_POSES`, default `open,half`); otherwise that half is
+skipped with a warning and the summary says, in those words, that the
+app was neither built nor run (see *The gate, and the Mac*).
+`MUXWAY_UI=0` skips the Mac half on purpose.
 
 Every run writes `test-runs/<timestamp>-<commit>/` (ignored by git):
 
@@ -68,6 +97,7 @@ Every run writes `test-runs/<timestamp>-<commit>/` (ignored by git):
 | `mac/screens/<simulator>/<step>.png` | a screenshot per step of the UI tests |
 | `secrets-check.txt` | s14: the run's tokens and keys searched in every file of the run |
 | `privacy-check.txt` | s16: the deny-list and Mac home paths searched in every file, and the workflows read for a runner of the owner's |
+| `mac-status.txt` | whether the Mac half ran and whether the poses ran, a `WARNING` line for each that did not; it is the summary's *The Mac* |
 | `ui-skipped.txt` | when the Mac half did not run, and why |
 
 ## The Mac
@@ -112,19 +142,47 @@ runner of the owner's. Every step has its own time limit.
   only a clean one is kept as an artifact (results, logs, screenshots)
   for 30 days. A newer push cancels a run it supersedes.
 
+The hosted simulators are several times slower than a Mac on a desk.
+The job boots each one twice and launches the app once before the
+tests (`MUXWAY_WARM=1`), the tests' waits are 40 s, and the tests
+resolve an element from one snapshot of the app's tree, never with
+`firstMatch`: a first-match query asks the app's main thread about one
+element and one attribute at a time, and on the hosted runner such
+walks timed out ("Timed out while evaluating UI query").
+
 **What the macOS job does not do.** The one UI test that types into a
 real pane needs a throwaway hub, an agent and tmux; the hosted image has
 no tmux and the job installs nothing unpinned, so that test is skipped
 there. The hub is covered end to end by the Linux job, and that UI test
 by a run on the owner's Mac (`scripts/mac-run.sh`, through a forwarded
-loopback port). Nothing is signed anywhere in CI.
+loopback port). It cannot set iPhone Duo's hinge (Xcode 27.2), so the
+open and part-folded Duo never run there. Nothing is signed anywhere in
+CI.
 
-## Not covered by any run
+## iPhone Duo's poses
+
+Open and part-folded run only where a UI test can set the hinge:
+`XCUIDevice.shared.hinge?.angle` (radians), which needs the Xcode 27.3
+beta SDK and an iOS 27.3 simulator runtime. Proven on the owner's Mac
+on 2026-12-07. Xcode 27.2 does not have it, so GitHub's `xcode-27`
+image cannot run them: they are never part of the pull request's gate.
+
+A round asks the Mac for both (`MUXWAY_DUO_POSES=open,half` is
+`scripts/e2e.sh`'s default; `scripts/mac-tests.sh` runs them as the
+`duo-open` and `duo-half` configurations with the Xcode at
+`MUXWAY_XCODE_BETA`). Where that Xcode or the runtime is missing they
+are skipped with a warning and the reason. What the pose runs found,
+and what is still open, is in [features/duo.md](features/duo.md).
+
+## Not covered by the gate, or by any run
 
 Listed so nobody takes a green run for them: iPhone Duo's unfolded and
-part-folded poses (the simulator's hinge moves only by hand), one-handed
-reach on the outer display, Split View beside another app, the Local
-Network prompt, a notification on a Lock Screen and on the wrist, the
-background refresh's timing, a paired real watch, double tap, a
-complication on a real face, the Smart Stack, the camera's scanner,
+part-folded poses (not in the pull request's gate: they run only in a
+round that reaches the owner's Mac, and have open faults: see
+[features/duo.md](features/duo.md)), tiles laid
+around an active fold on a screen, one-handed reach on the outer
+display, Split View beside another app, the Local Network prompt, a
+notification on a Lock Screen and on the wrist, the background
+refresh's timing, a paired real watch, double tap, a complication on a
+real face, the Smart Stack, the camera's scanner, a real device,
 signing, and VoiceOver by ear.

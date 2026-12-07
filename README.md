@@ -7,9 +7,9 @@ your tmux panes on an iPhone, made for iPhone Duo first, and on an Apple
 Watch. Security first: a tmux pane is a shell.
 
 > **Early, and not installable from here.** The protocol package and the
-> app's model are built and tested on Linux on every push. The app, the
-> watch app and their tests are built and run on a Mac by hand; there is
-> no release, and a build needs your own Apple account to sign it.
+> app's model are built and tested on Linux on every push, and the app,
+> the watch app and the UI tests on GitHub's hosted macOS runner; there
+> is no release, and a build needs your own Apple account to sign it.
 
 ## What it is
 

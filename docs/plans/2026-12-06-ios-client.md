@@ -1088,24 +1088,52 @@ Written 2026-12-07, after the one pull request the owner asked for.
 
 ### What is unverified
 
-**First: iPhone Duo open, the main way this app is meant to be used,
-was never seen or tested.** No command of Xcode 27.2 opens the
-simulator's hinge (`docs/features/duo.md` lists what was searched); the
-fold's layout is unit-tested with synthetic regions on an assumed
-coordinate space, and the only pictures of the regular-width layout are
-a resizable scene of the inner display's size, a stand-in named as one.
+Rewritten 2026-12-07, after the hinge was found.
 
-Then everything that needs the owner's hardware or account: Split View, one-handed reach, the camera's
-scanner, a notification on a Lock Screen, the background refresh's
-timing, the Local Network prompt, a paired real watch, double tap, a
-complication on a real face, the Smart Stack, VoiceOver by ear, signing.
-On the simulator the watch app was launched from its own fixture only:
-no simulator pair carried a message between the two apps.
+**The gate and the Mac (the owner's rule of 2026-12-07).** GitHub's
+hosted runners are the gate on every pull request: the Linux suite,
+and on hosted macOS the build, the packages' tests, iPhone 18 Pro and
+the folded iPhone Duo. A test round (`scripts/e2e.sh`) always includes
+the owner's Mac when it is reachable, with the open and part-folded
+Duo, and no approval per run; when it is not reachable (or has no
+Xcode 27.3) the round fails nothing and asks nobody: it prints a
+warning naming what was skipped, writes it into the summary, and
+carries on.
+
+**iPhone Duo open, the main way this app is meant to be used, was seen
+once and has open faults.** A UI test sets the hinge with
+`XCUIDevice.shared.hinge?.angle` where the Xcode 27.3 beta SDK and an
+iOS 27.3 runtime are (the owner's Mac; not GitHub's image, which has
+Xcode 27.2). `docs/features/duo.md` has the one pose run's numbers
+(`pose1` at `d6c3ed5`: one test failed in each pose), the faults it
+showed and what was done about each:
+
+- two tiles in one orientation, the first squeezed to a sliver: **open**;
+  not reproduced in `TileLayout` with the reported sizes and regions,
+  so the cause is in the view code or the system's answer and needs a
+  screen;
+- the pose tests' screenshots upside down: **open**;
+- soft-wrapped content in a narrow tile, and the question row hiding a
+  pane's first lines: judged a fixture artefact and the bottom-anchored
+  body; the second now has a UI test that the row stands above the
+  body, the first is unconfirmed.
+
+Not verified: the pose rerun (under way on 2026-12-07; nothing after `d6c3ed5` has been seen in a pose until its
+numbers are here); tiles laid around an **active** division, never
+exercised on a screen; a real device; a paired real watch; a
+notification on a Lock Screen; signing.
+
+Then everything else that needs the owner's hardware or account: Split
+View, one-handed reach, the camera's scanner, the background refresh's
+timing, the Local Network prompt, double tap, a complication on a real
+face, the Smart Stack, VoiceOver by ear. On the simulator the watch app
+was launched from its own fixture only: no simulator pair carried a
+message between the two apps.
 
 ## Test run
 
-The feature's full run, `scripts/e2e.sh` with the Mac half, on
-2026-12-07 at `f76544e`: **901 tests, 0 failed, 73 skipped**.
+The feature's full run, `scripts/e2e.sh` with the Mac half (the owner's
+Mac), on 2026-12-07 at `f76544e`: **901 tests, 0 failed, 73 skipped**.
 
 | Where | Tests | Failed | Skipped |
 |---|---|---|---|
@@ -1123,8 +1151,50 @@ not carry.
 
 Of the plan's test table: s1 to s17, f1, f2 and f3 are covered by the
 package's tests; u1, u2, u4 and u5 by the UI tests on the iPhone and
-the folded Duo; **u3 (closed to open and back) and u6 (the watch) are
-not**, and h1 is the owner's.
+the folded Duo; u3 (closed to open and back) passed once, in the
+`duo-open` configuration of the pose run below, and is in no routine
+run; **u6 (the watch) is not covered**, and h1 is the owner's.
+
+**The pose run** (`pose1`, the owner's Mac, Xcode 27.3 beta, 2026-12-07
+at `d6c3ed5`; being rerun the same day):
+
+| Configuration | Tests | Failed | Skipped |
+|---|---|---|---|
+| `duo-open` | 23 | 1 | 5 |
+| `duo-half` | 23 | 1 | 6 |
+
+The failure in both was `testOpenTheBarsStandWhereTheSystemStandsItsOwn`,
+the test's own orientation bookkeeping, rewritten in `5c41696` and not
+yet rerun in a pose.
+
+**The hosted macOS runner** (GitHub's `xcode-27` image, Xcode 27.2, the
+gate on the pull request). As read on 2026-12-07 at `5c41696`, with the
+simulators warmed first: **failed**, 484 tests, 2 failed, 90 skipped.
+
+| Where | Tests | Failed | Skipped |
+|---|---|---|---|
+| macOS: the packages | 433 | 0 | 72 |
+| iPhone 18 Pro simulator | 26 | 1 | 9 |
+| iPhone Duo simulator, folded | 23 | 1 | 9 |
+| The run's own checks | 2 | 0 | 0 |
+
+The two failures were not the same test as in the run before (four on
+the folded Duo then), and both were "Timed out while evaluating UI
+query": `testTheInboxAnswersAQuestionAndParksAPane` on the iPhone and
+`testTheLargestTextSizeCutsNothingThatCarriesMeaning` on the Duo. The
+app's log of that run says where the time went: the tests looked every
+element up with `firstMatch`, which walks the app's tree an element and
+an attribute at a time through the app's main thread (median 0.3 s a
+query, a tenth of them over 2 s, the worst 62 s), while the queries
+XCUITest answers from one snapshot of the same tree took 0.12 s
+(median) and under a second at worst. The commit after `5c41696`
+resolves every element from a snapshot instead. No test was removed,
+skipped or retried. **Whether that makes the hosted job green is that
+commit's own run: the pull request's text carries its result, since
+this file cannot name a run of the commit it is part of.** A second
+cause is suspected and not addressed: the list, the inbox, the strip
+and the tiles are redrawn every second (the model's `tick`), which may
+be what makes the app's main thread slow to answer on a slow machine.
 
 Runs on `main` are recorded as `test-run` issues by the workflow; this
 run is recorded with `scripts/record-run.sh` once the pull request's

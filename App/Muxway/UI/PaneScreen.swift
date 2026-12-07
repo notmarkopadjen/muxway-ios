@@ -448,6 +448,9 @@ struct ChoiceRow: View {
         }
         .clipped()
         .background(theme.panel)
+        // The row as one place a test can ask about: it stands above the body, never over it.
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("choices")
     }
 }
 

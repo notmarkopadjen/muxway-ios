@@ -54,50 +54,114 @@ its own size class, safe area and regions.
 
 ## What was seen, and what was not
 
-**The open pose has not been seen, and it is the main way this app is
-meant to be used.** That is the largest gap in this client.
+Dated 2026-12-07. **The open and part-folded poses were reached and
+tested on the owner's Mac, with faults found and not yet fixed. They
+are not in the pull request's gate.**
+
+### Where the poses run
+
+The owner's rule of 2026-12-07: GitHub's hosted runners are the gate on
+every pull request (the Linux suite; on hosted macOS the build, the
+packages' tests, iPhone 18 Pro and the **folded** iPhone Duo, the outer
+display). A test round (`scripts/e2e.sh`) also includes the owner's Mac
+whenever it is reachable, with the open and the part-folded Duo, and no
+approval per run; when the Mac or its Xcode 27.3 is out of reach the
+round warns, says what was skipped, and does not fail for it
+([testing.md](../testing.md)).
 
 - **Folded** (the outer display): the UI tests and the screenshots run
   on the folded iPhone Duo simulator. The bars stand in a column at the
   trailing side, the back swipe works, and every flow of the iPhone run
   passes there too.
-- **Open and part-folded: not reachable from a script.** Looked for on
-  Xcode 27.2 on 2026-12-07, and not found:
-  - `simctl` has no subcommand for a pose, a hinge or the active
-    display. `simctl io <device> screenConfig power` can switch a
-    display's power, but that is not a pose: with the outer display
-    powered off the simulator's system shell crashed and did not come
-    back, and the inner display showed nothing of an app.
-  - `devicectl` has orientation, a resizable scene (`appResize`) and
-    display *information*, and inside CoreDevice an action that
-    *reads* the hinge angle; nothing that sets it.
-  - XCUITest's framework for the simulator has no API that names a
-    fold, a hinge or a posture.
-  - The device type's profile and a device's own files hold no pose.
-  - Apple's pages name Device Hub's on-screen controls and nothing
-    else; a developer-forum thread asking for a supported programmatic
-    way has no answer.
-  - One third-party tool sets the hinge angle by injecting HID events
-    through private CoreSimulator and SimulatorKit entry points. That
-    is undocumented API on the owner's Mac and on hosted runners, and
-    was not used; whether to build on it is the owner's decision.
-- **A stand-in, labelled as one**: `scripts/mac-shots.sh` also puts the
-  app into a resizable scene of the inner display's size
-  (`devicectl device appResize`) and saves `duo-innersize-standin-*`
-  screenshots. It shows the regular-width layout: the list beside the
-  pane, the tiles side by side. It is **not** the open pose: it has no
-  fold, no camera region, and the system does not stand its bars at the
-  side there. It is never reported as "Duo open".
-- **What rests on an assumption**: the fold's layout (`TileLayout`) is
-  unit-tested with synthetic regions, and that the system reports a
-  region's frame in the view's own coordinates is taken from Apple's
-  page, not from a screen.
 
-**What the owner could do by hand.** Whether a simulator keeps its pose
-across a shutdown is not known; it can be found out in two minutes: boot
-a simulator named `muxway-duo-open` (created for this, kept), open it in
-Device Hub, press *open*, and say so. If `devicectl device info
-displays` then names the inner display as the main one and still does
-after a shutdown and a boot, that simulator can carry the open
-configuration of the UI suite on the owner's Mac (not on a hosted
-runner, where nobody can press the button).
+### The hinge can be set from a UI test, with Xcode 27.3 beta
+
+With the Xcode 27.3 beta SDK and an iOS 27.3 simulator runtime a UI
+test sets the pose itself: `XCUIDevice.shared.hinge?.angle`, in
+radians. On the owner's Mac on 2026-12-07 this opened (π), part-folded
+(130°) and closed (0) a simulator the script had created and booted
+itself (`scripts/mac-hinge-proof.sh`), the displays read from outside
+the test after each step.
+
+- It needs Xcode 27.3: the 27.2 runtime answers "Getting hinge angle is
+  unsupported on this device". GitHub's `xcode-27` image carries Xcode
+  27.2, so **no hosted run can set a pose**.
+- `scripts/mac-tests.sh` has two configurations for it, `duo-open` and
+  `duo-half`: `MUXWAY_DUO_POSES=open,half` asks for them (a round's
+  default) and `MUXWAY_XCODE_BETA` names the Xcode (from the Linux
+  side: `MUXWAY_MAC_XCODE_BETA`). The machine's selected Xcode is not
+  changed. Without that Xcode or the runtime, the run's summary says
+  they were skipped and why.
+- Looked for on Xcode 27.2 earlier the same day, and not there:
+  `simctl` and `devicectl` have no command for a pose (`simctl io …
+  screenConfig power` switches a display's power, which is not a pose
+  and crashed the simulator's shell), and the device's files hold none.
+  A third-party tool that injects HID events through private
+  CoreSimulator entry points was not used.
+
+### What the one pose run showed
+
+Run `pose1` on the owner's Mac, 2026-12-07, at `d6c3ed5` (a rerun is
+under way the same day; these are the first run's numbers):
+
+| Configuration | Tests | Failed | Skipped |
+|---|---|---|---|
+| `duo-open` (hinge at π) | 23 | 1 | 5 |
+| `duo-half` (hinge at 130°) | 23 | 1 | 6 |
+
+- The one failure in each was
+  `testOpenTheBarsStandWhereTheSystemStandsItsOwn`: the test's own
+  bookkeeping of which orientation the window was in. It was rewritten
+  in `5c41696` to take the window's shape as it finds it. **That
+  rewrite has not been run in a pose.**
+- u3 passed in `duo-open`: folded, a line half typed, opened (the line
+  and the pane kept, the list beside the pane), closed again (kept).
+- The tiles' view reported its regions in its own coordinates, for
+  example `size 669x559; division 0,320,669,40 off; occlusion
+  611,542,37,58 off` on the open device.
+
+### Faults seen in the poses, open
+
+1. **With two tiles on the open and the part-folded Duo, in one
+   orientation the first tile is squeezed to a sliver.** Not fixed.
+   `TileLayout` was fed exactly the reported sizes and regions, in both
+   orientations and both arrangements, on 2026-12-07
+   (`testTwoTilesOnTheOpenDuoShareTheAreaWhateverTheInactiveFoldSays`,
+   `testTwoTilesOnThePartFoldedDuoEachKeepAUsableSide`): it gives each
+   tile half the area and ignores the inactive division, so **the
+   fault did not reproduce there**. The layout function takes no
+   occlusion region at all. The cause is therefore in the view code or
+   in what the system hands the view, and needs a screen to find.
+   `testOpenTwoTilesStandSideBySide` now also fails when one tile is
+   much narrower than the other, so the next pose run names it.
+2. **The pose tests' screenshots are upside down.** Not looked into.
+3. Two judgements made from screenshots, not confirmed:
+   - Pane content that soft-wraps in a narrow tile is believed to be
+     the fixture's own long lines, not a layout fault.
+   - With two tiles on the folded Duo the question row seemed to hide
+     a pane's first lines. In the code the row is a row of its own
+     between the tile's header and its body (a `VStack`), so it takes
+     height from the body and cannot lie over it; the body keeps its
+     bottom in sight (`defaultScrollAnchor(.bottom)`), so with less
+     height the pane's **first** lines scroll out at the top. That is
+     the intended behaviour of a terminal, and
+     `testAQuestionsRowStandsAboveThePanesBodyNotOverIt` asserts on
+     the iPhone and the folded Duo that the body begins under the row.
+     What a test cannot say is which of the pane's lines the owner
+     expected to see there.
+
+### Not verified
+
+- The pose run is being rerun on the owner's Mac on 2026-12-07. Until its numbers are written here, nothing after
+  `d6c3ed5` has been seen in a pose: not the rewritten bars test, not
+  the tighter two-tile test.
+- **Tiles laid around an ACTIVE division were never exercised on a
+  screen.** That rule (the root divider on the fold, each side keeping
+  its proportions) is unit-tested with synthetic regions only.
+  `testHalfNoTileLiesInTheFold` checks only divisions the system
+  reports as active and passes with none.
+- A real iPhone Duo: the hinge in the hand, reach on the outer display,
+  Split View beside another app.
+- `scripts/mac-shots.sh` also saves `duo-innersize-standin-*`
+  screenshots of a resizable scene of the inner display's size. They
+  are a stand-in, not the open pose, and are never reported as one.

@@ -4,8 +4,9 @@
     scripts/junit-report.py <run directory> <xml file or directory>...
 
 Tests are classified by their class and name: the end-to-end class's s* security, f* feature,
-the rest of it and the run's own checks "check"; the XCUITest class UI; the rest unit. A
-"skipped" note for the Mac half is read from <run>/ui-skipped.txt.
+the rest of it and the run's own checks "check"; the XCUITest class UI; the rest unit. Whether
+the Mac half and iPhone Duo's poses ran is read from <run>/mac-status.txt (scripts/e2e.sh
+writes it in every run), else from <run>/ui-skipped.txt and <run>/duo-open-skipped.txt.
 """
 
 import datetime
@@ -85,9 +86,16 @@ def main():
     env = run / "environment.txt"
     if env.exists():
         out += ["## Environment", "", "```", env.read_text().strip(), "```", ""]
+    mac = run / "mac-status.txt"
     ui = run / "ui-skipped.txt"
-    if ui.exists():
-        out += [f"The Mac half: {ui.read_text().strip()}", ""]
+    poses = run / "duo-open-skipped.txt"
+    if mac.exists():
+        out += ["## The Mac", ""] + [f"- {line}" for line in mac.read_text().splitlines() if line.strip()] + [""]
+    else:
+        if ui.exists():
+            out += [f"The Mac half: {ui.read_text().strip()}", ""]
+        if poses.exists():
+            out += [f"iPhone Duo in a pose: {poses.read_text().strip()}", ""]
     for label, name in (("Secrets", "secrets-check.txt"), ("Privacy", "privacy-check.txt")):
         check = run / name
         if check.exists():
