@@ -103,8 +103,9 @@ the test after each step.
 ### What the pose runs showed
 
 The last round on the owner's Mac, by `scripts/e2e.sh` itself, run
-`20261207-164226`, 2026-12-07, at the tree of `fd741b3` (tests / failed
-/ skipped):
+`20261207-172342`, 2026-12-07, at `97e08c9`: passed, 1036 tests in all
+with the Linux half and the run's two checks, 0 failed, 114 skipped.
+The Mac's part (tests / failed / skipped):
 
 | Configuration | Tests | Failed | Skipped |
 |---|---|---|---|
@@ -116,6 +117,12 @@ The last round on the owner's Mac, by `scripts/e2e.sh` itself, run
 | iPhone 18 Pro, iOS 27.3 | 25 | 0 | 8 |
 | iPhone Duo folded, iOS 27.3 | 25 | 0 | 8 |
 
+- The run before it, `20261207-164226` at `fd741b3`, was the first of
+  `scripts/e2e.sh` with the Mac answering. Every test passed with these
+  same counts, and the run failed on its own two checks: the
+  simulator's system log, kept there as a trial, held the run's
+  throwaway token and a home path (`docs/testing.md`). It is no longer
+  kept in a run that has a hub.
 - The packages are two test bundles, 405 and 34 tests. The round
   before (`r7-full`, at the tree of `cbd5bdf`) was written down here as
   405: that was the first bundle's line alone, and the count was 439

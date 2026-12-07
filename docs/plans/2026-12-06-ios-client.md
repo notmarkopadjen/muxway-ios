@@ -1172,8 +1172,13 @@ the folded Duo; u3 (closed to open and back) passed once, in the
 not in the pull request's gate; **u6 (the watch) is not covered**, and h1 is the owner's.
 
 **The last round on the owner's Mac** (by `scripts/e2e.sh`, run
-`20261207-164226`, 2026-12-07, at the tree of `fd741b3`; the poses with
-Xcode 27.3 beta):
+`20261207-172342`, 2026-12-07, at `97e08c9`; the poses with Xcode 27.3
+beta): passed, 1036 tests, 0 failed, 114 skipped, the run's two checks
+among them. The run before it (`20261207-164226`, at `fd741b3`, the
+first of `scripts/e2e.sh` with the Mac answering) had every test green
+with the same counts and failed on its own two checks: the simulator's
+system log, kept there as a trial, held the run's throwaway token and a
+home path; it is no longer kept in a run that has a hub.
 
 | Where | Tests | Failed | Skipped |
 |---|---|---|---|
