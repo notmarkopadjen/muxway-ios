@@ -52,7 +52,9 @@ jobs:
           echo "suite=yes" >> "$GITHUB_OUTPUT"
           # A hosted runner's simulators are several times slower than a Mac on a desk: they
           # are booted twice and the app is launched once before the tests (MUXWAY_WARM).
-          MUXWAY_WARM=1 scripts/mac-tests.sh "ci-${GITHUB_RUN_ID}"
+          # MUXWAY_SYSLOG keeps what the simulator's system said about starting and ending the
+          # app: a launch that fails with "Failed to terminate" says nothing in the app's own log.
+          MUXWAY_WARM=1 MUXWAY_SYSLOG=1 scripts/mac-tests.sh "ci-${GITHUB_RUN_ID}"
 
       # Nothing leaves the runner unread: the run's secrets (none are made here) and anything
       # that looks like a machine's own path are searched for first, and only a clean run

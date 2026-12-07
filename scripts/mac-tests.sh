@@ -12,6 +12,7 @@
 # MUXWAY_ONLY=hub runs only the test that needs that hub, on the iPhone simulator;
 # MUXWAY_ONLY=open only the open and part-folded configurations. MUXWAY_TESTS=<name>,<name>
 # runs only those tests of FlowTests, in every configuration the run has.
+# MUXWAY_SYSLOG=1 keeps the simulators' system log about the app (logs/system-<name>.log).
 set -uo pipefail
 cd "$(git rev-parse --show-toplevel)"
 id=${1:?run id}
@@ -112,6 +113,7 @@ run_tests() { # <name> <device id> <extra xcodebuild arguments...>
         sleep 45
         xcrun simctl terminate "$device" "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$warm/Info.plist")" >/dev/null 2>&1
     fi
+    local began; began=$(date "+%Y-%m-%d %H:%M:%S")
     TEST_RUNNER_MUXWAY_SHOTS="$out/screens/$name" TEST_RUNNER_MUXWAY_HUB="$hub" TEST_RUNNER_MUXWAY_TOKEN="$token" TEST_RUNNER_MUXWAY_CONFIG="$name" \
     xcodebuild test-without-building -project Muxway.xcodeproj -scheme Muxway -configuration Debug \
         -destination "platform=iOS Simulator,id=$device" -derivedDataPath "$derived" -resultBundlePath "$result" \
@@ -120,6 +122,16 @@ run_tests() { # <name> <device id> <extra xcodebuild arguments...>
     xcrun xcresulttool get test-results tests --path "$result" > "$out/logs/$name-tests.json" 2>/dev/null \
         && python3 scripts/xcresult-junit.py "$name" "$out/logs/$name-tests.json" "$out/xunit/$name.xml" || status=1
     xcrun simctl spawn "$device" log show --last 30m --predicate 'process == "Muxway"' --style compact > "$out/logs/console-$name.log" 2>/dev/null
+    # MUXWAY_SYSLOG=1 (the hosted runner sets it): what the simulator's own system said about
+    # the app while the tests ran, for a launch or a terminate that failed outside the app's
+    # log: the processes that start and end an app, and every line that names the app. Bounded
+    # (the last 30000 lines). It is the simulator's log, on the machine that ran it: not asked
+    # for on the owner's Mac, and scrubbed like every other log of the run when it is.
+    if [ "${MUXWAY_SYSLOG:-}" = 1 ]; then
+        xcrun simctl spawn "$device" log show --start "$began" --style compact --info \
+            --predicate '(process IN {"SpringBoard", "runningboardd", "testmanagerd", "backboardd", "launchd_sim", "assertiond"} AND (eventMessage CONTAINS[c] "muxway" OR eventMessage CONTAINS[c] "terminat" OR eventMessage CONTAINS[c] "jetsam" OR eventMessage CONTAINS[c] "watchdog")) OR (eventMessage CONTAINS "com.example.muxway" AND process != "Muxway")' \
+            2>/dev/null | tail -n 30000 > "$out/logs/system-$name.log"
+    fi
     # The kept open simulator is never shut down: its pose would be lost.
     [ "$name" = duo-open ] || xcrun simctl shutdown "$device" >/dev/null 2>&1
     rm -rf "${result:?}"
@@ -148,8 +160,9 @@ poses=${MUXWAY_DUO_POSES:-}
 if [ "${MUXWAY_ONLY:-}" = build ] || [ "${MUXWAY_ONLY:-}" = hub ] || [ -s "$out/logs/build-errors.txt" ]; then
     :
 elif [ -z "$poses" ]; then
-    # Opt-in: the routine run is the folded Duo and the iPhone. The poses run when someone asks.
-    skip_poses "not asked for (MUXWAY_DUO_POSES=open,half asks; they run on the owner's request)"
+    # Asked for by name: a round from scripts/e2e.sh asks for both whenever the Mac is in reach;
+    # the hosted runner, which has neither the Xcode nor the runtime they need, does not.
+    skip_poses "not asked for here (MUXWAY_DUO_POSES=open,half asks; a round on the owner's Mac runs them whenever the Mac is in reach)"
 elif [ -z "$beta" ] || [ ! -d "$beta/Contents/Developer" ]; then
     skip_poses "no Xcode with the hinge API here (MUXWAY_XCODE_BETA names one; the API is new in Xcode 27.3)"
 else
