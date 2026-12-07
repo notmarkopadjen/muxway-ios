@@ -54,16 +54,50 @@ its own size class, safe area and regions.
 
 ## What was seen, and what was not
 
-On the simulator (iOS 27.2) the **folded iPhone Duo's outer display** is
-what the UI tests and the screenshots cover: the bars stand in a column
-at the trailing side there, the back swipe works, and every flow of the
-iPhone run passes on it too.
+**The open pose has not been seen, and it is the main way this app is
+meant to be used.** That is the largest gap in this client.
 
-**No unfolded or part-folded pose was seen.** The simulator's hinge
-moves only by hand in its window and no command sets it. The fold's
-layout is unit-tested with synthetic regions (`TileLayoutTests`: no
-fold, a fold along each axis, active and inactive, one to four tiles),
-and how the system reports a region's frame to this view is taken from
-Apple's page, not from a screen. The inner display, the fold under
-tiles and under the deck, the reach of a thumb on the outer display and
-Split View are the owner's to check on the device.
+- **Folded** (the outer display): the UI tests and the screenshots run
+  on the folded iPhone Duo simulator. The bars stand in a column at the
+  trailing side, the back swipe works, and every flow of the iPhone run
+  passes there too.
+- **Open and part-folded: not reachable from a script.** Looked for on
+  Xcode 27.2 on 2026-12-07, and not found:
+  - `simctl` has no subcommand for a pose, a hinge or the active
+    display. `simctl io <device> screenConfig power` can switch a
+    display's power, but that is not a pose: with the outer display
+    powered off the simulator's system shell crashed and did not come
+    back, and the inner display showed nothing of an app.
+  - `devicectl` has orientation, a resizable scene (`appResize`) and
+    display *information*, and inside CoreDevice an action that
+    *reads* the hinge angle; nothing that sets it.
+  - XCUITest's framework for the simulator has no API that names a
+    fold, a hinge or a posture.
+  - The device type's profile and a device's own files hold no pose.
+  - Apple's pages name Device Hub's on-screen controls and nothing
+    else; a developer-forum thread asking for a supported programmatic
+    way has no answer.
+  - One third-party tool sets the hinge angle by injecting HID events
+    through private CoreSimulator and SimulatorKit entry points. That
+    is undocumented API on the owner's Mac and on hosted runners, and
+    was not used; whether to build on it is the owner's decision.
+- **A stand-in, labelled as one**: `scripts/mac-shots.sh` also puts the
+  app into a resizable scene of the inner display's size
+  (`devicectl device appResize`) and saves `duo-innersize-standin-*`
+  screenshots. It shows the regular-width layout: the list beside the
+  pane, the tiles side by side. It is **not** the open pose: it has no
+  fold, no camera region, and the system does not stand its bars at the
+  side there. It is never reported as "Duo open".
+- **What rests on an assumption**: the fold's layout (`TileLayout`) is
+  unit-tested with synthetic regions, and that the system reports a
+  region's frame in the view's own coordinates is taken from Apple's
+  page, not from a screen.
+
+**What the owner could do by hand.** Whether a simulator keeps its pose
+across a shutdown is not known; it can be found out in two minutes: boot
+a simulator named `muxway-duo-open` (created for this, kept), open it in
+Device Hub, press *open*, and say so. If `devicectl device info
+displays` then names the inner display as the main one and still does
+after a shutdown and a boot, that simulator can carry the open
+configuration of the UI suite on the owner's Mac (not on a hosted
+runner, where nobody can press the button).

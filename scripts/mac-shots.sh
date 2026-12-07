@@ -53,6 +53,24 @@ for pair in "phone:$phone:" "duo-folded:$duo:--display=1"; do
         shoot "$name" "$dev" "$display" pane "$theme"
     done
     for screen in tiles inbox mail settings; do shoot "$name" "$dev" "$display" "$screen" amber; done
+    if [ "$name" = duo-folded ]; then
+        # A STAND-IN, not the open pose: no command opens the simulator's hinge, so the app is
+        # put into a resizable scene of the inner display's size instead. It shows the
+        # regular-width layout (the list beside the pane); it has no fold, no camera region and
+        # not the system's own bar placement. The files say so in their names.
+        for spec in landscape:951x669:list landscape:951x669:pane landscape:951x669:tiles portrait:669x951:tiles; do
+            pose=${spec%%:*}; rest=${spec#*:}; size=${rest%%:*}; screen=${rest#*:}
+            xcrun simctl terminate "$dev" "$bundle" >/dev/null 2>&1
+            xcrun simctl launch "$dev" "$bundle" -fixture demo -screen "$screen" -theme amber >/dev/null
+            sleep 3
+            (xcrun devicectl device appResize start --device "$dev" --preferred-size "$size" >/dev/null 2>&1 &)
+            sleep 7
+            xcrun simctl io "$dev" screenshot --display=5 "$out/duo-innersize-standin-$pose-$screen-amber.png" >/dev/null 2>&1 \
+                || echo "no screenshot: stand-in $pose $screen"
+            pkill -f "appResize start --device $dev" 2>/dev/null
+            sleep 1
+        done
+    fi
     xcrun simctl shutdown "$dev" >/dev/null 2>&1
 done
 
