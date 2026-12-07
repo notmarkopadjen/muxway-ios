@@ -51,6 +51,9 @@ struct MuxwayApp: App {
     }
 
     private static func makeModel(_ launch: Launch) -> AppModel {
+        // A debug build only: a release build holds neither the fixture hub nor a way to be
+        // handed a hub from outside (the launch arguments are not read there either).
+        #if DEBUG
         if let name = launch.fixture {
             // Synthetic content only: the screenshots' and the UI tests' stand-in for a hub.
             let hub = FixtureHub(name)
@@ -68,6 +71,7 @@ struct MuxwayApp: App {
             if let theme = launch.theme { var s = model.settings; s.theme = theme; model.saveSettings(s) }
             return model
         }
+        #endif
         let tokens = KeychainTokens(), store = DefaultsStore()
         if launch.reset {
             for hub in Hubs.decode(store.string("hubs"), debug: true) { tokens.delete(hub: hub.id) }

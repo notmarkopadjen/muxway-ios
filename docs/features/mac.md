@@ -110,3 +110,6 @@ MUXWAY_BUNDLE_ID = <your identifier>
 DEVELOPMENT_TEAM = <your team>
 CODE_SIGN_STYLE = Automatic
 ```
+
+Archiving and uploading to TestFlight, with the capability the owner's
+identifiers need, is in [testflight.md](testflight.md).

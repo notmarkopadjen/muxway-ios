@@ -27,6 +27,8 @@ final class WatchModel: NSObject, WCSessionDelegate {
     /// screenshots and UI tests on a simulator that has no phone.
     @ObservationIgnored private var fixture = false
 
+    // The fixture's board and tail are in a debug build only.
+    #if DEBUG
     private func startFixture() {
         fixture = true
         reachable = true
@@ -51,6 +53,7 @@ final class WatchModel: NSObject, WCSessionDelegate {
             "Run the migration?", "$ make migrate", "1. yes   2. no   3. always",
         ], writable: true, transcriber: false, command: "claude")
     }
+    #endif
 
     func start() {
         #if DEBUG
@@ -100,6 +103,7 @@ final class WatchModel: NSObject, WCSessionDelegate {
     }
 
     private func send(_ path: String, _ body: Data, reply: @escaping (String, Data) -> Void) {
+        #if DEBUG
         if fixture {
             // The fixture answers every read with its tail and every write with "done".
             if path == Wire.read, let r = Wire.request(path, bytes: body) {
@@ -109,6 +113,7 @@ final class WatchModel: NSObject, WCSessionDelegate {
             }
             return
         }
+        #endif
         guard let session, session.isReachable else {
             reachable = false
             reply("", Data())

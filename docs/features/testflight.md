@@ -1,0 +1,143 @@
+# A build for TestFlight
+
+What the repository does so that the owner can archive the app and upload it
+to TestFlight from Xcode, and what the owner does by hand. Nothing here signs,
+uploads or releases anything: an agent builds unsigned and reads the result,
+and the owner's Apple account, team, certificates and profiles never enter the
+repository, a script or a log.
+
+```mermaid
+flowchart TD
+    A[Config/Local.xcconfig: your identifier, your team, a build number] --> B[scripts/xcodegen.sh]
+    B --> C[Xcode: scheme Muxway, Any iOS Device]
+    C --> D[Product, Archive]
+    D --> E[Organizer: Validate App]
+    E --> F[Organizer: Distribute App, TestFlight and App Store, Upload]
+    F --> G[App Store Connect: the build finishes processing]
+    G --> H[TestFlight: an internal group, the build added to it]
+    H --> I[the TestFlight app on the iPhone installs it, the watch app with it]
+```
+
+## What an archive holds
+
+One iOS app with everything inside it:
+
+| Bundle | Identifier | Where in the archive |
+|---|---|---|
+| the iPhone app | `<your identifier>` | `Muxway.app` |
+| the watch app | `<your identifier>.watch` | `Muxway.app/Watch/MuxwayWatch.app` |
+| the watch app's widgets | `<your identifier>.watch.widgets` | `…/MuxwayWatch.app/PlugIns/MuxwayWatchWidgets.appex` |
+
+The packages are linked into the three binaries; there is no framework to
+sign. All three take their version (`MARKETING_VERSION`, 0.1.0) and build
+number (`CURRENT_PROJECT_VERSION`) from `Config/Base.xcconfig`, so they are
+always equal, as App Store Connect requires.
+
+## The owner's steps
+
+1. **`Config/Local.xcconfig`** (ignored by git; never committed):
+
+   ```
+   MUXWAY_BUNDLE_ID = <your identifier, e.g. com.example.muxway>
+   DEVELOPMENT_TEAM = <your team, e.g. ABCDE12345>
+   CODE_SIGN_STYLE = Automatic
+   CURRENT_PROJECT_VERSION = 1
+   ```
+
+   App Store Connect takes each build number of a version once. For the next
+   upload raise `CURRENT_PROJECT_VERSION` in this file (2, 3, …); no committed
+   file changes. `MARKETING_VERSION` stays in `Config/Base.xcconfig` and is
+   changed there, in a commit, when the version itself changes.
+2. **In App Store Connect**, once: an app record for `<your identifier>`
+   (My Apps, +, New App, iOS). The watch app and its widgets need no record of
+   their own.
+3. **`scripts/xcodegen.sh`**, then open `Muxway.xcodeproj`.
+4. **Capabilities.** With automatic signing Xcode registers the three
+   identifiers. One capability is needed, and it is the thing to look at first
+   if signing fails:
+
+   | Identifier | Capability | Value |
+   |---|---|---|
+   | `<your identifier>` | none beyond the defaults | |
+   | `<your identifier>.watch` | App Groups | `group.<your identifier>` |
+   | `<your identifier>.watch.widgets` | App Groups | `group.<your identifier>` |
+
+   The group is how the watch app hands its board to its widgets. If Xcode
+   does not register the group by itself, create `group.<your identifier>` in
+   the developer account (Identifiers, App Groups) and enable App Groups with
+   it on the two watch identifiers; then let Xcode fetch the profiles again.
+5. **Archive:** scheme *Muxway*, destination *Any iOS Device (arm64)*,
+   Product, Archive.
+6. **Validate, then upload:** in the Organizer, *Validate App*, then
+   *Distribute App*, *TestFlight & App Store*, *Upload*. The export
+   compliance question does not come up: the app declares
+   `ITSAppUsesNonExemptEncryption` false (it uses only the system's TLS).
+7. **Internal testing:** when the build has finished processing, add it to an
+   internal group in TestFlight (the owner's own account is enough), and
+   install it with the TestFlight app. The watch app is offered on the paired
+   watch from the iPhone's Watch app.
+
+## What the app asks the system for
+
+| What | Why | Where it is declared |
+|---|---|---|
+| Camera | the connect code's scanner | `NSCameraUsageDescription` |
+| Local network | a hub on the owner's own network | `NSLocalNetworkUsageDescription` |
+| Microphone | recording a clip for the hub's transcriber, **not built yet** | `NSMicrophoneUsageDescription` is there ahead of the feature |
+| Notifications | a question or a finished turn, local only | asked at run time; no key, no push entitlement |
+| Background refresh | the list is refreshed now and then | `UIBackgroundModes` `fetch`, `BGTaskSchedulerPermittedIdentifiers` |
+| The Keychain | a hub's token, this device only, not synchronised | the app's default access group; no entitlement |
+| The `muxway://` scheme | a connect code opened as a link | `CFBundleURLTypes` |
+| Preferences (`UserDefaults`) | settings; the watch app's board for its widgets | `PrivacyInfo.xcprivacy` in each bundle: reason `CA92.1` (the app's own) and `1C8F.1` (the app group) |
+
+There is no push (`aps-environment`), no associated domain, no iCloud, no
+Sign in with Apple, no HealthKit, no Face ID and no tracking. Each privacy
+manifest declares no tracking and no collected data.
+
+## A release build has no test hooks
+
+Checked in the archive's binaries, not assumed:
+
+- The launch arguments the UI tests use (`-fixture`, `-screen`, `-theme`,
+  `-uitestHub`, `-uitestToken`, `-uitestReset`, `-debugRegions`) are read in
+  a debug build only; their names are not in the release binary.
+- The fixture hub and the watch app's fixture board are compiled in a debug
+  build only (`#if DEBUG`). Before that they were unreachable in a release
+  build but present: their made-up panes were in the binary.
+- A hub in the clear (`http://`) is accepted for loopback in a debug build
+  only; a release build takes `https://` alone, and the app has no App
+  Transport Security exception.
+
+## What was verified, and what was not
+
+Verified on the owner's Mac with Xcode 27.2, **unsigned**
+(`CODE_SIGNING_ALLOWED=NO`), on 2026-12-07:
+
+- `xcodebuild build` and `xcodebuild archive`, configuration Release,
+  destination `generic/platform=iOS`: both succeed, for the iPhone app
+  (iphoneos, arm64) with the watch app and its widgets (watchos, arm64)
+  embedded where an iOS archive carries them. Neither the Release
+  configuration nor the device SDKs had been built before.
+- In the archive: the three `Info.plist` files (identifiers nested as App
+  Store Connect requires, versions and build numbers equal, display names,
+  `WKApplication` and `WKCompanionAppBundleIdentifier`, the widget
+  extension's point, `CFBundleIconName`, the usage strings, no placeholder
+  where a value is needed other than the identifier itself), the icons (1024
+  by 1024, no alpha), a privacy manifest in each bundle, the dSYMs, and the
+  binaries' strings as said above.
+
+Not verified, because it takes the owner's account and a signature:
+
+- Signing itself, and whether automatic signing registers the app group or
+  the owner has to (step 4).
+- *Validate App* and the upload: App Store Connect's own checks run on a
+  signed build only. The list above was read from the unsigned products
+  against what those checks are known to reject; it is not their verdict.
+- Processing on App Store Connect, the install through TestFlight, and the
+  watch app arriving on a paired watch.
+- Anything on a real device: the camera's scanner, the Local Network prompt,
+  notifications, background refresh, the Keychain item's protection class as
+  the device reports it.
+- The watch binary is arm64 alone, which is what Xcode 27.2 builds for
+  watchOS 27; whether every watch the owner means to reach runs it was not
+  looked at.

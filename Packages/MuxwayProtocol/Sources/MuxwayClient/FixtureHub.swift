@@ -1,6 +1,9 @@
 import Foundation
 import MuxwayProtocol
 
+// A debug build only (SwiftPM and Xcode both define DEBUG there): a release build of the app
+// holds no fixture hub and none of its made-up panes. The packages' tests are built for debug.
+#if DEBUG
 /// A hub that is not one: synthetic hosts and panes answered from memory, in the protocol's own
 /// JSON, through the same `Transport` a real hub is reached by. It is what screenshots are taken
 /// of and what the UI tests run against when no throwaway hub is in reach. Everything in it is
@@ -224,3 +227,4 @@ public final class FixtureHub: Transport, @unchecked Sendable {
         }
     }
 }
+#endif
