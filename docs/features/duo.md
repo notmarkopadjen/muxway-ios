@@ -102,26 +102,41 @@ the test after each step.
 
 ### What the pose runs showed
 
-The last round on the owner's Mac, `r7-full`, 2026-12-07, at the tree
-of `cbd5bdf` (tests / failed / skipped):
+The last round on the owner's Mac, by `scripts/e2e.sh` itself, run
+`20261207-164226`, 2026-12-07, at the tree of `fd741b3` (tests / failed
+/ skipped):
 
 | Configuration | Tests | Failed | Skipped |
 |---|---|---|---|
-| macOS: the packages | 405 | 0 | 72 |
+| macOS: the packages | 439 | 0 | 72 |
 | iPhone 18 Pro, iOS 27.2 | 25 | 0 | 8 |
 | iPhone Duo folded, iOS 27.2 | 25 | 0 | 8 |
 | `duo-open` (hinge at π), Xcode 27.3 beta | 25 | 0 | 4 |
-| `duo-half` (hinge at 130°), Xcode 27.3 beta | 25 | **1** | 5 |
+| `duo-half` (hinge at 130°), Xcode 27.3 beta | 25 | 0 | 5 |
 | iPhone 18 Pro, iOS 27.3 | 25 | 0 | 8 |
 | iPhone Duo folded, iOS 27.3 | 25 | 0 | 8 |
 
+- The packages are two test bundles, 405 and 34 tests. The round
+  before (`r7-full`, at the tree of `cbd5bdf`) was written down here as
+  405: that was the first bundle's line alone, and the count was 439
+  then too.
 - The skips are by design: the pose tests outside a pose, the hinge
-  proof, and the two back tests in regular width, where there is
-  nothing to go back to. The 27.3 runtime behaved as 27.2 did.
-- **The one failure is open:** `testTwoTilesAgainstTheThrowawayHub` in
-  `duo-half`, in its portrait turn, on the input line: "Neither element
-  nor any descendant has keyboard focus". It happened twice. Whether
-  the app or the simulator is at fault is not established.
+  proof, the two back tests in regular width (nothing to go back to),
+  u3 outside `duo-open`, and in `duo-half` the fold-coordinates test,
+  since no division is reported inside the tiles' view there (below).
+  The 27.3 runtime behaved as 27.2 did.
+- **The part-folded failure of `r7-full` was the app's, and is fixed.**
+  `testTwoTilesAgainstTheThrowawayHub`, part-folded and upright: "Neither
+  element nor any descendant has keyboard focus" on the input line. The
+  line stood below the fold, could be pressed, and no keyboard came
+  (`line (343,535) hittable true focus false; keyboards 0`). Seated,
+  the pane view had a second deck of its own. The keyboard coming up
+  takes the room below the fold, the seated layout gave way to the
+  other, and the deck that held the line being typed into was thrown
+  away. There is one deck now, in the bottom inset in both layouts; while
+  the line is typed into, the deck rides above the fold with the tiles
+  and the keyboard has the half below it (`line (343,306) focus true;
+  keyboards 1 (0,560,669,338)`).
 - The throwaway hub now reaches every configuration, the poses
   included, and that test opens two real panes in two tiles on it.
 - u3 passed in `duo-open`: folded, a line half typed, opened (the line
@@ -188,15 +203,18 @@ and waits for the owner's eye.
 
 ### Not verified
 
-- The failing part-folded test above.
 - The hosted macOS job runs none of this (Xcode 27.2).
-- **The tiles' own root divider sitting on an active fold is not known
-  to have been exercised on a screen.** Part-folded and upright the
-  list now ends at the fold, which was seen; the rule for the tiles
-  themselves (the root divider on the fold, each side keeping its
-  proportions) is unit-tested with synthetic regions, and
-  `testHalfNoTileLiesInTheFold` checks only divisions the system
-  reports as active.
+- **The tiles' own root divider sitting on an active fold cannot be
+  reached on a screen as the app is laid out.** No pose reports an
+  active division inside the tiles' view: on its side the list ends at
+  the fold and the pane view begins after it (`size 371x434 … at
+  495,31`, no division); seated, the tiles end above the fold and the
+  deck stands below (`size 348x320 … at 321,135`, no division); open,
+  the division is inactive. `testHalfNoTileLiesInTheFold` runs both
+  ways up against the 40 pt strip across the middle of the display and
+  keeps a screenshot of each. The rule itself stays unit-tested with
+  synthetic regions, for a window the list is not beside (Split View
+  beside another app, not run anywhere).
 - A real iPhone Duo: the hinge in the hand, reach on the outer display,
   Split View beside another app.
 - `scripts/mac-shots.sh` also saves `duo-innersize-standin-*`

@@ -155,6 +155,18 @@ build-and-test step has 75 minutes. A step that runs into its limit
 leaves no artifact: the run directory is scrubbed of the runner's paths
 only when the script ends, and an unscrubbed one is not kept.
 
+**The simulator's system log.** The hosted job sets `MUXWAY_SYSLOG=1`:
+`scripts/mac-tests.sh` then keeps, per simulator, what SpringBoard,
+runningboardd, testmanagerd, backboardd and launchd said about the app
+or about ending a process while the tests ran
+(`logs/system-<simulator>.log`, the last 60000 lines, home paths
+replaced). It is for the failures that happen where the runner ends or
+starts the app between two tests, which the app's own log cannot
+explain. It is kept only in a run without a hub: the system logs an
+app's launch arguments, the run's token is one of them, and the run's
+secret check found it there when this was tried on the owner's Mac. A
+round there has a hub and keeps no system log.
+
 **What the macOS job does not do.** The two UI tests that work on
 real panes need a throwaway hub, an agent and tmux; the hosted image has
 no tmux and the job installs nothing unpinned, so they are skipped
@@ -193,9 +205,10 @@ every hosted run, is unaffected.
 
 Listed so nobody takes a green run for them: iPhone Duo's unfolded and
 part-folded poses (not in the pull request's gate: they run only in a
-round that reaches the owner's Mac, where one part-folded test still
-fails: see [features/duo.md](features/duo.md)), the tiles' own divider
-on an active fold on a screen, one-handed reach on the outer
+round that reaches the owner's Mac: see
+[features/duo.md](features/duo.md)), the tiles' own divider on an
+active fold on a screen (no pose puts one inside the tiles' view),
+one-handed reach on the outer
 display, Split View beside another app, the Local Network prompt, a
 notification on a Lock Screen and on the wrist, the background
 refresh's timing, a paired real watch, double tap, a complication on a

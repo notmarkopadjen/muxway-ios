@@ -12,7 +12,8 @@
 # MUXWAY_ONLY=hub runs only the test that needs that hub, on the iPhone simulator;
 # MUXWAY_ONLY=open only the open and part-folded configurations. MUXWAY_TESTS=<name>,<name>
 # runs only those tests of FlowTests, in every configuration the run has.
-# MUXWAY_SYSLOG=1 keeps the simulators' system log about the app (logs/system-<name>.log).
+# MUXWAY_SYSLOG=1 keeps the simulators' system log about the app (logs/system-<name>.log),
+# in a run without a hub only.
 set -uo pipefail
 cd "$(git rev-parse --show-toplevel)"
 id=${1:?run id}
@@ -124,13 +125,15 @@ run_tests() { # <name> <device id> <extra xcodebuild arguments...>
     xcrun simctl spawn "$device" log show --last 30m --predicate 'process == "Muxway"' --style compact > "$out/logs/console-$name.log" 2>/dev/null
     # MUXWAY_SYSLOG=1 (the hosted runner sets it): what the simulator's own system said about
     # the app while the tests ran, for a launch or a terminate that failed outside the app's
-    # log: the processes that start and end an app, and every line that names the app. Bounded
-    # (the last 30000 lines). It is the simulator's log, on the machine that ran it: not asked
-    # for on the owner's Mac, and scrubbed like every other log of the run when it is.
-    if [ "${MUXWAY_SYSLOG:-}" = 1 ]; then
+    # log: what the processes that start and end an app said about it or about ending one.
+    # Bounded (the last 60000 lines), with any account's home path replaced as it is written.
+    # Never with a hub in reach: the system logs an app's launch arguments, and the run's token
+    # is one of them (the run's own secret check found it there, on 2026-12-07). So it is the
+    # hosted runner's log only; a round on the owner's Mac has a hub and keeps none.
+    if [ "${MUXWAY_SYSLOG:-}" = 1 ] && [ -z "$token" ]; then
         xcrun simctl spawn "$device" log show --start "$began" --style compact --info \
-            --predicate '(process IN {"SpringBoard", "runningboardd", "testmanagerd", "backboardd", "launchd_sim", "assertiond"} AND (eventMessage CONTAINS[c] "muxway" OR eventMessage CONTAINS[c] "terminat" OR eventMessage CONTAINS[c] "jetsam" OR eventMessage CONTAINS[c] "watchdog")) OR (eventMessage CONTAINS "com.example.muxway" AND process != "Muxway")' \
-            2>/dev/null | tail -n 30000 > "$out/logs/system-$name.log"
+            --predicate 'process IN {"SpringBoard", "runningboardd", "testmanagerd", "backboardd", "launchd_sim", "assertiond"} AND (eventMessage CONTAINS[c] "muxway" OR eventMessage CONTAINS[c] "terminat" OR eventMessage CONTAINS[c] "jetsam" OR eventMessage CONTAINS[c] "watchdog")' \
+            2>/dev/null | sed -E 's#/Users/[A-Za-z0-9._-]+#~#g' | tail -n 60000 > "$out/logs/system-$name.log"
     fi
     # The kept open simulator is never shut down: its pose would be lost.
     [ "$name" = duo-open ] || xcrun simctl shutdown "$device" >/dev/null 2>&1

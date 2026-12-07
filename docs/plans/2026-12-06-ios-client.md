@@ -1129,13 +1129,15 @@ what became of each (the sliver was the split view, deviation 10; the
 cut answers, deviation 11; the upside-down captures; the soft wrap,
 a fixture's).
 
-Open: `testTwoTilesAgainstTheThrowawayHub` fails part-folded, in its
-portrait turn ("Neither element nor any descendant has keyboard focus"
-on the input line), twice; app or simulator not established.
+Closed: `testTwoTilesAgainstTheThrowawayHub` failed part-folded and
+upright because the seated layout had a deck of its own, thrown away
+with the line being typed into when the keyboard came up; one deck now
+(`docs/features/duo.md`).
 
 Not verified: the tiles' own root divider on an **active** division,
-not known to have been exercised on a screen; a real device; a paired
-real watch; a notification on a Lock Screen; signing.
+which no pose puts inside the tiles' view as the app is laid out
+(`docs/features/duo.md`); a real device; a paired real watch; a
+notification on a Lock Screen; signing.
 
 Then everything else that needs the owner's hardware or account: Split
 View, one-handed reach, the camera's scanner, the background refresh's
@@ -1169,25 +1171,30 @@ the folded Duo; u3 (closed to open and back) passed once, in the
 `duo-open` configuration of the round on the owner's Mac below, and is
 not in the pull request's gate; **u6 (the watch) is not covered**, and h1 is the owner's.
 
-**The last round on the owner's Mac** (`r7-full`, 2026-12-07, at the
-tree of `cbd5bdf`; the poses with Xcode 27.3 beta):
+**The last round on the owner's Mac** (by `scripts/e2e.sh`, run
+`20261207-164226`, 2026-12-07, at the tree of `fd741b3`; the poses with
+Xcode 27.3 beta):
 
 | Where | Tests | Failed | Skipped |
 |---|---|---|---|
-| macOS: the packages | 405 | 0 | 72 |
+| Linux: the packages, end to end | 439 | 0 | 1 |
+| macOS: the packages | 439 | 0 | 72 |
 | iPhone 18 Pro, iOS 27.2 | 25 | 0 | 8 |
 | iPhone Duo folded, iOS 27.2 | 25 | 0 | 8 |
 | iPhone Duo open (`duo-open`) | 25 | 0 | 4 |
-| iPhone Duo part-folded (`duo-half`) | 25 | 1 | 5 |
+| iPhone Duo part-folded (`duo-half`) | 25 | 0 | 5 |
 | iPhone 18 Pro, iOS 27.3 | 25 | 0 | 8 |
 | iPhone Duo folded, iOS 27.3 | 25 | 0 | 8 |
 
-The failure is the open one named under *What is unverified*. The
-skips are by design (pose tests outside a pose, the hinge proof, the
-two back tests in regular width). The first pose run (`pose1`, at
-`d6c3ed5`) had one failure in each pose,
-`testOpenTheBarsStandWhereTheSystemStandsItsOwn`, which was the split
-view hiding the list after a turn.
+The skips are by design (pose tests outside a pose, the hinge proof,
+the two back tests in regular width, u3 outside `duo-open`, the
+fold-coordinates test where no division is reported). The packages on
+macOS are two bundles, 405 and 34: the round before (`r7-full`, at the
+tree of `cbd5bdf`) was written here as 405, one bundle's line; it was
+439 then too, and had one failure part-folded, since fixed (above).
+The first pose run (`pose1`, at `d6c3ed5`) had one failure in each
+pose, `testOpenTheBarsStandWhereTheSystemStandsItsOwn`, which was the
+split view hiding the list after a turn.
 
 **The hosted macOS runner** (GitHub's `xcode-27` image, Xcode 27.2, the
 gate on the pull request). As read on 2026-12-07 at `5c41696`, with the
@@ -1225,10 +1232,29 @@ hosted runner, its cause is not known (the run keeps the app's log,
 not the simulator's system log), and nothing was changed or retried
 for it. **The pull request's text carries the hosted result of later
 commits, since this file cannot name a run of the commit it is part
-of.** A second
-cause is suspected and not addressed: the list, the inbox, the strip
-and the tiles are redrawn every second (the model's `tick`), which may
-be what makes the app's main thread slow to answer on a slow machine.
+of.**
+
+At `d9121eb`: **failed**, 494 tests, 1 failed, 92 skipped;
+`testTheListAndThePaneViewPassTheAccessibilityAudit` on the folded Duo,
+"Failed to terminate com.example.muxway" after 70 s at `app.launch()`.
+What is established about these failures between two tests, and what
+is not:
+
+- The app was not busy. Its own log has it answering the test runner's
+  queries on its main thread in under 0.1 s up to 3 s before the
+  terminate was asked for, and nothing after.
+- The model's one-second `tick` is not the cause. On the owner's Mac an
+  idle app on a folded Duo simulator used 0.07 s of processor time in
+  20 s on the list and on two tiles (0.14 s at the largest text size),
+  `simctl terminate` took 0.3 to 1.9 s, and in a whole round the time
+  from a test's terminate to its next session was 1.28 s (median) on
+  the iPhone and the Duo alike. On the hosted runner the folded Duo's
+  median (2.3 s) is no worse than the iPhone's (4.0 s).
+- The cause is not known. From the commit after `d9121eb` the hosted
+  job keeps what the simulator's system (SpringBoard, runningboardd,
+  testmanagerd) said about the app (`MUXWAY_SYSLOG=1`,
+  `logs/system-<simulator>.log`), so the next such failure says what
+  the terminate ran into. Nothing was retried, skipped or removed.
 
 Runs on `main` are recorded as `test-run` issues by the workflow; this
 run is recorded with `scripts/record-run.sh` once the pull request's
