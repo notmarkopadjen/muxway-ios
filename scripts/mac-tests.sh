@@ -78,6 +78,11 @@ run_tests() { # <name> <device id> <extra xcodebuild arguments...>
     local name=$1 device=$2; shift 2
     [ -n "$device" ] || return 0
     local result="$out/$name.xcresult"
+    # Booted and settled first: a simulator's first boot takes minutes (iPhone Duo's most of
+    # all), and a test runner started into it gives up waiting for the accessibility service.
+    xcrun simctl boot "$device" >/dev/null 2>&1
+    xcrun simctl bootstatus "$device" -b >> "$out/logs/simctl.log" 2>&1
+    sleep 20
     TEST_RUNNER_MUXWAY_SHOTS="$out/screens/$name" TEST_RUNNER_MUXWAY_HUB="$hub" TEST_RUNNER_MUXWAY_TOKEN="$token" \
     xcodebuild test-without-building -project Muxway.xcodeproj -scheme Muxway -configuration Debug \
         -destination "platform=iOS Simulator,id=$device" -derivedDataPath "$derived" -resultBundlePath "$result" \

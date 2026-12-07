@@ -32,9 +32,11 @@ final class FlowTests: XCTestCase {
         }
     }
 
+    // The waits are long on purpose: a hosted runner's simulator is several times slower than a
+    // Mac on a desk, and a wait that is met returns at once.
     private func element(_ id: String) -> XCUIElement { app.descendants(matching: .any).matching(identifier: id).firstMatch }
 
-    private func wait(_ id: String, _ seconds: TimeInterval = 15, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
+    private func wait(_ id: String, _ seconds: TimeInterval = 40, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
         let e = element(id)
         XCTAssertTrue(e.waitForExistence(timeout: seconds), "\(id) did not appear", file: file, line: line)
         return e
