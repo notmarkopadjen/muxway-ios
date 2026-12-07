@@ -48,7 +48,9 @@ jobs:
         timeout-minutes: 55
         run: |
           echo "suite=yes" >> "$GITHUB_OUTPUT"
-          scripts/mac-tests.sh "ci-${GITHUB_RUN_ID}"
+          # A hosted runner's simulators are several times slower than a Mac on a desk: they
+          # are booted twice and the app is launched once before the tests (MUXWAY_WARM).
+          MUXWAY_WARM=1 scripts/mac-tests.sh "ci-${GITHUB_RUN_ID}"
 
       # Nothing leaves the runner unread: the run's secrets (none are made here) and anything
       # that looks like a machine's own path are searched for first, and only a clean run

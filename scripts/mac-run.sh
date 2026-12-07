@@ -32,7 +32,7 @@ status=0
 # -R binds the Mac's loopback only; the simulator shares it, so the app under test reaches the
 # hub here at http://127.0.0.1:<port>, which a debug build alone accepts.
 ssh "${ssh_opts[@]}" -o ExitOnForwardFailure=yes -R "127.0.0.1:$port:127.0.0.1:$port" "$mac" \
-    "cd '$clone' && MUXWAY_ONLY='${MUXWAY_ONLY:-}' MUXWAY_XCODE_BETA=\"${MUXWAY_MAC_XCODE_BETA:-}\" scripts/mac-tests.sh '$id'" > "$run/logs/mac-run.log" 2>&1 || status=$?
+    "cd '$clone' && MUXWAY_ONLY='${MUXWAY_ONLY:-}' MUXWAY_DUO_POSES='${MUXWAY_DUO_POSES:-}' MUXWAY_XCODE_BETA=\"${MUXWAY_MAC_XCODE_BETA:-}\" scripts/mac-tests.sh '$id'" > "$run/logs/mac-run.log" 2>&1 || status=$?
 scripts/test-hub.sh stop "$run"
 
 mkdir -p "$run/mac"

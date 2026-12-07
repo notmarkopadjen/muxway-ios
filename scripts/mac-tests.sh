@@ -42,7 +42,11 @@ fi
 # GitHub's hosted image both have) and iPhone Duo. MUXWAY_PHONE_TYPE and MUXWAY_DUO_TYPE name others.
 phone_type=${MUXWAY_PHONE_TYPE:-iPhone-18-Pro}
 duo_type=${MUXWAY_DUO_TYPE:-iPhone-Duo}
-runtime=$(xcrun simctl list runtimes | sed -n 's/^iOS 27.* - \(com\.apple\.CoreSimulator\.SimRuntime\.iOS-27-[0-9]*\)$/\1/p' | tail -1)
+# The runtime of the selected Xcode's own SDK version when it is installed (a newer one may sit
+# beside it for the pose configurations below), else the newest iOS 27 one.
+sdk=$(xcodebuild -version | sed -n 's/^Xcode \([0-9]*\)\.\([0-9]*\).*/\1-\2/p')
+runtime=$(xcrun simctl list runtimes | sed -n "s/^iOS .* - \\(com\\.apple\\.CoreSimulator\\.SimRuntime\\.iOS-$sdk\\)\$/\\1/p" | tail -1)
+[ -n "$runtime" ] || runtime=$(xcrun simctl list runtimes | sed -n 's/^iOS 27.* - \(com\.apple\.CoreSimulator\.SimRuntime\.iOS-27-[0-9]*\)$/\1/p' | tail -1)
 duo_runtime=$(xcrun simctl list runtimes | sed -n 's/.* - \(com\.apple\.CoreSimulator\.SimRuntime\.iOS-27-[0-9]*-iPhone[0-9-]*\)$/\1/p' | tail -1)
 [ -n "$duo_runtime" ] || duo_runtime=$runtime
 phone=""; duo=""
@@ -84,6 +88,20 @@ run_tests() { # <name> <device id> <extra xcodebuild arguments...>
     xcrun simctl boot "$device" >/dev/null 2>&1
     xcrun simctl bootstatus "$device" -b >> "$out/logs/simctl.log" 2>&1
     sleep 20
+    if [ "${MUXWAY_WARM:-}" = 1 ]; then
+        # A slow machine (a hosted runner): the simulator's first boot does its one-time work,
+        # so it is booted a second time, and the app is launched once before a test runner asks
+        # the accessibility service about it.
+        xcrun simctl shutdown "$device" >/dev/null 2>&1
+        xcrun simctl boot "$device" >/dev/null 2>&1
+        xcrun simctl bootstatus "$device" -b >> "$out/logs/simctl.log" 2>&1
+        sleep 30
+        warm="$derived/Build/Products/Debug-iphonesimulator/Muxway.app"
+        xcrun simctl install "$device" "$warm" >> "$out/logs/simctl.log" 2>&1
+        xcrun simctl launch "$device" "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$warm/Info.plist")" -fixture demo >> "$out/logs/simctl.log" 2>&1
+        sleep 45
+        xcrun simctl terminate "$device" "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$warm/Info.plist")" >/dev/null 2>&1
+    fi
     TEST_RUNNER_MUXWAY_SHOTS="$out/screens/$name" TEST_RUNNER_MUXWAY_HUB="$hub" TEST_RUNNER_MUXWAY_TOKEN="$token" TEST_RUNNER_MUXWAY_CONFIG="$name" \
     xcodebuild test-without-building -project Muxway.xcodeproj -scheme Muxway -configuration Debug \
         -destination "platform=iOS Simulator,id=$device" -derivedDataPath "$derived" -resultBundlePath "$result" \
@@ -104,7 +122,8 @@ elif [ "${MUXWAY_ONLY:-}" != build ] && [ "${MUXWAY_ONLY:-}" != open ] && [ -n "
     run_tests duo "$duo" -skip-testing:MuxwayTests
 fi
 
-# iPhone Duo OPEN (the app's main configuration) and PART-FOLDED. A test sets the pose itself
+# iPhone Duo OPEN (the app's main configuration) and PART-FOLDED, only when asked for with
+# MUXWAY_DUO_POSES=open,half: the routine run is the folded Duo. A test sets the pose itself
 # with XCUIDevice.hinge, which needs the Xcode 27.3 SDK and an iOS 27.3 simulator runtime: the
 # 27.2 runtime answers "Getting hinge angle is unsupported on this device". MUXWAY_XCODE_BETA
 # names that Xcode; it is used through DEVELOPER_DIR for these commands alone and the machine's
@@ -115,8 +134,12 @@ beta=${MUXWAY_XCODE_BETA:-}
 beta_devs=""
 beta_cleanup() { for d in $beta_devs; do xcrun simctl shutdown "$d" >/dev/null 2>&1; xcrun simctl delete "$d" >/dev/null 2>&1; done; }
 skip_poses() { note "duo-open and duo-half skipped: $1"; echo "duo-open and duo-half skipped: $1" > "$out/duo-open-skipped.txt"; }
+poses=${MUXWAY_DUO_POSES:-}
 if [ "${MUXWAY_ONLY:-}" = build ] || [ "${MUXWAY_ONLY:-}" = hub ] || [ -s "$out/logs/build-errors.txt" ]; then
     :
+elif [ -z "$poses" ]; then
+    # Opt-in: the routine run is the folded Duo and the iPhone. The poses run when someone asks.
+    skip_poses "not asked for (MUXWAY_DUO_POSES=open,half asks; they run on the owner's request)"
 elif [ -z "$beta" ] || [ ! -d "$beta/Contents/Developer" ]; then
     skip_poses "no Xcode with the hinge API here (MUXWAY_XCODE_BETA names one; the API is new in Xcode 27.3)"
 else
@@ -155,8 +178,8 @@ else
                 rm -rf "${result:?}"
                 note "$name: $type on $runtime3, built with the Xcode at MUXWAY_XCODE_BETA"
             }
-            run_beta duo-open "$duo_type" -skip-testing:MuxwayTests
-            run_beta duo-half "$duo_type" -skip-testing:MuxwayTests
+            case ",$poses," in *,open,*) run_beta duo-open "$duo_type" -skip-testing:MuxwayTests ;; esac
+            case ",$poses," in *,half,*) run_beta duo-half "$duo_type" -skip-testing:MuxwayTests ;; esac
             if [ "${MUXWAY_ONLY:-}" != open ]; then
                 run_beta iphone-27-3 "$phone_type"
                 run_beta duo-27-3 "$duo_type" -skip-testing:MuxwayTests

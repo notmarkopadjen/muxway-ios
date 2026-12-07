@@ -361,9 +361,12 @@ final class FlowTests: XCTestCase {
         launch()
         _ = wait(claude)
         var seen: [String] = []
-        for orientation in [UIDeviceOrientation.landscapeRight, .portrait] {
-            guard rotate(orientation) else { continue }
+        // The shape the window has is what is tested: first as found, then again whenever asking
+        // for another orientation really changed it (on iPhone Duo the call may change nothing).
+        func check() {
             _ = wait(claude)
+            let shape = landscape ? "landscape" : "portrait"
+            if seen.contains(shape) { return }
             let window = app.windows.firstMatch.frame
             let panes = element("bar.Panes").frame, inbox = element("bar.Inbox").frame
             if landscape {
@@ -373,10 +376,15 @@ final class FlowTests: XCTestCase {
                 XCTAssertEqual(panes.minY, inbox.minY, accuracy: 2, "portrait: the sections are a row")
                 XCTAssertGreaterThan(panes.minY, window.height * 0.8, "portrait: the row is at the bottom")
             }
-            seen.append(landscape ? "landscape" : "portrait")
-            shot(landscape ? "open-landscape-list" : "open-portrait-list")
+            seen.append(shape)
+            shot("\(config)-bars-\(shape)")
         }
-        rotate(.landscapeRight)
+        check()
+        for orientation in [UIDeviceOrientation.landscapeRight, .portrait, .landscapeLeft] {
+            rotate(orientation)
+            check()
+        }
+        rotate(.portrait)
         // Which orientations this run really had: the other one is not verified by it.
         let note = XCTAttachment(string: "orientations seen: \(seen.joined(separator: ", "))")
         note.name = "orientations"
