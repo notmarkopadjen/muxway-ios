@@ -1088,10 +1088,14 @@ Written 2026-12-07, after the one pull request the owner asked for.
 
 ### What is unverified
 
-Everything that needs the owner's hardware or account: a real iPhone
-Duo's unfolded and part-folded poses (the fold's layout is unit-tested
-with synthetic regions and was never seen on a screen; the simulator's
-hinge moves only by hand), Split View, one-handed reach, the camera's
+**First: iPhone Duo open, the main way this app is meant to be used,
+was never seen or tested.** No command of Xcode 27.2 opens the
+simulator's hinge (`docs/features/duo.md` lists what was searched); the
+fold's layout is unit-tested with synthetic regions on an assumed
+coordinate space, and the only pictures of the regular-width layout are
+a resizable scene of the inner display's size, a stand-in named as one.
+
+Then everything that needs the owner's hardware or account: Split View, one-handed reach, the camera's
 scanner, a notification on a Lock Screen, the background refresh's
 timing, the Local Network prompt, a paired real watch, double tap, a
 complication on a real face, the Smart Stack, VoiceOver by ear, signing.
@@ -1100,4 +1104,28 @@ no simulator pair carried a message between the two apps.
 
 ## Test run
 
-See the pull request for the run's numbers and where its directory is.
+The feature's full run, `scripts/e2e.sh` with the Mac half, on
+2026-12-07 at `f76544e`: **901 tests, 0 failed, 73 skipped**.
+
+| Where | Tests | Failed | Skipped |
+|---|---|---|---|
+| Linux, the pinned Swift container: unit, model, and the 71 end-to-end tests against a hub built from the core's `main` | 433 | 0 | 1 |
+| macOS (Xcode 27.2): the packages | 433 | 0 | 72 |
+| iPhone 18 Pro simulator: the app's unit tests and the UI tests | 18 | 0 | 0 |
+| iPhone Duo simulator, folded: the UI tests | 15 | 0 | 0 |
+| The run's own checks: no secret of the run and nothing of the Mac in any file of it (s14, s16) | 2 | 0 | 0 |
+
+The UI test that reads and types into a real pane ran on both
+simulators against the run's throwaway hub, through the forwarded
+loopback port. The skipped ones are the end-to-end class on macOS (it
+runs on Linux) and one test that needs a script this repository does
+not carry.
+
+Of the plan's test table: s1 to s17, f1, f2 and f3 are covered by the
+package's tests; u1, u2, u4 and u5 by the UI tests on the iPhone and
+the folded Duo; **u3 (closed to open and back) and u6 (the watch) are
+not**, and h1 is the owner's.
+
+Runs on `main` are recorded as `test-run` issues by the workflow; this
+run is recorded with `scripts/record-run.sh` once the pull request's
+checks are green.
