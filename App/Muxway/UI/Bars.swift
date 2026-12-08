@@ -179,8 +179,11 @@ struct BarProbe: View {
             .onGeometryChange(for: CGRect.self) { p in ChromeState.whole(p.frame(in: .global)) } action: { f in
                 chrome.probe(name, frame: f)
             }
-            .onAppear { chrome.probe(name, edge: edge) }
-            .onChange(of: edge) { _, e in chrome.probe(name, edge: e) }
+            // After the update that changed it, not inside it: an onChange of the edge ran twice in
+            // one frame while the open Duo turned ("onChange(of: Optional<HorizontalEdge>) action
+            // tried to update multiple times per frame", 2026-12-08). A task per value runs once
+            // the update is over, and a newer value cancels an older one not yet run.
+            .task(id: edge) { if !Task.isCancelled { chrome.probe(name, edge: edge) } }
             .onDisappear { chrome.gone(name) }
     }
 }

@@ -36,7 +36,9 @@ flowchart TD
 ```
 
 A probe reports its screen's frame in whole points
-(`onGeometryChange`) and its edge when that changes. `ChromeState`
+(`onGeometryChange`) and its edge when that changes, from a task once
+the update that changed it is over (`task(id:)`; an `onChange` of the
+edge ran twice in one frame while the open Duo turned). `ChromeState`
 keeps the probes to itself and publishes only what the bars are laid
 out from (the edge, and the room beside the screens), each when it
 changed. Published as they were, every probe a screen wrote moved the
