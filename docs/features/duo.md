@@ -189,6 +189,12 @@ bring it back.
 Since `a557dca`, in regular width the split view's sidebar is put away
 (`.detailOnly`) and the list and the pane view are a row of the app's
 own inside the detail column (`App/Muxway/UI/PanesSection.swift`).
+When the split view changes its columns by itself (a turn, a swipe from
+the edge) they are put away again after its update, once per change:
+written back inside it, the split view set them again in the same
+frame, and the owner's device said "onChange(of:
+NavigationSplitViewVisibility) action tried to update multiple times
+per frame" (2026-12-08).
 In full screen (a split, or the toggle) the row holds the pane view
 alone.
 Part-folded with the fold upright and active, the list ends at the fold

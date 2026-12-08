@@ -15,6 +15,8 @@ struct PanesSection: View {
     @Environment(\.theme) private var theme
     @Environment(\.horizontalSizeClass) private var h
     @State private var columns: NavigationSplitViewVisibility = .all
+    /// Set while the sidebar is being put away again: one write per change of the split view's.
+    @State private var putting = false
 
     /// The list's width and the gap after it, in the row that `g` measures.
     private static func row(_ g: GeometryProxy) -> (list: CGFloat, gap: CGFloat) {
@@ -51,14 +53,23 @@ struct PanesSection: View {
         }
         .onChange(of: h, initial: true) { _, now in
             model.regularWidth = now == .regular
-            columns = now == .regular ? .detailOnly : .all
+            let want: NavigationSplitViewVisibility = now == .regular ? .detailOnly : .all
+            if columns != want { columns = want }
         }
         // A swipe from the edge would bring the system's sidebar over the pane: it stays away.
         // (Not taken as the way back from full screen: the split view changes its columns by
         // itself when the device is turned, and the list came back over a split with it. The
-        // pane view's own edge strip is that way back.)
+        // pane view's own edge strip is that way back.) Put away after the split view's own
+        // update, not inside it: written back at once, the split view set its columns again in
+        // the same frame, and again ("onChange(of: NavigationSplitViewVisibility) action tried
+        // to update multiple times per frame", the owner's device, 2026-12-08).
         .onChange(of: columns) { _, now in
-            if h == .regular && now != .detailOnly { columns = .detailOnly }
+            guard h == .regular, now != .detailOnly, !putting else { return }
+            putting = true
+            Task { @MainActor in
+                putting = false
+                if h == .regular && columns != .detailOnly { columns = .detailOnly }
+            }
         }
     }
 }

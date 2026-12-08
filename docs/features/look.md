@@ -35,6 +35,22 @@ flowchart TD
     R -->|none| H[title and actions on top, sections in a row at the bottom]
 ```
 
+A probe reports its screen's frame in whole points
+(`onGeometryChange`) and its edge when that changes. `ChromeState`
+keeps the probes to itself and publishes only what the bars are laid
+out from (the edge, and the room beside the screens), each when it
+changed. Published as they were, every probe a screen wrote moved the
+bars, the bars moved the screen's frame, and the probe wrote again in
+the same frame: "onChange(of: ProbeValue) action tried to update
+multiple times per frame" in the owner's device's console (2026-12-08).
+The window's edges and the keyboard are written only when they change.
+The same rule holds for every measurement of the app's: whole points,
+`onGeometryChange`, written only when changed (a tile's width, a pane's
+fit), and the split view's sidebar is put away after the split view's
+own update (see [duo.md](duo.md)). The run's console check (s18, see
+[testing.md](../testing.md)) fails a configuration whose console holds
+such a loop.
+
 Sheets, menus, alerts, confirmation dialogs, the keyboard, the status
 bar and notifications stay the system's own.
 

@@ -135,11 +135,14 @@ struct TerminalView: View {
             .defaultScrollAnchor(.bottom)
             .scrollIndicators(.hidden)
             .clipped()
-            .onChange(of: MeasureKey(size: g.size, cell: cellSize, on: measure), initial: true) { _, k in
-                guard k.on, k.size.width > 0, k.size.height > 0 else { return }
-                let c = Term.cell(k.cell)
-                onMeasure(Int((k.size.width - 2 * TerminalView.inset) / c.width), Int(k.size.height / c.height))
+            // The fit is asked for in whole points, from the size when it changes (onGeometryChange)
+            // and from the cell size and the switch when those do. One onChange of all three, the
+            // size read in this GeometryReader, ran again with the layout the fit changed:
+            // "onChange(of: MeasureKey) action tried to update multiple times per frame" (2026-12-08).
+            .onGeometryChange(for: CGSize.self) { p in TerminalView.whole(p.size) } action: { size in
+                report(size)
             }
+            .onChange(of: Measuring(cell: cellSize, on: measure), initial: true) { _, _ in report(TerminalView.whole(g.size)) }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Pane content")
             .accessibilityValue(cache.plain.suffix(12).joined(separator: "\n"))
@@ -149,9 +152,17 @@ struct TerminalView: View {
 
     static let inset: CGFloat = 4
 
-    private struct MeasureKey: Equatable {
-        var size: CGSize
+    private struct Measuring: Equatable {
         var cell: CGFloat
         var on: Bool
+    }
+
+    static func whole(_ s: CGSize) -> CGSize { CGSize(width: s.width.rounded(.down), height: s.height.rounded(.down)) }
+
+    /// The columns and rows that fit `size` at the cell size, for a fit.
+    private func report(_ size: CGSize) {
+        guard measure, size.width > 0, size.height > 0 else { return }
+        let c = Term.cell(cellSize)
+        onMeasure(Int((size.width - 2 * TerminalView.inset) / c.width), Int(size.height / c.height))
     }
 }

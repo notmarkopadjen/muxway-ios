@@ -91,6 +91,13 @@ row for it yet (an iOS-only action), and a key gets its row there first.
 
 A writable pane follows its tile: the tile measures how many cells fit
 at the *text* setting and asks the host for that size, once per size.
+The tile is measured in whole points, down, when its size changes
+(`onGeometryChange`), and again when the text size or the switch that
+holds measuring off while the keyboard is up changes. Measured with an
+`onChange` of a size read in a GeometryReader, the measure ran again
+with the layout it changed ("onChange(of: MeasureKey)" and "onChange(of:
+CGFloat) action tried to update multiple times per frame" in the owner's
+device's console, 2026-12-08).
 
 ```mermaid
 sequenceDiagram

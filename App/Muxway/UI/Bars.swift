@@ -23,9 +23,11 @@ struct BarAction: Identifiable {
     let run: () -> Void
 }
 
+/// What one screen's probe reports: the edge the system stands its bars on, and the screen's
+/// frame in whole points (nil until it is measured).
 struct ProbeValue: Equatable {
     var edge: HorizontalEdge?
-    var frame: CGRect
+    var frame: CGRect?
 }
 
 @MainActor
@@ -34,17 +36,61 @@ final class ChromeState: ObservableObject {
     @Published var actions: [BarAction] = []
     /// Set while the screen in front can go back; the bar's `<` runs it.
     @Published var back: (() -> Void)?
-    /// What each visible screen reports: the edge the system stands bars on, and its frame.
-    @Published var probes: [String: ProbeValue] = [:]
+    /// What each visible screen reports. Not published: the bars are laid out from what is
+    /// derived from it below, and only a change of that is published. A screen's frame moves
+    /// when the bars do (the top bar loses its cells to the side column), and with every probe
+    /// published that was a layout feedback loop: "onChange(of: ProbeValue) action tried to
+    /// update multiple times per frame" (the owner's device, 2026-12-08).
+    private var probes: [String: ProbeValue] = [:]
+    /// The edge the system stands its bars on; nil where they are horizontal.
+    @Published private(set) var edge: HorizontalEdge?
+    /// The room the screens leave beside them, in whole points.
+    @Published private(set) var contentMaxX: CGFloat = 0
+    @Published private(set) var contentMinX: CGFloat = 0
 
     /// The window's edges as the system reports them (`EdgeProbe`).
     @Published var edges = WindowEdges()
     /// Whether the system's keyboard is up: the content then ends at the keyboard, not at a corner.
     @Published var keyboard = false
 
-    var edge: HorizontalEdge? { probes.values.compactMap(\.edge).first }
-    var contentMaxX: CGFloat { probes.values.map(\.frame.maxX).max() ?? 0 }
-    var contentMinX: CGFloat { probes.values.map(\.frame.minX).min() ?? 0 }
+    func probe(_ name: String, edge: HorizontalEdge?) {
+        var v = probes[name] ?? ProbeValue()
+        guard v.edge != edge || probes[name] == nil else { return }
+        v.edge = edge
+        probes[name] = v
+        settle()
+    }
+
+    func probe(_ name: String, frame: CGRect) {
+        var v = probes[name] ?? ProbeValue()
+        guard v.frame != frame else { return }
+        v.frame = frame
+        probes[name] = v
+        settle()
+    }
+
+    func gone(_ name: String) {
+        guard probes.removeValue(forKey: name) != nil else { return }
+        settle()
+    }
+
+    /// A frame in whole points: a fraction of a point in a transition moves no bar.
+    static func whole(_ r: CGRect) -> CGRect {
+        CGRect(x: r.minX.rounded(), y: r.minY.rounded(), width: r.width.rounded(), height: r.height.rounded())
+    }
+
+    /// The derived values, each written only when it changed.
+    private func settle() {
+        let e = probes.keys.sorted().compactMap { probes[$0]?.edge }.first
+        let frames = probes.values.compactMap(\.frame)
+        let maxX = frames.map(\.maxX).max() ?? 0, minX = frames.map(\.minX).min() ?? 0
+        if edge != e { edge = e }
+        if contentMaxX != maxX { contentMaxX = maxX }
+        if contentMinX != minX { contentMinX = minX }
+    }
+
+    func setKeyboard(_ up: Bool) { if keyboard != up { keyboard = up } }
+    func setEdges(_ e: WindowEdges) { if edges != e { edges = e } }
 }
 
 /// The window's edges: its safe area, and the same with the display's rounded corners taken in
@@ -120,20 +166,22 @@ struct EdgeProbe: UIViewRepresentable {
     }
 }
 
-/// Sits behind a screen's content and reports to the app's bar.
+/// Sits behind a screen's content and reports to the app's bar: the edge when it changes, and
+/// the frame in whole points when that changes (`onGeometryChange`, not an `onChange` of a
+/// value read in a GeometryReader: the bars' layout moves the frame it reads).
 struct BarProbe: View {
     let name: String
     @EnvironmentObject private var chrome: ChromeState
     @Environment(\.toolbarVerticalEdge) private var edge
 
     var body: some View {
-        GeometryReader { p in
-            let v = ProbeValue(edge: edge, frame: p.frame(in: .global))
-            Color.clear
-                .onAppear { chrome.probes[name] = v }
-                .onChange(of: v) { _, n in chrome.probes[name] = n }
-                .onDisappear { chrome.probes[name] = nil }
-        }
+        Color.clear
+            .onGeometryChange(for: CGRect.self) { p in ChromeState.whole(p.frame(in: .global)) } action: { f in
+                chrome.probe(name, frame: f)
+            }
+            .onAppear { chrome.probe(name, edge: edge) }
+            .onChange(of: edge) { _, e in chrome.probe(name, edge: e) }
+            .onDisappear { chrome.gone(name) }
     }
 }
 
@@ -326,7 +374,7 @@ struct BarsRoot<Content: View>: View {
         }
         .background(theme.bg.ignoresSafeArea())
         .background {
-            EdgeProbe(report: { chrome.edges = $0 }, keyboard: { chrome.keyboard = $0 })
+            EdgeProbe(report: { chrome.setEdges($0) }, keyboard: { chrome.setKeyboard($0) })
                 .ignoresSafeArea()
                 .accessibilityHidden(true)
         }
