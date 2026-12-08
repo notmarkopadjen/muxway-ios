@@ -15,6 +15,8 @@ struct BarAction: Identifiable {
     /// What VoiceOver says and the overflow menu shows.
     let title: String
     let glyph: String
+    /// The cell's picture; the glyph stays for the overflow menu's order and the tests.
+    var icon: PixelIcon?
     var value: String = ""
     var destructive = false
     var disabled = false
@@ -52,6 +54,8 @@ final class ChromeState: ObservableObject {
     @Published var edges = WindowEdges()
     /// Whether the system's keyboard is up: the content then ends at the keyboard, not at a corner.
     @Published var keyboard = false
+    /// Direct typing: the keyboard's presses go straight to the focused pane (`DirectTyping`).
+    @Published var direct = false
 
     func probe(_ name: String, edge: HorizontalEdge?) {
         var v = probes[name] ?? ProbeValue()
@@ -146,7 +150,11 @@ struct EdgeProbe: UIViewRepresentable {
         var keyboard: (Bool) -> Void = { _ in }
         private var last: WindowEdges?
 
-        override func didMoveToWindow() { super.didMoveToWindow(); measure() }
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            if let w = window { SwipeDownToDismiss.shared.attach(to: w) }
+            measure()
+        }
         override func layoutSubviews() { super.layoutSubviews(); measure() }
         override func safeAreaInsetsDidChange() { super.safeAreaInsetsDidChange(); measure() }
 
@@ -279,6 +287,7 @@ private struct BarCellStyle: ButtonStyle {
 /// selected one inverted, a count as `[2]`. Never under 44 pt either way.
 struct BarCell: View {
     let glyph: String
+    var icon: PixelIcon?
     var label: String?
     /// The accessibility label.
     let name: String
@@ -298,8 +307,13 @@ struct BarCell: View {
 
     var body: some View {
         Button(action: action) {
-            VStack(spacing: 1) {
-                Text(glyph).font(.custom(Term.uiBold, fixedSize: min(glyphSize, 24)))
+            VStack(spacing: 2) {
+                if let icon {
+                    // Two points a pixel at the default size, growing with Dynamic Type to three.
+                    PixelIconView(icon: icon, px: min(max((glyphSize / 7.5).rounded(), 2), 3))
+                } else {
+                    Text(glyph).font(.custom(Term.uiBold, fixedSize: min(glyphSize, 24)))
+                }
                 if let label {
                     Text(label.uppercased()).font(.custom(Term.uiBold, fixedSize: min(labelSize, 13))).lineLimit(1).minimumScaleFactor(0.7)
                 }
@@ -334,6 +348,7 @@ struct SectionCell: Identifiable, Equatable {
     /// The caps label in the side column, where four letters fit.
     let short: String
     let glyph: String
+    var icon: PixelIcon?
     var badge: Int?
     var badgeWord = "waiting"
 }
@@ -400,7 +415,7 @@ struct BarsRoot<Content: View>: View {
     private func bottomBar(_ edges: WindowEdges) -> some View {
         HStack(spacing: -1) {
             ForEach(sections) { s in
-                BarCell(glyph: s.glyph, label: s.name, name: s.name, selected: section == s.id, badge: s.badge,
+                BarCell(glyph: s.glyph, icon: s.icon, label: s.name, name: s.name, selected: section == s.id, badge: s.badge,
                         badgeWord: s.badgeWord, isTab: true) { section = s.id }
             }
         }
@@ -416,7 +431,7 @@ struct BarsRoot<Content: View>: View {
         let shown = Array(chrome.actions.prefix(shownActions)), rest = Array(chrome.actions.dropFirst(shownActions))
         return HStack(spacing: 6) {
             if !vertical, let back = chrome.back {
-                BarCell(glyph: "<", name: "Back", width: 44, action: back)
+                BarCell(glyph: "<", icon: .back, name: "Back", width: 44, action: back)
             }
             // The title gives way to the cells: they are what is pressed.
             FittingPixelText(text: chrome.title).padding(.leading, 4).accessibilityIdentifier("bar.title")
@@ -438,7 +453,7 @@ struct BarsRoot<Content: View>: View {
     }
 
     private func cell(_ a: BarAction, width: CGFloat) -> some View {
-        BarCell(glyph: a.glyph, name: a.title, value: a.on.map { $0 ? "on" : "off" } ?? a.value, selected: a.on == true,
+        BarCell(glyph: a.glyph, icon: a.icon, name: a.title, value: a.on.map { $0 ? "on" : "off" } ?? a.value, selected: a.on == true,
                 width: width, height: 44, isToggle: a.on != nil, action: a.run).disabled(a.disabled)
     }
 
@@ -449,7 +464,7 @@ struct BarsRoot<Content: View>: View {
                 Button(a.title, role: a.destructive ? .destructive : nil, action: a.run).disabled(a.disabled)
             }
         } label: {
-            Text("..").font(.custom(Term.uiBold, fixedSize: 15)).foregroundStyle(theme.ink)
+            PixelIconView(icon: .more).foregroundStyle(theme.ink)
                 .frame(width: width, height: 44)
                 .overlay(Rectangle().stroke(theme.ink, lineWidth: 1))
                 .contentShape(Rectangle())
@@ -476,13 +491,13 @@ struct BarsRoot<Content: View>: View {
                 // Two points below the region: the cells overlap by one to share their rules.
                 Color.clear.frame(height: top + 2)
                 if let back = chrome.back {
-                    BarCell(glyph: "<", name: "Back", width: 56, height: 44, action: back).padding(.bottom, 9)
+                    BarCell(glyph: "<", icon: .back, name: "Back", width: 56, height: 44, action: back).padding(.bottom, 9)
                 }
                 ForEach(shown) { a in cell(a, width: 56) }
                 if !rest.isEmpty { overflow(rest, width: 56) }
                 Spacer(minLength: 8)
                 ForEach(sections) { s in
-                    BarCell(glyph: s.glyph, label: s.short, name: s.name, selected: section == s.id, badge: s.badge,
+                    BarCell(glyph: s.glyph, icon: s.icon, label: s.short, name: s.name, selected: section == s.id, badge: s.badge,
                             badgeWord: s.badgeWord, width: 56, height: 44, isTab: true) { section = s.id }
                 }
             }

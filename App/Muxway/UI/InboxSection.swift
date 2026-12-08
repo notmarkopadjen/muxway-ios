@@ -27,10 +27,10 @@ struct InboxSection: View {
             .background(theme.bg)
             .appBar("inbox", title: "INBOX", signature: "\(awake.count)", active: model.section == .inbox, actions: {
                 [
-                    BarAction(id: "oldest", title: "Open the oldest", glyph: "1", disabled: Inbox.oldest(rows) == nil) {
+                    BarAction(id: "oldest", title: "Open the oldest", glyph: "1", icon: .oldest, disabled: Inbox.oldest(rows) == nil) {
                         if let p = Inbox.oldest(rows) { model.openPane(p.key) }
                     },
-                    BarAction(id: "refresh", title: "Refresh", glyph: "<>") { model.refreshList() },
+                    BarAction(id: "refresh", title: "Refresh", glyph: "<>", icon: .refresh) { model.refreshList() },
                 ]
             })
         }

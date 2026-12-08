@@ -51,7 +51,11 @@ struct PanesSection: View {
     var body: some View {
         @Bindable var model = model
         NavigationSplitView(columnVisibility: visibility) {
-            if h == .regular { Color.clear } else { PaneListView() }
+            Group { if h == .regular { Color.clear } else { PaneListView() } }
+                // The system's sidebar button is never wanted: the list is the app's to show. Left
+                // in, it stood as a round button on a row of its own above the list after the
+                // device was opened from the outer display (the owner's device, 2026-12-08).
+                .toolbar(removing: .sidebarToggle)
         } detail: {
             // The pane view keeps its place in this row in both widths, so it stays the same
             // view, with its state, when the device is opened or closed.
@@ -73,6 +77,11 @@ struct PanesSection: View {
                     }
                 }
             }
+            // The detail column's own bar too: hidden here, where the column is made, so the
+            // system has no row to stand its sidebar button in while the screens inside it are
+            // still coming in.
+            .toolbar(removing: .sidebarToggle)
+            .toolbar(.hidden, for: .navigationBar)
         }
         .onChange(of: h, initial: true) { _, now in
             model.regularWidth = now == .regular
@@ -180,6 +189,7 @@ struct PaneListView: View {
         .scrollContentBackground(.hidden)
         .background(theme.bg)
         .refreshable { await model.listAll() }
+        .scrollDismissesKeyboard(.immediately)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if picking {
                 HStack(spacing: 8) {
@@ -204,9 +214,9 @@ struct PaneListView: View {
         }
         .appBar("list", title: "PANES", signature: "\(picking) \(searching)", active: listInFront, actions: {
             [
-                BarAction(id: "filter", title: "Filter", glyph: "/", value: searching ? "on" : "off") { toggleFilter() },
-                BarAction(id: "select", title: "Select several", glyph: "[]", value: picking ? "on" : "off") { togglePicking() },
-                BarAction(id: "refresh", title: "Refresh", glyph: "<>") { model.refreshList() },
+                BarAction(id: "filter", title: "Filter", glyph: "/", icon: .filter, value: searching ? "on" : "off") { toggleFilter() },
+                BarAction(id: "select", title: "Select several", glyph: "[]", icon: .select, value: picking ? "on" : "off") { togglePicking() },
+                BarAction(id: "refresh", title: "Refresh", glyph: "<>", icon: .refresh) { model.refreshList() },
             ]
         })
     }
@@ -426,9 +436,13 @@ struct PaneMenu: View {
     var body: some View {
         let host = model.host(of: pane.key)
         Button("Open") { model.openPane(pane.key) }
-        Button("Open beside") { model.addPane(pane.key) }
-        ForEach(Beside.partners(pane, panes: model.panes)) { partner in
-            Button("Beside \(partner.tab)") { model.openBeside(pane.key, partner: partner.key) }
+        // Beside another pane only where there is room for two: in compact width (iPhone Duo
+        // folded, any iPhone upright) a second tile came and went at once.
+        if model.regularWidth {
+            Button("Open beside") { model.addPane(pane.key) }
+            ForEach(Beside.partners(pane, panes: model.panes)) { partner in
+                Button("Beside \(partner.tab)") { model.openBeside(pane.key, partner: partner.key) }
+            }
         }
         if pane.writable && host?.later == true {
             Button(pane.later ? "Wake" : "Later") { pane.later ? model.wake(pane.key) : model.later(pane.key, on: true) }

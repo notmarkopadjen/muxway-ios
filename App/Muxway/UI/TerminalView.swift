@@ -113,6 +113,7 @@ struct TerminalView: View {
                 ? (pane!.cursorX, pane!.cursorY) : nil
             let rows = cache.rows(state.content, cols: cols, size: drawSize, theme: theme, cursor: cursor, screenRows: screen)
             let cell = Term.cell(drawSize)
+            let cursorIndex = cursor.map { rows.count - screen + $0.y - 1 }
             ScrollView(.vertical) {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(rows.indices, id: \.self) { i in
@@ -120,6 +121,13 @@ struct TerminalView: View {
                             .lineLimit(1)
                             .fixedSize(horizontal: true, vertical: false)
                             .frame(height: cell.height, alignment: .leading)
+                            .overlay {
+                                // For the UI tests alone (`-debugRegions YES`, a debug build): the
+                                // cursor's row, for a test to press and type straight in.
+                                if DebugRegions.on && i == cursorIndex {
+                                    Color.clear.allowsHitTesting(false).accessibilityElement().accessibilityIdentifier("debug.cursorRow")
+                                }
+                            }
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -134,6 +142,8 @@ struct TerminalView: View {
             }
             .defaultScrollAnchor(.bottom)
             .scrollIndicators(.hidden)
+            // Dragging the rows down takes the keyboard down with them.
+            .scrollDismissesKeyboard(.interactively)
             .clipped()
             // The fit is asked for in whole points, from the size when it changes (onGeometryChange)
             // and from the cell size and the switch when those do. One onChange of all three, the

@@ -113,6 +113,10 @@ struct BracketButtonStyle: ButtonStyle {
     var filled = false
     var size: CGFloat = 13
     var tint: Color?
+    /// The label's least width and the frame's least height: the key row's keys are all as
+    /// wide as `^C` at least, so an arrow is as easy to press as any other key.
+    var minWidth: CGFloat = 0
+    var minHeight: CGFloat = 30
     @Environment(\.theme) private var theme
     @Environment(\.isEnabled) private var enabled
 
@@ -121,9 +125,10 @@ struct BracketButtonStyle: ButtonStyle {
         let on = filled != configuration.isPressed
         configuration.label
             .font(Term.ui(size, bold: true))
+            .frame(minWidth: minWidth)
             .foregroundStyle(on ? theme.bg : ink)
             .padding(.horizontal, 8).padding(.vertical, 6)
-            .frame(minHeight: 30)
+            .frame(minHeight: minHeight)
             .background(on ? ink : theme.bg)
             .overlay(Rectangle().stroke(ink, lineWidth: 1))
             // The frame is the look; the target is 44 pt whatever the frame.
@@ -147,5 +152,65 @@ struct RetroToggleStyle: ToggleStyle {
         .buttonStyle(.plain)
         .accessibilityValue(configuration.isOn ? "on" : "off")
         .accessibilityAddTraits(.isToggle)
+    }
+}
+
+/// The bar's icons: drawn on the pixel face's grid, nine by nine, so they read as the headings
+/// do. Each is a picture of what the cell does; the cell's label and its spoken name say it in
+/// words, so nothing rests on the picture alone.
+enum PixelIcon: String, CaseIterable {
+    case back, later, next, keys, add, full, arrange, equal, zoom, closeTile, mail, name, share, release, close
+    case filter, select, refresh, more, upload, scan, oldest
+    case panes, inbox, settings
+
+    var rows: [String] {
+        switch self {
+        case .back: return [".........", "...#.....", "..##.....", ".########", "#########", ".########", "..##.....", "...#.....", "........."]
+        case .later: return ["..###....", ".###.....", "####.....", "###......", "###......", "###......", "####.....", ".###.....", "..###...."]
+        case .next: return ["......#..", "#########", "......#..", ".........", ".........", "..#......", "#########", "..#......", "........."]
+        case .keys: return ["#########", "#.......#", "#.#.#.#.#", "#.......#", "#.#.#.#.#", "#.......#", "#.#####.#", "#.......#", "#########"]
+        case .add: return ["....#....", "....#....", "....#....", "....#....", "#########", "....#....", "....#....", "....#....", "....#...."]
+        case .full: return [".........", ".........", "..#...#..", ".#.....#.", "#########", ".#.....#.", "..#...#..", ".........", "........."]
+        case .arrange: return ["#########", "#...#...#", "#...#...#", "#...#...#", "#########", "#...#...#", "#...#...#", "#...#...#", "#########"]
+        case .equal: return ["#########", "#...#...#", "#...#...#", "#...#...#", "#...#...#", "#...#...#", "#...#...#", "#...#...#", "#########"]
+        case .zoom: return ["###...###", "#.......#", "#.......#", "....#....", "...###...", "....#....", "#.......#", "#.......#", "###...###"]
+        case .closeTile: return ["#.......#", ".#.....#.", "..#...#..", "...#.#...", "....#....", "...#.#...", "..#...#..", ".#.....#.", "#.......#"]
+        case .mail: return [".........", "#########", "##.....##", "#.#...#.#", "#..#.#..#", "#...#...#", "#.......#", "#########", "........."]
+        case .name: return ["......##.", ".....#..#", "....#..#.", "...#..#..", "..#..#...", ".#..#....", "#..#.....", "##.......", "###......"]
+        case .share: return [".....####", "......###", ".....##.#", "#...##...", "#..##....", "#........", "#........", "#........", "#######.."]
+        case .release: return ["####.....", "##.......", "#.#......", "#..#.....", "....#....", ".....#..#", "......#.#", ".......##", ".....####"]
+        case .close: return ["..#####..", "#########", ".#.....#.", ".#.#.#.#.", ".#.#.#.#.", ".#.#.#.#.", ".#.#.#.#.", ".#.....#.", "..#####.."]
+        case .filter: return ["..###....", ".#...#...", "#.....#..", "#.....#..", "#.....#..", ".#...#...", "..####...", "......##.", ".......##"]
+        case .select: return ["#########", "#.......#", "#......##", "#.....#.#", "##...#..#", "#.#.#...#", "#..#....#", "#.......#", "#########"]
+        case .refresh: return ["..####.#.", ".#....##.", "#....###.", "#........", "#.......#", "........#", ".###....#", ".##....#.", ".#.####.."]
+        case .more: return [".........", ".........", ".........", "##.##.##.", "##.##.##.", ".........", ".........", ".........", "........."]
+        case .upload: return ["....#....", "...###...", "..#.#.#..", ".#..#..#.", "....#....", "....#....", "....#....", ".........", "#########"]
+        case .scan: return ["###...###", "#.#...#.#", "###...###", ".........", "...#.#...", ".........", "###..#.#.", "#.#...#..", "###..#.##"]
+        case .oldest: return ["..#####..", ".#..#..#.", "#...#...#", "#...#...#", "#...###.#", "#.......#", "#.......#", ".#.....#.", "..#####.."]
+        case .panes: return ["#########", "#.......#", "#.#.....#", "#..#....#", "#...#...#", "#..#....#", "#.#.###.#", "#.......#", "#########"]
+        case .inbox: return [".........", "#.......#", "#.......#", "#.......#", "#.......#", "###...###", "#..###..#", "#.......#", "#########"]
+        case .settings: return ["....#....", ".#.###.#.", "..#####..", ".##...##.", "###.#.###", ".##...##.", "..#####..", ".#.###.#.", "....#...."]
+        }
+    }
+}
+
+/// One of the bar's icons, `px` points to a pixel, in the colour the cell gives it (the
+/// foreground style: inverted with the cell). Hidden from VoiceOver: the cell speaks.
+struct PixelIconView: View {
+    let icon: PixelIcon
+    var px: CGFloat = 2
+
+    var body: some View {
+        let rows = icon.rows
+        let w = rows.map(\.count).max() ?? 0
+        Canvas { ctx, _ in
+            for (r, row) in rows.enumerated() {
+                for (c, ch) in row.enumerated() where ch == "#" {
+                    ctx.fill(Path(CGRect(x: CGFloat(c) * px, y: CGFloat(r) * px, width: px, height: px)), with: .foreground)
+                }
+            }
+        }
+        .frame(width: CGFloat(w) * px, height: CGFloat(rows.count) * px)
+        .accessibilityHidden(true)
     }
 }
