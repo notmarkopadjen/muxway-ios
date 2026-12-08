@@ -94,6 +94,7 @@ Every run writes `test-runs/<timestamp>-<commit>/` (ignored by git):
 | `logs/<test>/hub.log`, `agent.log`, `relay.log` | one directory per end-to-end test |
 | `logs/ui/hub.log`, `agent.log` | the UI run's throwaway hub |
 | `mac/logs/` | `xcodegen`, `swift-macos`, `xcodebuild-*` and each simulator's console log of the app |
+| `mac/logs/console-check-<configuration>.txt` | s18, per configuration: how many layout feedback loops ("tried to update multiple times per frame") and background tasks left open ("Background task still not ended") the app's console holds, by kind (see *The app's console* below) |
 | `mac/screens/<simulator>/<step>.png` | a screenshot per step of the UI tests |
 | `secrets-check.txt` | s14: the run's tokens and keys searched in every file of the run |
 | `privacy-check.txt` | s16: the deny-list and Mac home paths searched in every file, and the workflows read for a runner of the owner's |
@@ -191,6 +192,22 @@ explain. It is kept only in a run without a hub: the system logs an
 app's launch arguments, the run's token is one of them, and the run's
 secret check found it there when this was tried on the owner's Mac. A
 round there has a hub and keeps no system log.
+
+**The app's console.** Each configuration keeps the app's own console
+from the moment its tests began (`logs/console-<configuration>.log`,
+the four simulators and the two poses alike) and counts in it the two
+faults the owner's first run on a device showed in Xcode's console on
+2026-12-08: SwiftUI's "onChange(of: …) action tried to update multiple
+times per frame", a layout feedback loop, and UIKit's "Background task
+still not ended after expiration handlers were called", which comes
+before iOS ends the app. Either one, or a console that was not
+captured, fails the configuration's check
+`s18_noLayoutLoopOrOpenBackgroundTaskInTheConsole_<configuration>`
+(`mac.RunChecks`, a result like any test, on the hosted runner too);
+`logs/console-check-<configuration>.txt` has the counts, the loops by
+the type each was watching. "WCSession counterpart app not installed"
+is in the console of every simulator run and is expected: no watch is
+paired with the simulator.
 
 **What the macOS job does not do.** The two UI tests that work on
 real panes need a throwaway hub, an agent and tmux; the hosted image has

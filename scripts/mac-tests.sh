@@ -113,6 +113,38 @@ want watch && { xcodebuild build -project Muxway.xcodeproj -scheme MuxwayWatch -
     "${placeholders[@]}" CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- > "$out/logs/xcodebuild-watch.log" 2>&1 \
     || { status=1; grep -E "error:|BUILD" "$out/logs/xcodebuild-watch.log" | sort -u | head -60 > "$out/logs/watch-build-errors.txt"; }; }
 
+# s18: the app's console, kept from the moment the configuration's tests began, holds no fault
+# that the owner's device showed in Xcode's console on 2026-12-08: a layout feedback loop
+# (SwiftUI's "onChange(of: …) action tried to update multiple times per frame") or a
+# background task left open after iOS called its expiration handler (UIKit's "Background task
+# still not ended after expiration handlers were called"). Each is counted, per kind, into
+# logs/console-check-<name>.txt, and either one, or a console that was not captured, fails the
+# configuration's check by name.
+console_check() { # <configuration name>
+    local name=$1 log="$out/logs/console-$name.log" loops=0 tasks=0 why=""
+    if [ -s "$log" ]; then
+        loops=$(grep -c "tried to update multiple times per frame" "$log")
+        tasks=$(grep -c "Background task still not ended" "$log")
+        [ "$loops" -gt 0 ] && why="$loops layout loops (tried to update multiple times per frame)"
+        [ "$tasks" -gt 0 ] && why="${why:+$why, }$tasks background tasks still not ended"
+    else
+        why="the app's console was not captured"
+    fi
+    {
+        echo "$name: $loops tried to update multiple times per frame, $tasks background task still not ended"
+        [ -s "$log" ] && grep -o "onChange(of: [^)]*) action tried to update multiple times per frame" "$log" | sort | uniq -c | sed 's/^ */  /'
+    } > "$out/logs/console-check-$name.txt"
+    [ -n "$why" ] && status=1
+    {
+        echo '<?xml version="1.0" encoding="UTF-8"?>'
+        echo "<testsuite name=\"console-$name\" tests=\"1\" failures=\"$([ -n "$why" ] && echo 1 || echo 0)\">"
+        echo "  <testcase classname=\"mac.RunChecks\" name=\"s18_noLayoutLoopOrOpenBackgroundTaskInTheConsole_$name\" time=\"0\">"
+        [ -n "$why" ] && echo "    <failure message=\"$name: $why; see logs/console-check-$name.txt\"/>"
+        echo '  </testcase>'
+        echo '</testsuite>'
+    } > "$out/xunit/console-$name.xml"
+}
+
 run_tests() { # <name> <device id> <extra xcodebuild arguments...>
     local name=$1 device=$2; shift 2
     [ -n "$device" ] || return 0
@@ -144,7 +176,8 @@ run_tests() { # <name> <device id> <extra xcodebuild arguments...>
     # The result as JUnit XML, for the run's one results.xml.
     xcrun xcresulttool get test-results tests --path "$result" > "$out/logs/$name-tests.json" 2>/dev/null \
         && python3 scripts/xcresult-junit.py "$name" "$out/logs/$name-tests.json" "$out/xunit/$name.xml" || status=1
-    xcrun simctl spawn "$device" log show --last 30m --predicate 'process == "Muxway"' --style compact > "$out/logs/console-$name.log" 2>/dev/null
+    xcrun simctl spawn "$device" log show --start "$began" --predicate 'process == "Muxway"' --style compact > "$out/logs/console-$name.log" 2>/dev/null
+    console_check "$name"
     # MUXWAY_SYSLOG=1 (the hosted runner sets it): what the simulator's own system said about
     # the app while the tests ran, for a launch or a terminate that failed outside the app's
     # log: what the processes that start and end an app said about it or about ending one.
@@ -207,12 +240,13 @@ else
         else
             run_beta() { # <name> <device type> <extra arguments...>
                 local name=$1 type=$2; shift 2
-                local device result="$out/$name.xcresult"
+                local device began result="$out/$name.xcresult"
                 device=$(DEVELOPER_DIR="$beta_dev" xcrun simctl create "muxway-$id-$name" "com.apple.CoreSimulator.SimDeviceType.$type" "$runtime3" 2>>"$out/logs/simctl.log") || { status=1; return; }
                 beta_devs="$beta_devs $device"
                 xcrun simctl boot "$device" >/dev/null 2>&1
                 xcrun simctl bootstatus "$device" -b >> "$out/logs/simctl.log" 2>&1
                 sleep 20
+                began=$(date "+%Y-%m-%d %H:%M:%S")
                 DEVELOPER_DIR="$beta_dev" TEST_RUNNER_MUXWAY_SHOTS="$out/screens/$name" TEST_RUNNER_MUXWAY_CONFIG="$name" \
                 TEST_RUNNER_MUXWAY_HUB="$hub" TEST_RUNNER_MUXWAY_TOKEN="$token" \
                 xcodebuild test-without-building -project Muxway.xcodeproj -scheme Muxway -configuration Debug \
@@ -220,6 +254,8 @@ else
                     -parallel-testing-enabled NO "${placeholders[@]}" "$@" ${only_tests[@]+"${only_tests[@]}"} > "$out/logs/xcodebuild-test-$name.log" 2>&1 || status=1
                 DEVELOPER_DIR="$beta_dev" xcrun xcresulttool get test-results tests --path "$result" > "$out/logs/$name-tests.json" 2>/dev/null \
                     && python3 scripts/xcresult-junit.py "$name" "$out/logs/$name-tests.json" "$out/xunit/$name.xml" || status=1
+                DEVELOPER_DIR="$beta_dev" xcrun simctl spawn "$device" log show --start "$began" --predicate 'process == "Muxway"' --style compact > "$out/logs/console-$name.log" 2>/dev/null
+                console_check "$name"
                 # What the displays say when the configuration's tests are over, from outside the tests.
                 { xcrun devicectl device info displays --device "$device" 2>/dev/null || true; } | grep -E "[0-9]: LCD" > "$out/logs/$name-displays.txt"
                 xcrun simctl shutdown "$device" >/dev/null 2>&1
