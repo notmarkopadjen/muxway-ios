@@ -87,7 +87,7 @@ Every run writes `test-runs/<timestamp>-<commit>/` (ignored by git):
 
 | File | Content |
 |---|---|
-| `summary.md` | date, commit, environment, totals, the two checks' results, result per test; a Mac script that ended with a failure is a failed row of its own, so a build that failed and wrote no results is never called passed |
+| `summary.md` | date, commit, environment, totals, the two checks' results, result per test; a Mac script that ended with a failure, or a Mac half that left no status (its SSH session dropped), is a failed row of its own, so a run whose Mac half wrote no results is never called passed |
 | `results.xml` | JUnit XML merged from every suite, for tools |
 | `environment.txt` | the core's commit, Swift, the OS; with a Mac half, macOS, Xcode and the simulators |
 | `logs/swift-linux.log` | the container's build and test output |
