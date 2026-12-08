@@ -18,9 +18,8 @@ later: ┆☾ tail┆
 
 ## The strip
 
-The open and awake panes as tabs, `[n name]`, with `*` when the pane
-waits (in the theme's `bright`), `~` while it works, `+` when its turn
-ended; the focused one inverted. The directory's mark before the name,
+The open and awake panes as tabs: the state's mark, then `n name`; the
+focused one inverted, an open one framed. The directory's mark before the name,
 `✉ n` after it, a rule in the talk hue under the tabs of a group. A tap
 on a tab brings that pane into the focused tile. Parked panes are not in
 the strip: they are the *later* chips above the line, and a tap wakes
@@ -33,14 +32,33 @@ every client draws (`Tiles`, `WindowLayout`). `▦` in the bar's menu
 steps through the presets for the count (row, column, and with three or
 four a main pane left or on top, with four a grid); *Equal shares*
 resets the shares; a drag between two tiles changes them. `⊡` zooms the
-focused tile alone and back, as a double tap on a header does. `+`
-opens the add menu: a new pane beside the focused one, a new session,
-the parked panes, then every other pane; with four open a pick replaces
-the focused tile.
+focused tile alone and back, as a double tap on a header does. A pane
+is added beside the others from the list (*Select several*) or the pane
+menu's *Open beside*, in regular width; the bar has no *add a pane*
+(the owner, 2026-12-08).
 
-A tile's header: the directory's rule, the agent's mark, the name
-(inverted in `bright` while it waits), the folder, `⇗ n` while shared,
-the state, the size, `_` (later) and `×` (close the tile). A question
+A tile's header: **the state's mark first**, then the directory's rule,
+the agent's mark, the name (inverted in `bright` while it waits), the
+folder, `⇗ n` while shared, the state's word where the tile is wide,
+the size, `_` (later) and `×` (close the tile).
+
+## The state's mark
+
+As the web client draws it (core `docs/ui-guideline.md` §1.2), the same
+in the list's rows, the strip's tabs, the tiles' headers, the inbox and
+the add menu, with no brackets around it (`StatusMark`):
+
+| State | Mark |
+|---|---|
+| working | a ring, three quarters drawn, turning once in 1.6 s |
+| waiting | a filled chip in the theme's `bright` with the kind's glyph (`!` permission, `?` question, `z` idle, `✓` done) in the ground's colour, its glow breathing |
+| done | `✓` in an outlined chip in the ink |
+| later | `☾`, dim |
+| quiet | nothing, its place kept so the names line up |
+
+With Reduce Motion, or the *effects* setting off, the ring stands still
+and the glow does not breathe. The mark is hidden from VoiceOver: the
+row, the tab and the header speak the state's word. A question
 asked with `muxway ask` shows its answers as buttons under the header.
 
 On iPhone Duo the tiles respect the fold: see [duo.md](duo.md).
@@ -125,12 +143,22 @@ sequenceDiagram
   touch on such a tile sends this phone's fit again, two seconds apart
   at most: the client touched last wins.
 - Nothing is asked while the keyboard is up, and nothing is handed back
-  when the view is left: a window keeps the size it was given. *Give
-  the size back* in the bar's menu returns it to tmux.
+  when the view is left: a window keeps the size it was given; the bar
+  no longer offers to give it back (the owner, 2026-12-08). Closing
+  the tile keeps the size too.
 - A pinch changes the text's size in that tile. *Reflow* (a setting)
   re-cuts the rows of a tile this phone does not size.
 
 ## The deck
+
+The bar's keyboard cell (*Input and keys*, a toggle) brings the parked
+chips, the command row, the line and the key row, and puts them all
+away again, the line included. In compact width (iPhone Duo folded,
+any iPhone upright) the deck is away by default and the pane runs down
+to the bottom of the screen; in regular width it is out by default.
+Each width keeps its own. Typing does not need
+it: a tap on the pane's cursor types straight in (*Direct typing*
+below).
 
 - **The line** is a box drawn in the theme's ink (two points while it has
   the keyboard) with the `>` prompt inside it; while it is empty and has
@@ -142,19 +170,71 @@ sequenceDiagram
   Correction, capitalisation, smart quotes and smart dashes are off: a
   corrected `--` is a wrong command.
 - **The key row**: the keys a phone keyboard lacks, tinted by group,
-  `esc` and `⏎` pinned at the ends. On a host that does not take the key
-  grammar only the plain names are offered.
+  `esc` and `⏎` pinned at the ends. Every key is at least 46 pt wide and
+  38 pt tall, so an arrow is as easy to press as `^C`. On a host that
+  does not take the key grammar only the plain names are offered.
+- **The line's menu** (`..`): *Type without Enter*, *Paste* (text onto
+  the line; an image alone on the clipboard goes to the pane's inbox as a
+  PNG), *Send a file* (the system's picker; see
+  [attachments.md](attachments.md)) and *Clear the line*.
 - **The command row**: the focused program's own commands (Claude
   Code's, Codex's, a shell's starters and the last lines sent to a
   shell). A button sends its command; one that needs an argument fills
   the line.
-- `K` in the bar hides and shows the two rows. The deck rides above the
-  system keyboard.
+- The deck rides above the system keyboard. The key row and the command
+  row are shown in full: the web's *footer narrows* (a week of clicks
+  making one row of the buttons used) is not built here.
+
+## Direct typing
+
+A tap on the row the pane's cursor is on (or the row either side of it)
+in a writable pane raises the keyboard and types straight into the pane:
+each press leaves as it is made, Return as `Enter`, Backspace as
+`BSpace`; the header says `▮ DIRECT`. A hardware keyboard's arrows,
+Escape, the page keys, Shift-Tab and the grammar's Control letters
+arrive as keys. The keyboard is the plain ASCII one with correction,
+capitalisation, prediction and smart punctuation off.
+
+The model sends one request per pane at a time, so presses wait in a
+queue of at most 256 and leave in order, the text typed while a request
+was out together in the next one (`AppModel.direct`). A press the hub
+refuses drops the rest of the queue: what follows a lost key would land
+where it was not meant to.
+
+```mermaid
+sequenceDiagram
+    participant O as Owner
+    participant T as Tile
+    participant D as DirectTyping
+    participant M as AppModel
+    participant H as Hub
+    O->>T: tap on the cursor's row
+    T->>D: direct on: takes the keyboard
+    O->>D: presses l, s, Return
+    D->>M: direct(.text "l"), (.text "s"), (.key Enter)
+    M->>H: POST input {"text": "l"}
+    Note over M: "s" and Enter wait: one request at a time
+    H-->>M: frame
+    M->>H: POST input {"text": "s"}
+    H-->>M: frame
+    M->>H: POST input {"key": "Enter"}
+    O->>T: swipe down, or a tap away from the cursor
+    T->>D: direct off: the keyboard goes
+```
+
+## The keyboard goes
+
+A swipe down anywhere in the app puts the keyboard away, whoever has it
+(the line, or the pane while it is typed into directly); dragging a
+pane's rows or the list down does too. A tap on a pane anywhere but its
+cursor's row puts it away as well.
 
 ## Gestures
 
 Tap a tile to focus it; where the program asked for the mouse the tap is
-a click at that cell. A swipe across the tiles goes to the next or the
+a click at that cell. A tap on the cursor's row starts direct typing,
+anywhere else it puts the keyboard away. A swipe down puts the keyboard
+away. A swipe across the tiles goes to the next or the
 previous pane (`Ctrl+]` and `Ctrl+[` on a hardware keyboard, `<>` in the
 bar). The swipe from the leading edge, or `<`, goes back to the list.
 
@@ -164,7 +244,13 @@ bar). The swipe from the leading edge, or `<`, goes back to the list.
   4096 bytes before it leaves; a key must fit the protocol's grammar; a
   mouse event must name a real button and a cell. The hub checks each
   again.
-- A read-only pane has no line, no keys and no gesture that sends.
+- A read-only pane has no line, no keys and no gesture that sends;
+  direct typing does not start there and stops when the focus moves to
+  one.
+- Direct typing goes through the same gate as the line: text loses its
+  control characters, a key must be the grammar's (Escape and the arrows
+  are named keys, never their sequences), and the queue holds 256 presses
+  at most.
 - Pane content is hostile until parsed: only colour and attribute
   sequences and the links a program names are kept (`Ansi`), every other
   escape is dropped, and a link opens only as `http` or `https`.
@@ -175,7 +261,12 @@ bar). The swipe from the leading edge, or `<`, goes back to the list.
 Tests: `AnsiTests`, `InputTests`, `TilesTests`, `WindowLayoutTests`,
 `TileLayoutTests`, `FollowTests`, `CommandsTests`, `RulesTests`,
 `ModelTests` (typing, the cap, keys outside the grammar, a read-only
-pane, tiles and zoom, the fit),
+pane, tiles and zoom, the fit, direct typing's order, its gate and its
+cap, a file to the inbox),
+`FlowTests.testCompactWidthPutsTheDeckAwayUntilTheKeyboardCellBringsIt`,
+`testATapOnTheCursorRowTypesStraightIntoThePane`,
+`testATapOnThePaneOutsideTheLinePutsTheKeyboardAway`,
+`testOpenBesideIsOfferedOnlyWhereTwoTilesFit`,
 `FlowTests.testOpeningAPaneTypingAndGoingBack`,
 `testAReadOnlyPaneHasNoLine`, `testASecondPaneBesideAndZoom`,
 `testASplitPutsTheListAwayAndTheToggleBringsItBack` (full screen, on
@@ -189,5 +280,6 @@ regular, no toggle where it is compact),
 Dragging a header or a tab to swap, split or lay a pane across; the
 wheel where the program has the mouse; copying a block; the names on a
 shell's screen as links; completion and the ghost word; the full
-keyboard board; the microphone; direct typing on a hardware keyboard;
-the changes sheet and the file sheet. See the plan's review section.
+keyboard board; the microphone; the suggestion after the cursor while
+typing directly; the changes sheet and the file sheet (a path a pane
+prints opened over it). See the plan's review section.

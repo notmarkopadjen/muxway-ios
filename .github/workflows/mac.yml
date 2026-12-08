@@ -7,15 +7,11 @@ name: mac
 # image has no tmux and nothing unpinned is installed): the Linux job covers the hub end to
 # end, and the owner's Mac runs that test through a forwarded port.
 #
-# A change to documents alone does not start it (paths-ignore): nothing it builds or runs reads
-# them. If `mac` is ever made a required check, a pull request of documents alone would wait for
-# a check that never reports; docs/testing.md says what to do then.
+# Started by .github/workflows/ci.yml, which skips it when a change touches documents alone
+# (nothing it builds or runs reads them) and uploads to TestFlight only after it passed; by hand
+# as well.
 on:
-  push:
-    branches: [main]
-    paths-ignore: ['docs/**', '**/*.md', 'LICENSE']
-  pull_request:
-    paths-ignore: ['docs/**', '**/*.md', 'LICENSE']
+  workflow_call:
   workflow_dispatch:
 
 permissions:

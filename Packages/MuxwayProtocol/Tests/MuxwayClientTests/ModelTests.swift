@@ -421,4 +421,79 @@ final class ModelTests: XCTestCase {
         XCTAssertFalse(s.watchAnswer, "the watch may not answer until the owner says so")
         XCTAssertFalse(s.notifyText, "a notification shows no pane text until the owner says so")
     }
+
+    func testDirectTypingSendsEveryPressInOrder() async {
+        let (model, hub, _) = make()
+        await model.listAll()
+        let k = key(model, shell)
+        model.openPane(k)
+        await wait("the first frame") { model.state(k).read }
+        // Faster than the hub answers: the presses after the first wait, and leave together.
+        for c in ["e", "c", "h", "o", " ", "h", "i"] { XCTAssertTrue(model.direct(k, .text(c))) }
+        XCTAssertTrue(model.direct(k, .text("\n")))
+        await wait("the queue to empty") { model.queuedCount(k) == 0 && !model.state(k).busy }
+        XCTAssertTrue(model.state(k).content.contains("echo hi\n$ "), model.state(k).content)
+        let inputs = hub.seen.filter { $0 == "POST /v1/panes/alice-laptop/work/1.1/input" }.count
+        XCTAssertLessThan(inputs, 8, "presses waiting together leave as one request")
+    }
+
+    func testDirectTypingSendsNoControlCharacterAndNoKeyOutsideTheGrammar() async {
+        let (model, hub, _) = make()
+        await model.listAll()
+        let k = key(model, shell)
+        XCTAssertFalse(model.direct(k, .text("\u{1b}")))
+        XCTAssertFalse(model.direct(k, .text("\u{07}")))
+        XCTAssertFalse(model.direct(k, .key("\u{1b}[A")))
+        XCTAssertFalse(model.direct(k, .key("Enter; rm")))
+        XCTAssertFalse(hub.seen.contains { $0.hasPrefix("POST") })
+        XCTAssertTrue(model.direct(k, .key("BSpace")))
+        await wait("the key") { hub.seen.contains("POST /v1/panes/alice-laptop/work/1.1/input") }
+    }
+
+    func testDirectTypingIntoAReadOnlyPaneSendsNothing() async {
+        let (model, hub, _) = make()
+        await model.listAll()
+        let k = key(model, readOnly)
+        XCTAssertFalse(model.direct(k, .text("x")))
+        XCTAssertFalse(model.direct(k, .key("Enter")))
+        XCTAssertEqual(model.queuedCount(k), 0)
+        XCTAssertFalse(hub.seen.contains { $0.hasPrefix("POST") })
+    }
+
+    func testDirectTypingKeepsAtMostTheCapWaiting() async {
+        let (model, _, _) = make()
+        await model.listAll()
+        let k = key(model, shell)
+        model.state(k).busy = true
+        for _ in 0..<AppModel.maxQueued { XCTAssertTrue(model.direct(k, .text("x"))) }
+        XCTAssertFalse(model.direct(k, .text("x")))
+        XCTAssertEqual(model.queuedCount(k), AppModel.maxQueued)
+        XCTAssertNotNil(model.sendError)
+    }
+
+    func testAFileGoesToTheInboxAndItsPathOntoTheLine() async {
+        let (model, hub, _) = make()
+        await model.listAll()
+        let k = key(model, shell)
+        model.line = "look at"
+        let ok = await model.sendFile(k, data: Data([0x89, 0x50, 0x4e, 0x47]), name: "shot.PNG", mime: "image/png")
+        XCTAssertTrue(ok)
+        XCTAssertEqual(model.line, "look at ~/.muxway/inbox/20261208-120000-fixture.png ")
+        XCTAssertNil(model.fileGoing)
+        XCTAssertTrue(hub.seen.contains("POST /v1/panes/alice-laptop/work/1.1/files"))
+    }
+
+    func testAFileTooLargeEmptyOrForAReadOnlyPaneNeverLeaves() async {
+        let (model, hub, _) = make()
+        await model.listAll()
+        let big = await model.sendFile(key(model, shell), data: Data(count: Files.maxBytes + 1), name: "big.zip", mime: nil)
+        XCTAssertFalse(big)
+        XCTAssertNotNil(model.sendError)
+        let ro = await model.sendFile(key(model, readOnly), data: Data([1]), name: "a.txt", mime: nil)
+        XCTAssertFalse(ro)
+        let empty = await model.sendFile(key(model, shell), data: Data(), name: "a.txt", mime: nil)
+        XCTAssertFalse(empty)
+        XCTAssertFalse(hub.seen.contains { $0.hasSuffix("/files") })
+        XCTAssertEqual(model.line, "")
+    }
 }

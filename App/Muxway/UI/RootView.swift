@@ -18,10 +18,10 @@ struct RootView: View {
 
     private var sections: [SectionCell] {
         [
-            SectionCell(id: .panes, name: "Panes", short: "Panes", glyph: ">_"),
-            SectionCell(id: .inbox, name: "Inbox", short: "Inbox", glyph: "?", badge: model.waitingCount, badgeWord: "waiting"),
-            SectionCell(id: .mail, name: "Mail", short: "Mail", glyph: "@", badge: model.unseen, badgeWord: "new"),
-            SectionCell(id: .settings, name: "Settings", short: "Set", glyph: "::"),
+            SectionCell(id: .panes, name: "Panes", short: "Panes", glyph: ">_", icon: .panes),
+            SectionCell(id: .inbox, name: "Inbox", short: "Inbox", glyph: "?", icon: .inbox, badge: model.waitingCount, badgeWord: "waiting"),
+            SectionCell(id: .mail, name: "Mail", short: "Mail", glyph: "@", icon: .mail, badge: model.unseen, badgeWord: "new"),
+            SectionCell(id: .settings, name: "Settings", short: "Set", glyph: "::", icon: .settings),
         ]
     }
 

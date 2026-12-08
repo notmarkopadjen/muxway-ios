@@ -2,6 +2,7 @@ import MuxwayClient
 import MuxwayProtocol
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 
 /// The deck under the tiles, for the focused pane: the parked panes, the keys a phone keyboard
 /// lacks, the program's commands, and the input line. It rides above the keyboard.
@@ -11,6 +12,7 @@ struct Deck: View {
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
     @State private var typeOnly = false
+    @State private var picking = false
 
     var body: some View {
         @Bindable var model = model
@@ -21,12 +23,19 @@ struct Deck: View {
             Rectangle().fill(theme.rule).frame(height: 1)
             ParkedChips()
             if writable {
+                if let going = model.fileGoing {
+                    Text(going).font(Term.ui(11)).foregroundStyle(theme.dim).lineLimit(1)
+                        .frame(maxWidth: .infinity, alignment: .leading).padding(.horizontal, 8)
+                        .accessibilityIdentifier("file.going")
+                }
                 if showKeys, let pane, let row = MuxwayProtocol.Commands.forPane(pane, recent: model.recent) { CommandRow(key: key, commands: row.commands) }
                 HStack(alignment: .bottom, spacing: 6) {
                     LineBox(text: $model.line, editing: $typing) { send(key) }
                     Menu {
                         Toggle("Type without Enter", isOn: $typeOnly)
-                        Button("Paste") { if let s = UIPasteboard.general.string { model.line += Input.typed(s) } }
+                        Button("Paste") { paste(key) }
+                        // A file for the pane's program: into the host's inbox, its path onto the line.
+                        Button("Send a file") { picking = true }
                         Button("Clear the line") { model.line = "" }
                     } label: {
                         Text("..").font(Term.ui(13, bold: true)).foregroundStyle(theme.ink)
@@ -35,6 +44,7 @@ struct Deck: View {
                     }
                     .frame(width: 34)
                     .accessibilityLabel("Line options")
+                    .accessibilityIdentifier("line.options")
                     Button(typeOnly ? "[type]" : "[send]") { send(key) }
                         .buttonStyle(BracketButtonStyle(filled: true, size: 12))
                         .padding(.bottom, 7)
@@ -55,6 +65,37 @@ struct Deck: View {
             }
         }
         .background(theme.bg)
+        .fileImporter(isPresented: $picking, allowedContentTypes: [.item]) { result in
+            guard case .success(let url) = result else { return }
+            Task { await upload(key, url) }
+        }
+    }
+
+    /// Text onto the line; an image, with no text beside it, to the pane's inbox as a PNG.
+    private func paste(_ key: String) {
+        let board = UIPasteboard.general
+        if let s = board.string {
+            model.line += Input.typed(s)
+        } else if let image = board.image, let png = image.pngData() {
+            Task { await model.sendFile(key, data: png, name: "pasted.png", mime: "image/png") }
+        }
+    }
+
+    /// A file the owner picked: read with the access the picker granted, never kept.
+    private func upload(_ key: String, _ url: URL) async {
+        let scoped = url.startAccessingSecurityScopedResource()
+        defer { if scoped { url.stopAccessingSecurityScopedResource() } }
+        let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+        guard Files.fits(Int64(size)) else {
+            model.sendError = "A file goes up to \(Files.size(Int64(Files.maxBytes)))"
+            return
+        }
+        guard let data = try? Data(contentsOf: url) else {
+            model.sendError = "The file could not be read"
+            return
+        }
+        let mime = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType
+        await model.sendFile(key, data: data, name: url.lastPathComponent, mime: mime)
     }
 
     private func send(_ key: String) {
@@ -116,9 +157,11 @@ struct KeyRow: View {
         .accessibilityLabel("Keys")
     }
 
+    /// Every key at least as wide as `^C` was and taller than it was: the arrows were half its
+    /// width and hard to press (the owner's iPhone Duo, 2026-12-08).
     private func keyButton(_ name: String, _ label: String) -> some View {
         Button(label) { model.key(key, name: name) }
-            .buttonStyle(BracketButtonStyle(size: 12, tint: theme.tint(Input.group(name))))
+            .buttonStyle(BracketButtonStyle(size: 13, tint: theme.tint(Input.group(name)), minWidth: 30, minHeight: 38))
             .accessibilityLabel(KeyRow.spoken[name] ?? name)
             .accessibilityIdentifier("key.\(name)")
     }

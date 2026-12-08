@@ -106,6 +106,27 @@ final class FlowTests: XCTestCase {
         return e
     }
 
+    /// Compact width puts the deck away until the bar's keyboard cell brings it; regular width
+    /// always shows it. Brings it where it is away, and returns at once where it is not.
+    private func openDeck() {
+        let until = Date().addingTimeInterval(20)
+        while Date() < until {
+            if element("line").exists || element("readonly").exists { return }
+            let cell = element("bar.Input and keys")
+            if cell.exists {
+                if (cell.value as? String) != "on" { cell.tap() }
+                return
+            }
+            pause(0.5)
+        }
+    }
+
+    /// The input line, the deck brought first where it is away.
+    private func deckLine(file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
+        openDeck()
+        return wait("line", file: file, line: line)
+    }
+
     private func waitGone(_ id: String, _ seconds: TimeInterval = 10) -> Bool {
         let gone = NSPredicate(format: "exists == false")
         return XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: gone, object: element(id))], timeout: seconds) == .completed
@@ -173,7 +194,7 @@ final class FlowTests: XCTestCase {
         wait(shell).tap()
         XCTAssertTrue(waitValue("pane.content", contains: "git status"))
         shot("pane")
-        let line = wait("line")
+        let line = deckLine()
         line.tap()
         line.typeText("echo muxway")
         shot("typed")
@@ -211,10 +232,80 @@ final class FlowTests: XCTestCase {
     func testAReadOnlyPaneHasNoLine() {
         launch()
         wait("pane.build-box/ci/1.0").tap()
+        openDeck()
         _ = wait("readonly")
         XCTAssertFalse(element("line").exists)
         XCTAssertFalse(element("send").exists)
         XCTAssertFalse(element("key.Enter").exists)
+    }
+
+    // MARK: the folded screen (the owner's notes of 2026-12-08)
+
+    /// Compact width: the pane runs down to the bottom, the deck put away; the bar's keyboard
+    /// cell brings the line, the commands and the keys, and puts them away again.
+    func testCompactWidthPutsTheDeckAwayUntilTheKeyboardCellBringsIt() throws {
+        launch()
+        wait(shell).tap()
+        _ = wait("pane.content")
+        try XCTSkipIf(element(shell).isHittable, "regular width: the deck is out by default beside the list")
+        let cell = wait("bar.Input and keys")
+        XCTAssertEqual(cell.value as? String, "off")
+        XCTAssertFalse(element("line").exists, "the deck is out before it was asked for")
+        let window = app.windows.firstMatch.frame, body = element("pane.content").frame
+        XCTAssertGreaterThan(body.maxY, window.maxY - 90, "the pane does not run down to the bottom (\(body) in \(window))")
+        shot("compact-deck-away")
+        cell.tap()
+        XCTAssertTrue(wait("line").exists)
+        XCTAssertTrue(element("key.Up").exists)
+        XCTAssertGreaterThanOrEqual(element("key.Up").frame.width, element("key.C-c").frame.width - 1, "an arrow is narrower than ^C")
+        XCTAssertGreaterThanOrEqual(element("key.Up").frame.width, 44)
+        shot("compact-deck-out")
+        cell.tap()
+        XCTAssertTrue(waitGone("line"), "the keyboard cell did not put the deck away")
+    }
+
+    /// A tap on the pane's cursor row raises the keyboard and types straight into the pane; a
+    /// swipe down puts it away and ends direct typing.
+    func testATapOnTheCursorRowTypesStraightIntoThePane() {
+        launch(["-fixture", "demo", "-debugRegions", "YES"])
+        wait(shell).tap()
+        XCTAssertTrue(waitValue("pane.content", contains: "git status"))
+        wait("debug.cursorRow").tap()
+        XCTAssertTrue(wait("direct", 10).exists, "direct typing did not start")
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "no keyboard")
+        app.typeText("ls -la")
+        XCTAssertTrue(waitValue("pane.content", contains: "ls -la"))
+        shot("direct-typing")
+        app.windows.firstMatch.swipeDown()
+        XCTAssertTrue(waitGone("direct"), "a swipe down did not end direct typing")
+        XCTAssertFalse(app.keyboards.firstMatch.exists, "a swipe down left the keyboard up")
+    }
+
+    /// The line's keyboard goes when the pane outside the cursor's row is tapped.
+    func testATapOnThePaneOutsideTheLinePutsTheKeyboardAway() {
+        launch(["-fixture", "demo", "-debugRegions", "YES"])
+        wait(shell).tap()
+        XCTAssertTrue(waitValue("pane.content", contains: "git status"))
+        let line = deckLine()
+        line.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "no keyboard")
+        let body = element("pane.content")
+        body.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.05)).tap()
+        let gone = NSPredicate(format: "exists == false")
+        XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: gone, object: app.keyboards.firstMatch)], timeout: 10), .completed,
+                       "a tap on the pane left the keyboard up")
+        XCTAssertFalse(element("direct").exists, "a tap away from the cursor started direct typing")
+    }
+
+    /// Two tiles need the room of a regular width: the pane menu offers *Open beside* there only.
+    func testOpenBesideIsOfferedOnlyWhereTwoTilesFit() {
+        launch()
+        let row = wait(claude)
+        row.press(forDuration: 1.2)
+        XCTAssertTrue(app.buttons["Open"].waitForExistence(timeout: 10), "no pane menu")
+        let regular = app.windows.firstMatch.frame.width > 600
+        shot("pane-menu")
+        XCTAssertEqual(app.buttons["Open beside"].exists, regular, regular ? "regular width lost Open beside" : "compact width offers Open beside")
     }
 
     // MARK: what the app-drawn bars owe
@@ -246,7 +337,8 @@ final class FlowTests: XCTestCase {
         launch()
         wait(shell).tap()
         _ = wait("pane.content")
-        for id in ["bar.Panes", "bar.Inbox", "bar.Mail", "bar.Settings", "bar.Later", "bar.Next pane", "bar.Keys", "bar.More"] {
+        let keys = "bar.Input and keys"
+        for id in ["bar.Panes", "bar.Inbox", "bar.Mail", "bar.Settings", "bar.Later", "bar.Next pane", keys, "bar.More"] {
             let e = element(id)
             XCTAssertTrue(e.exists, id)
             XCTAssertFalse(e.label.isEmpty, id)
@@ -320,6 +412,7 @@ final class FlowTests: XCTestCase {
         element(shell).tap()
         _ = wait("pane.content")
         shot("pane-largest-text")
+        _ = deckLine()
         XCTAssertTrue(element("send").isHittable)
     }
 
@@ -596,7 +689,7 @@ final class FlowTests: XCTestCase {
         app.launch()
         wait(shell).tap()
         XCTAssertTrue(waitValue("pane.content", contains: "git status"))
-        let line = wait("line")
+        let line = deckLine()
         line.tap()
         line.typeText("echo half")
         shot("u3-1-closed-typed")
@@ -770,7 +863,7 @@ final class FlowTests: XCTestCase {
             for want in [startedLandscape, !startedLandscape] {
                 // An orientation the device does not take is not tested; the note says which were.
                 guard turn(landscape: want) else { continue }
-                _ = wait(screen == "list" ? claude : "line")
+                if screen == "list" { _ = wait(claude) } else { _ = deckLine() }
                 pause(1)
                 let (e, said) = edges()
                 // The list's rows where the list is on the screen: alone, or beside the pane.
@@ -872,14 +965,14 @@ final class FlowTests: XCTestCase {
     func testTheInputLineIsABoxThatSaysWhereToType() throws {
         for theme in ["amber", "green", "paper"] {
             launch(["-fixture", "demo", "-screen", "pane", "-theme", theme])
-            let box = wait("line.box"), line = wait("line")
+            let line = deckLine(), box = wait("line.box")
             XCTAssertGreaterThanOrEqual(box.frame.height, 44, "\(theme): the box is under 44 pt")
             XCTAssertGreaterThanOrEqual(line.frame.height, 44, "\(theme): the line is under 44 pt")
             XCTAssertTrue(box.frame.insetBy(dx: -1, dy: -1).contains(line.frame), "\(theme): the line \(line.frame) is not inside its box \(box.frame)")
             XCTAssertGreaterThan(box.frame.width, 120, "\(theme): the box is too narrow to type in")
             shot("line-\(theme)")
         }
-        let box = wait("line.box"), line = wait("line")
+        let line = deckLine(), box = wait("line.box")
         box.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)).withOffset(CGVector(dx: 6, dy: 0)).tap()
         let focused = NSPredicate(format: "hasKeyboardFocus == true")
         XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: focused, object: line)], timeout: 10), .completed,
@@ -917,7 +1010,7 @@ final class FlowTests: XCTestCase {
         XCTAssertTrue(waitState(20) { $0 == .runningForeground }, "the app did not come back to the front (\(app.state.rawValue))")
         XCTAssertTrue(waitValue("debug.follow", contains: "following"), "the app does not follow its hubs after coming back")
         XCTAssertTrue((element("debug.follow").value as? String)?.hasSuffix(process) == true, "the app was ended while it was away")
-        let line = wait("line")
+        let line = deckLine()
         line.tap()
         line.typeText("echo back")
         element("send").tap()
@@ -946,7 +1039,7 @@ final class FlowTests: XCTestCase {
         wait("pane.alice-laptop/work/0.0", 30).tap()
         _ = wait("pane.content")
         shot("hub-pane")
-        let line = wait("line")
+        let line = deckLine()
         line.tap()
         let word = "muxway-ui-\(Int.random(in: 1000...9999))"
         line.typeText("echo \(word)")
@@ -976,7 +1069,7 @@ final class FlowTests: XCTestCase {
             pause(6) // the tile measures itself and the host sizes the pane
             // The tile's header takes the focus (its body takes a tap only on its rows).
             a.coordinate(withNormalizedOffset: CGVector(dx: 0.25, dy: 0)).withOffset(CGVector(dx: 0, dy: 16)).tap()
-            let line = wait("line")
+            let line = deckLine()
             line.tap()
             // A tap that lands while the tile is still being sized is lost: asked once more.
             if (line.value(forKey: "hasKeyboardFocus") as? Bool) != true { pause(2); line.tap() }

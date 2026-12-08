@@ -1,10 +1,13 @@
 # A build for TestFlight
 
-What the repository does so that the owner can archive the app and upload it
-to TestFlight from Xcode, and what the owner does by hand. Nothing here signs,
-uploads or releases anything: an agent builds unsigned and reads the result,
-and the owner's Apple account, team, certificates and profiles never enter the
-repository, a script or a log.
+Two ways to TestFlight: by hand from Xcode (the owner's steps below), or
+by the pipeline: the last job of `.github/workflows/ci.yml`, which
+archives the app signed and uploads it for every pull request from a
+branch of this repository, every push to `main`, and by hand, **after
+the Linux and the macOS tests passed** (the owner's decision of
+2026-12-08). The owner's Apple account, team, keys and certificates
+never enter the repository or a log: by hand they stay in Xcode, and in
+the pipeline they are the repository's secrets.
 
 ```mermaid
 flowchart TD
@@ -29,7 +32,7 @@ One iOS app with everything inside it:
 | the watch app's widgets | `<your identifier>.watch.widgets` | `…/MuxwayWatch.app/PlugIns/MuxwayWatchWidgets.appex` |
 
 The packages are linked into the three binaries; there is no framework to
-sign. All three take their version (`MARKETING_VERSION`, 0.1.0) and build
+sign. All three take their version (`MARKETING_VERSION`, 0.1.1) and build
 number (`CURRENT_PROJECT_VERSION`) from `Config/Base.xcconfig`, so they are
 always equal, as App Store Connect requires.
 
@@ -76,6 +79,84 @@ always equal, as App Store Connect requires.
    internal group in TestFlight (the owner's own account is enough), and
    install it with the TestFlight app. The watch app is offered on the paired
    watch from the iPhone's Watch app.
+
+## From the pipeline
+
+`scripts/testflight.sh` does the work on GitHub's hosted macOS runner:
+it writes the owner's identifier, team and a build number into
+`Config/Local.xcconfig`, generates the project, archives with automatic
+signing authorised by an App Store Connect API key
+(`-allowProvisioningUpdates -authenticationKey…`), and exports with
+`destination` `upload`, so Xcode signs the upload with a cloud-managed
+distribution certificate and sends it to App Store Connect. The build is
+for internal testing only (`testFlightInternalTestingOnly`).
+
+```mermaid
+sequenceDiagram
+    participant G as GitHub (hosted macOS)
+    participant S as scripts/testflight.sh
+    participant X as xcodebuild
+    participant A as App Store Connect
+    G->>S: secrets as variables, build number
+    S->>S: key to a private temporary directory, Local.xcconfig
+    S->>X: archive, automatic signing, API key
+    X->>A: profiles for the three identifiers
+    S->>X: exportArchive, destination upload
+    X->>A: the signed build
+    S->>S: key, keychain and Local.xcconfig deleted
+```
+
+**The secrets**, in the repository's settings (Secrets and variables,
+Actions):
+
+| Secret | What |
+|---|---|
+| `ASC_KEY_ID` | the App Store Connect API key's id |
+| `ASC_ISSUER_ID` | the key's issuer id |
+| `ASC_KEY_P8` | the key itself: the `.p8` file's text, or base64 of it. A key with the *App Manager* role at least; *Admin* if Xcode has to register identifiers or the app group |
+| `APPLE_TEAM_ID` | the team |
+| `MUXWAY_BUNDLE_ID` | the app's identifier (the watch's and the widgets' follow from it) |
+| `SIGNING_CERT_P12`, `SIGNING_CERT_PASSWORD` | optional: an *Apple Development* certificate as base64 of a `.p12`, and its password. Without it Xcode makes a development certificate on each runner to sign the archive, and the account's limit of those can run out |
+
+**The build goes to a group by the pipeline.** A TestFlight group's
+automatic distribution takes only builds uploaded from Xcode's Organizer
+(the group's settings say *Automatic for Xcode Builds*), never one
+uploaded by `xcodebuild` on a runner, even for a group made with the box
+ticked (seen on 2026-12-08). So the job's last step,
+`scripts/testflight-group.py`, waits until App Store Connect has
+processed the build (up to forty minutes) and adds it to the internal
+group named by the repository variable `TESTFLIGHT_GROUP` (default
+`testers`, any case), through the App Store Connect API with the same
+key. It fails if there is no such group or the build does not process.
+It uses only Python's standard library and the system's `openssl` (the
+token is an ES256 JWT), writes the key to a private temporary file only
+while it signs, and prints no secret.
+
+**The build number is the workflow's run number**: TestFlight's
+`0.1.1 (43)` is run #43 of `ci`, which names its commit and its log.
+(Build 3 of 0.1.0 came from the first workflow, `testflight`, before the
+upload waited for the tests; the version was raised to 0.1.1 so that
+`ci`'s numbers could start again at 1.) The version stays what `Config/Base.xcconfig` says until it is
+raised there in a commit. App Store Connect takes only a higher build
+number for a version than its last: if builds were uploaded by hand
+with higher numbers, set the repository variable `MUXWAY_BUILD_BASE`,
+which is added to the run's number. The app record in App Store Connect (step 2 below) must exist
+first.
+
+**What keeps the secrets in:** a pull request from a fork never runs the
+job (and GitHub gives a fork's run no secret); `pull_request_target` is
+not used; the checkout keeps no token; nothing the job makes is kept as
+an artifact; the key is written under the runner's temporary directory
+with a private mode and deleted with the keychain and
+`Config/Local.xcconfig` however the script ends; xcodebuild's output
+goes to a file, and only its last lines are shown on a failure, with the
+team, identifier and key ids replaced (GitHub masks the secrets too).
+Without the secrets the job says so in its summary and passes.
+
+**Not verified:** the pipeline was written without a run: no secret was
+set when it was added, and the hosted runner's first signed archive and
+upload are still to be seen. Whether automatic signing on a fresh runner
+needs `SIGNING_CERT_P12` is the first thing that run will tell.
 
 ## What the app asks the system for
 

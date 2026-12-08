@@ -113,6 +113,7 @@ struct TerminalView: View {
                 ? (pane!.cursorX, pane!.cursorY) : nil
             let rows = cache.rows(state.content, cols: cols, size: drawSize, theme: theme, cursor: cursor, screenRows: screen)
             let cell = Term.cell(drawSize)
+            let cursorIndex = cursor.map { rows.count - screen + $0.y - 1 }
             ScrollView(.vertical) {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(rows.indices, id: \.self) { i in
@@ -120,6 +121,9 @@ struct TerminalView: View {
                             .lineLimit(1)
                             .fixedSize(horizontal: true, vertical: false)
                             .frame(height: cell.height, alignment: .leading)
+                            // For the UI tests alone (`-debugRegions YES`, a debug build): where the
+                            // cursor's row is, drawn as an element of its own below.
+                            .anchorPreference(key: CursorRowAnchor.self, value: .bounds) { DebugRegions.on && i == cursorIndex ? $0 : nil }
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -134,6 +138,8 @@ struct TerminalView: View {
             }
             .defaultScrollAnchor(.bottom)
             .scrollIndicators(.hidden)
+            // Dragging the rows down takes the keyboard down with them.
+            .scrollDismissesKeyboard(.interactively)
             .clipped()
             // The fit is asked for in whole points, from the size when it changes (onGeometryChange)
             // and from the cell size and the switch when those do. One onChange of all three, the
@@ -147,6 +153,20 @@ struct TerminalView: View {
             .accessibilityLabel("Pane content")
             .accessibilityValue(cache.plain.suffix(12).joined(separator: "\n"))
             .accessibilityIdentifier("pane.content")
+            // Outside the body's one element, which hides everything inside it from a test.
+            .overlayPreferenceValue(CursorRowAnchor.self) { anchor in
+                if let anchor {
+                    GeometryReader { p in
+                        let r = p[anchor]
+                        Color.clear
+                            .frame(width: max(r.width, 1), height: max(r.height, 1))
+                            .offset(x: r.minX, y: r.minY)
+                            .allowsHitTesting(false)
+                            .accessibilityElement()
+                            .accessibilityIdentifier("debug.cursorRow")
+                    }
+                }
+            }
         }
     }
 
@@ -165,4 +185,10 @@ struct TerminalView: View {
         let c = Term.cell(cellSize)
         onMeasure(Int((size.width - 2 * TerminalView.inset) / c.width), Int(size.height / c.height))
     }
+}
+
+/// The cursor's row in a pane's body, for the UI tests' `debug.cursorRow` alone.
+private struct CursorRowAnchor: PreferenceKey {
+    static let defaultValue: Anchor<CGRect>? = nil
+    static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) { value = value ?? nextValue() }
 }

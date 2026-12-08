@@ -72,6 +72,28 @@ watchOS has no third-party faces: these stand in for the Wear OS watch
 face. A face tints or inverts whatever it holds, so no state is told by
 colour alone.
 
+## Install
+
+The watch app and its widgets are built into the iPhone app: an archive
+carries `Muxway.app/Watch/MuxwayWatch.app` with the widgets inside it
+(see [testflight](testflight.md)). Once the iPhone app is installed,
+from Xcode or TestFlight, the watch app is offered on the paired watch
+in the iPhone's Watch app. Nothing is set up on the watch itself: it
+has no hub, no token and no settings of its own.
+
+## Settings
+
+On the iPhone, *Settings → watch*:
+
+| Setting | Meaning |
+|---|---|
+| the watch may answer and type | Off by default: the watch only reads. On, the gate lets answers, keys and lines from the watch through. |
+| ask Claude for brief answers from the watch | A line the watch sends to a Claude Code pane carries the wish for a brief answer, on a host that lists `brief`. On by default. |
+
+*show the pane's text in a notification*, under *attention*, also puts
+the notice's text on the watch's board; off, the board has the kind and
+the name only.
+
 ## Security
 
 - **The gate** (`WatchGate`, on the phone): every write needs the

@@ -35,8 +35,8 @@ struct SettingsSection: View {
             }
             .appBar("settings", title: "SETTINGS", active: model.section == .settings && path.isEmpty, actions: {
                 [
-                    BarAction(id: "add", title: "Add a hub", glyph: "+") { editing = HubForm() },
-                    BarAction(id: "scan", title: "Scan a connect code", glyph: "#") { scanning = true },
+                    BarAction(id: "add", title: "Add a hub", glyph: "+", icon: .add) { editing = HubForm() },
+                    BarAction(id: "scan", title: "Scan a connect code", glyph: "#", icon: .scan) { scanning = true },
                 ]
             })
         }
@@ -335,7 +335,7 @@ struct AdminPage: View {
         .background(theme.bg)
         .onAppear { if let conn { model.refreshAdmin(conn) } }
         .appBar("admin", title: "ADMIN", active: model.section == .settings, back: { dismiss() }, actions: {
-            [BarAction(id: "refresh", title: "Refresh", glyph: "<>") { if let conn { model.refreshAdmin(conn) } }]
+            [BarAction(id: "refresh", title: "Refresh", glyph: "<>", icon: .refresh) { if let conn { model.refreshAdmin(conn) } }]
         })
     }
 }

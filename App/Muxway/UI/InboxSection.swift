@@ -27,10 +27,10 @@ struct InboxSection: View {
             .background(theme.bg)
             .appBar("inbox", title: "INBOX", signature: "\(awake.count)", active: model.section == .inbox, actions: {
                 [
-                    BarAction(id: "oldest", title: "Open the oldest", glyph: "1", disabled: Inbox.oldest(rows) == nil) {
+                    BarAction(id: "oldest", title: "Open the oldest", glyph: "1", icon: .oldest, disabled: Inbox.oldest(rows) == nil) {
                         if let p = Inbox.oldest(rows) { model.openPane(p.key) }
                     },
-                    BarAction(id: "refresh", title: "Refresh", glyph: "<>") { model.refreshList() },
+                    BarAction(id: "refresh", title: "Refresh", glyph: "<>", icon: .refresh) { model.refreshList() },
                 ]
             })
         }
@@ -51,8 +51,7 @@ private struct InboxRow: View {
         let host = model.host(of: pane.key)
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
-                Text("[\(parked ? "☾" : (Lens.glyph(.waiting, kind) ?? "!"))]").font(Term.ui(13, bold: true))
-                    .foregroundStyle(hot ? theme.bright : theme.dim).accessibilityHidden(true)
+                StatusMark(status: parked ? .later : .waiting, kind: kind, size: 16)
                 Text(pane.place).font(Term.ui(12)).foregroundStyle(theme.dim).lineLimit(1).truncationMode(.head)
                 Spacer(minLength: 4)
                 Text(model.ago(a?.at ?? 0)).font(Term.ui(11)).foregroundStyle(theme.dim)
