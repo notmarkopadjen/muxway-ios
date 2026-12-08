@@ -23,7 +23,7 @@ a shell.
 
 **Get it:** there is no public download. The owner installs it through
 TestFlight, for their own team, from the pipeline in
-`.github/workflows/testflight.yml` (see
+`.github/workflows/ci.yml`, after the tests (see
 [testflight](docs/features/testflight.md)); anyone else builds it with
 their own Apple account, see [Install](#install).
 

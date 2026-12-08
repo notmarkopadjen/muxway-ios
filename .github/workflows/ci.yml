@@ -1,0 +1,131 @@
+name: ci
+
+# Every push to main and every pull request: the tests, then the upload to TestFlight, only when
+# every test passed (the owner's decision of 2026-12-08).
+#
+#   changes ─┬─ e2e (Linux: packages, model, end to end) ─┐
+#            └─ mac (macOS: the app built, UI tests)  ────┴─ testflight (signed, uploaded)
+#
+# e2e.yml and mac.yml are called, never given a secret: they hold none, as before. The upload
+# is the only job with secrets (docs/features/testflight.md). A change to documents alone runs
+# e2e and nothing else: mac reads no document, and nothing new would reach TestFlight.
+#
+# What keeps the secrets in: a pull request from a fork never runs the upload (the `if` below,
+# and GitHub gives a fork's run no secret anyway); the trigger that would run a fork with the
+# secrets is never used; the upload checks out without keeping the token and keeps no artifact
+# (the archive holds the owner's identifiers); scripts/testflight.sh writes the key to a private
+# temporary directory, deletes it, and shows only redacted lines of xcodebuild's output. Without
+# the secrets (a fork, or before the owner set them) the upload says so and passes.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    name: what changed
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      code: ${{ steps.diff.outputs.code }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # Anything but docs/, Markdown and the licence is code. By hand, or where the base cannot
+      # be found (a new branch pushed, history rewritten), everything counts as code.
+      - id: diff
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          code=true
+          if [ "$EVENT" != workflow_dispatch ] && [ -n "$BASE" ] && git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+            if ! git diff --name-only "$BASE" HEAD | grep -qvE '^(docs/|LICENSE$)|\.md$'; then code=false; fi
+          fi
+          echo "code=$code" >> "$GITHUB_OUTPUT"
+          echo "code changed: $code"
+
+  e2e:
+    needs: changes
+    uses: ./.github/workflows/e2e.yml
+    permissions:
+      contents: read
+      checks: write
+      issues: write
+
+  mac:
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    uses: ./.github/workflows/mac.yml
+
+  testflight:
+    name: testflight upload
+    needs: [e2e, mac]
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: xcode-27
+    timeout-minutes: 45
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        timeout-minutes: 5
+        with:
+          persist-credentials: false
+
+      - name: The secrets are there
+        id: ready
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          MUXWAY_BUNDLE_ID: ${{ secrets.MUXWAY_BUNDLE_ID }}
+        run: |
+          missing=""
+          for v in ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8 APPLE_TEAM_ID MUXWAY_BUNDLE_ID; do
+            [ -n "${!v}" ] || missing="$missing $v"
+          done
+          if [ -n "$missing" ]; then
+            echo "Not uploaded: the repository has no secret$missing (docs/features/testflight.md)" >> "$GITHUB_STEP_SUMMARY"
+            echo "ok=no" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=yes" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: XcodeGen, from the cache
+        if: steps.ready.outputs.ok == 'yes'
+        timeout-minutes: 5
+        uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: tools/XcodeGen
+          key: xcodegen-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/xcodegen.sh') }}
+
+      - name: Archive, sign and upload
+        if: steps.ready.outputs.ok == 'yes'
+        timeout-minutes: 35
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          MUXWAY_BUNDLE_ID: ${{ secrets.MUXWAY_BUNDLE_ID }}
+          SIGNING_CERT_P12: ${{ secrets.SIGNING_CERT_P12 }}
+          SIGNING_CERT_PASSWORD: ${{ secrets.SIGNING_CERT_PASSWORD }}
+          # The build number is the ci workflow's run number, so TestFlight's `0.1.0 (43)` is
+          # run #43 of ci (the owner's choice of 2026-12-08); the version stays as
+          # Config/Base.xcconfig has it. Each upload of a version needs a higher number than the
+          # last: the repository variable MUXWAY_BUILD_BASE is added to lift it past earlier ones.
+          BUILD_BASE: ${{ vars.MUXWAY_BUILD_BASE || '0' }}
+        run: |
+          BUILD_NUMBER=$(( BUILD_BASE + GITHUB_RUN_NUMBER )) scripts/testflight.sh
+          echo "Uploaded build $(( BUILD_BASE + GITHUB_RUN_NUMBER )) to App Store Connect for TestFlight." >> "$GITHUB_STEP_SUMMARY"

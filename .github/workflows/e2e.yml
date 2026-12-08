@@ -4,10 +4,11 @@ name: e2e
 # pinned Swift container, against a hub built from the core. Nothing here runs on a Mac: the
 # app, the watch app and the UI tests are built and run on the owner's Mac over SSH, never
 # through GitHub (AGENTS.md section 6). The workflow holds no secret and names no runner but GitHub's own.
+#
+# Started by .github/workflows/ci.yml (for every push to main and every pull request), which
+# uploads to TestFlight only after this and the mac workflow passed; by hand as well.
 on:
-  push:
-    branches: [main]
-  pull_request:
+  workflow_call:
   workflow_dispatch:
 
 permissions:

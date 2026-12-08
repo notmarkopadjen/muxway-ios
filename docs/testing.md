@@ -135,10 +135,21 @@ Mac's output is never posted unread.
 
 ## CI
 
-Two test workflows, both on GitHub's own runners, for every push to
-`main` and every pull request. Neither holds a secret, and neither names
-a runner of the owner's (the third workflow, `testflight.yml`, holds the
-owner's signing secrets and tests nothing; see below). Every step has its own time limit.
+One workflow, `.github/workflows/ci.yml`, for every push to `main` and
+every pull request, on GitHub's own runners. It calls the two test
+workflows side by side and uploads to TestFlight only when both passed:
+
+```mermaid
+flowchart LR
+    C[changes: code or documents alone?] --> E[e2e.yml: Linux]
+    C -->|code| M[mac.yml: macOS, iphone and duo]
+    E --> T[testflight upload: signed, the owner's secrets]
+    M --> T
+```
+
+The test workflows hold no secret and name no runner of the owner's; the
+upload is the only job with secrets (see below). Every step has its own
+time limit.
 
 - **`.github/workflows/e2e.yml`** (Linux) runs `scripts/e2e.sh`: the
   packages' unit, model and end-to-end tests in the pinned Swift
@@ -161,19 +172,13 @@ owner's signing secrets and tests nothing; see below). Every step has its own ti
   results, logs, screenshots) for 30 days. A newer push cancels a run
   it supersedes; the two jobs of one run never cancel each other.
 
-**A change to documents alone does not start `mac`** (`paths-ignore`:
-`docs/**`, any `*.md`, `LICENSE`): nothing it builds or runs reads
-them. `e2e` still runs on every change (it takes three minutes). On a
-pull request GitHub applies the filter to the pull request's whole
-difference from its base, not to the last push: a pull request that
-changes code keeps starting `mac` at every push, a documents commit
-among them (seen on this client's first pull request, at `e22d583`);
-only one that changes documents and nothing else starts none. The
-trap: if `mac (iphone)` and `mac (duo)` are ever made required checks
-of the branch, a pull request that changes documents alone waits for
-checks that never report. Then either the requirement names `e2e`
-alone, or the filter moves from the workflow's trigger into its jobs,
-so that the workflow starts and its jobs report as skipped.
+**A change to documents alone skips `mac` and the upload**: `ci`'s
+first job, *what changed*, compares the pull request with its base (a
+push with the commit before it) and calls `mac` only when something
+other than `docs/`, Markdown or the licence changed; nothing it builds
+or runs reads them, and nothing new would reach TestFlight. `e2e` runs on
+every change (it takes three minutes). The skipped jobs report as
+skipped, so a required check never waits for one that does not come.
 
 The hosted simulators are several times slower than a Mac on a desk.
 The job boots each one twice and launches the app once before the
@@ -230,9 +235,9 @@ loopback port). It cannot set iPhone Duo's hinge (Xcode 27.2), so the
 open and part-folded Duo never run there. Nothing is signed in the two
 test workflows.
 
-`.github/workflows/testflight.yml`, added for the owner's TestFlight
-builds, is not a test workflow and is not part of the gate: what it
-does and what it holds is in [features/testflight.md](features/testflight.md).
+The upload, `ci`'s last job, runs after `e2e` and `mac` passed, never for
+a fork's pull request: what it does and what it holds is in
+[features/testflight.md](features/testflight.md).
 
 ## iPhone Duo's poses
 

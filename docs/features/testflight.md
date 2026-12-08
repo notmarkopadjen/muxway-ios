@@ -1,9 +1,10 @@
 # A build for TestFlight
 
 Two ways to TestFlight: by hand from Xcode (the owner's steps below), or
-by the pipeline, `.github/workflows/testflight.yml`, which archives the
-app signed and uploads it for every pull request from a branch of this
-repository, every push to `main`, and by hand (the owner's decision of
+by the pipeline: the last job of `.github/workflows/ci.yml`, which
+archives the app signed and uploads it for every pull request from a
+branch of this repository, every push to `main`, and by hand, **after
+the Linux and the macOS tests passed** (the owner's decision of
 2026-12-08). The owner's Apple account, team, keys and certificates
 never enter the repository or a log: by hand they stay in Xcode, and in
 the pipeline they are the repository's secrets.
@@ -31,7 +32,7 @@ One iOS app with everything inside it:
 | the watch app's widgets | `<your identifier>.watch.widgets` | `…/MuxwayWatch.app/PlugIns/MuxwayWatchWidgets.appex` |
 
 The packages are linked into the three binaries; there is no framework to
-sign. All three take their version (`MARKETING_VERSION`, 0.1.0) and build
+sign. All three take their version (`MARKETING_VERSION`, 0.1.1) and build
 number (`CURRENT_PROJECT_VERSION`) from `Config/Base.xcconfig`, so they are
 always equal, as App Store Connect requires.
 
@@ -118,8 +119,10 @@ Actions):
 | `SIGNING_CERT_P12`, `SIGNING_CERT_PASSWORD` | optional: an *Apple Development* certificate as base64 of a `.p12`, and its password. Without it Xcode makes a development certificate on each runner to sign the archive, and the account's limit of those can run out |
 
 **The build number is the workflow's run number**: TestFlight's
-`0.1.0 (43)` is run #43 of `testflight`, which names its commit and its
-log. The version stays what `Config/Base.xcconfig` says until it is
+`0.1.1 (43)` is run #43 of `ci`, which names its commit and its log.
+(Build 3 of 0.1.0 came from the first workflow, `testflight`, before the
+upload waited for the tests; the version was raised to 0.1.1 so that
+`ci`'s numbers could start again at 1.) The version stays what `Config/Base.xcconfig` says until it is
 raised there in a commit. App Store Connect takes only a higher build
 number for a version than its last: if builds were uploaded by hand
 with higher numbers, set the repository variable `MUXWAY_BUILD_BASE`,

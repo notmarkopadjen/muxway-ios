@@ -81,7 +81,7 @@ For this client in particular:
 - No signing material ever enters the repository or a workflow's log:
   no certificate, profile, team id or key. Signing is the owner's, with
   the owner's own account: by hand in Xcode, or by the one workflow that
-  uploads to TestFlight (`.github/workflows/testflight.yml`, the owner's
+  uploads to TestFlight (`.github/workflows/ci.yml`, after the tests, the owner's
   decision of 2026-12-08), which reads the owner's App Store Connect key,
   team and identifier from the repository's secrets, never runs for a
   fork, keeps no artifact and shows only redacted lines of its build.

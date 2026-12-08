@@ -74,7 +74,7 @@ typing directly, the full keyboard board.
   and `SectionCell` carry one.
 - **Sidebar button**: `.toolbar(removing: .sidebarToggle)` on both
   columns, the detail column's navigation bar hidden where it is made.
-- **TestFlight**: `.github/workflows/testflight.yml` and
+- **TestFlight**: `.github/workflows/ci.yml`, after the tests and
   `scripts/testflight.sh` (docs/features/testflight.md).
 
 ```mermaid
@@ -130,6 +130,11 @@ the protocol since version 1 and already in `Api`.
     repository ever takes collaborators, move the secrets into an
     environment with required reviewers.
 - No new dependency.
+
+- **The upload waits for the tests** (the owner, the same day, on seeing
+  a build uploaded while the Mac's tests still ran): `ci.yml` calls
+  `e2e.yml` and `mac.yml` and uploads only when both passed. The test
+  workflows are called without secrets.
 
 ## 5. Privacy check
 
