@@ -905,15 +905,11 @@ final class FlowTests: XCTestCase {
         let process = (element("debug.follow").value as? String)?.components(separatedBy: ", ").last ?? ""
         XCTAssertTrue(process.hasPrefix("process "), "debug.follow names no process")
         XCUIDevice.shared.press(.home)
-        let left = NSPredicate(format: "state != %d", XCUIApplication.State.runningForeground.rawValue)
-        XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: left, object: app)], timeout: 20), .completed,
-                       "the app did not leave the front")
+        XCTAssertTrue(waitState(20) { $0 != .runningForeground }, "the app did not leave the front (\(app.state.rawValue))")
         // Longer than the grace: the expiration handler runs while the app is away.
         pause(40)
         app.activate()
-        let back = NSPredicate(format: "state == %d", XCUIApplication.State.runningForeground.rawValue)
-        XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: back, object: app)], timeout: 20), .completed,
-                       "the app did not come back to the front")
+        XCTAssertTrue(waitState(20) { $0 == .runningForeground }, "the app did not come back to the front (\(app.state.rawValue))")
         XCTAssertTrue(waitValue("debug.follow", contains: "following"), "the app does not follow its hubs after coming back")
         XCTAssertTrue((element("debug.follow").value as? String)?.hasSuffix(process) == true, "the app was ended while it was away")
         let line = wait("line")
@@ -922,6 +918,16 @@ final class FlowTests: XCTestCase {
         element("send").tap()
         XCTAssertTrue(waitValue("pane.content", contains: "echo back"))
         shot("back-after-grace")
+    }
+
+    /// The app's state asked once a second until `ok` holds: a predicate expectation on `state`
+    /// timed out on the folded Duo after the home button (2026-12-08).
+    private func waitState(_ seconds: Int, _ ok: (XCUIApplication.State) -> Bool) -> Bool {
+        for _ in 0..<seconds {
+            if ok(app.state) { return true }
+            pause(1)
+        }
+        return ok(app.state)
     }
 
     // MARK: against a throwaway hub
