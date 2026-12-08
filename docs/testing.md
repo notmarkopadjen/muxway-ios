@@ -195,14 +195,14 @@ round there has a hub and keeps no system log.
 
 **The app's console.** Each configuration keeps the app's own console
 from the moment its tests began (`logs/console-<configuration>.log`,
-the four simulators and the two poses alike) and counts in it the two
+the iPhone, the folded Duo and the two poses alike) and counts in it the two
 faults the owner's first run on a device showed in Xcode's console on
 2026-12-08: SwiftUI's "onChange(of: …) action tried to update multiple
 times per frame", a layout feedback loop, and UIKit's "Background task
 still not ended after expiration handlers were called", which comes
 before iOS ends the app, together with the warning before it, that the
-app's own task `muxway.follow` "was created over 30 seconds ago". Either one, or a console that was not
-captured, fails the configuration's check
+app's own task `muxway.follow` "was created over 30 seconds ago".
+Either one, or a console that was not captured, fails the configuration's check
 `s18_noLayoutLoopOrOpenBackgroundTaskInTheConsole_<configuration>`
 (`mac.RunChecks`, a result like any test, on the hosted runner too);
 `logs/console-check-<configuration>.txt` has the counts, the loops by
