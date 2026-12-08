@@ -37,6 +37,17 @@ struct RootView: View {
             }
         }
         .overlay(alignment: .top) { NoticeBar() }
+        .overlay(alignment: .topLeading) {
+            // For the UI tests alone (`-debugRegions YES`, a debug build): whether the hubs are
+            // followed now, so a test can leave the app, come back and see it follow again.
+            if DebugRegions.on {
+                Color.clear.frame(width: 1, height: 1)
+                    .allowsHitTesting(false)
+                    .accessibilityElement()
+                    .accessibilityIdentifier("debug.follow")
+                    .accessibilityValue(model.following ? "following" : "stopped")
+            }
+        }
         .overlay { if covered { Cover() } }
         .environment(\.theme, theme)
         .environmentObject(chrome)

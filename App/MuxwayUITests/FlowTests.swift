@@ -889,6 +889,37 @@ final class FlowTests: XCTestCase {
         shot("line-typing")
     }
 
+    /// The owner's device: "Background task still not ended after expiration handlers were
+    /// called … taskName = muxway.follow … This app will likely be terminated by the system"
+    /// (Xcode's console, 2026-12-08). The app is left for longer than the time iOS grants it (about
+    /// 30 s), so the task's expiration handler runs, and brought back: it is still there, follows
+    /// its hubs again and reads and types into the pane. The run's console check (s18) fails the
+    /// configuration if UIKit said the task was still open.
+    func testLeavingTheAppForLongerThanItsGraceAndComingBackStillFollows() {
+        launch(["-fixture", "demo", "-screen", "pane", "-debugRegions", "YES"])
+        _ = wait("pane.content")
+        XCTAssertTrue(waitValue("debug.follow", contains: "following"), "the app does not follow its hubs")
+        let pid = app.processIdentifier
+        XCUIDevice.shared.press(.home)
+        let left = NSPredicate(format: "state != %d", XCUIApplication.State.runningForeground.rawValue)
+        XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: left, object: app)], timeout: 20), .completed,
+                       "the app did not leave the front")
+        // Longer than the grace: the expiration handler runs while the app is away.
+        pause(40)
+        app.activate()
+        let back = NSPredicate(format: "state == %d", XCUIApplication.State.runningForeground.rawValue)
+        XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: back, object: app)], timeout: 20), .completed,
+                       "the app did not come back to the front")
+        XCTAssertEqual(app.processIdentifier, pid, "the app was ended while it was away")
+        XCTAssertTrue(waitValue("debug.follow", contains: "following"), "the app does not follow its hubs after coming back")
+        let line = wait("line")
+        line.tap()
+        line.typeText("echo back")
+        element("send").tap()
+        XCTAssertTrue(waitValue("pane.content", contains: "echo back"))
+        shot("back-after-grace")
+    }
+
     // MARK: against a throwaway hub
 
     func testReadingAndTypingAgainstTheThrowawayHub() throws {
