@@ -1,10 +1,12 @@
 # A build for TestFlight
 
-What the repository does so that the owner can archive the app and upload it
-to TestFlight from Xcode, and what the owner does by hand. Nothing here signs,
-uploads or releases anything: an agent builds unsigned and reads the result,
-and the owner's Apple account, team, certificates and profiles never enter the
-repository, a script or a log.
+Two ways to TestFlight: by hand from Xcode (the owner's steps below), or
+by the pipeline, `.github/workflows/testflight.yml`, which archives the
+app signed and uploads it for every pull request from a branch of this
+repository, every push to `main`, and by hand (the owner's decision of
+2026-12-08). The owner's Apple account, team, keys and certificates
+never enter the repository or a log: by hand they stay in Xcode, and in
+the pipeline they are the repository's secrets.
 
 ```mermaid
 flowchart TD
@@ -76,6 +78,64 @@ always equal, as App Store Connect requires.
    internal group in TestFlight (the owner's own account is enough), and
    install it with the TestFlight app. The watch app is offered on the paired
    watch from the iPhone's Watch app.
+
+## From the pipeline
+
+`scripts/testflight.sh` does the work on GitHub's hosted macOS runner:
+it writes the owner's identifier, team and a build number into
+`Config/Local.xcconfig`, generates the project, archives with automatic
+signing authorised by an App Store Connect API key
+(`-allowProvisioningUpdates -authenticationKey…`), and exports with
+`destination` `upload`, so Xcode signs the upload with a cloud-managed
+distribution certificate and sends it to App Store Connect. The build is
+for internal testing only (`testFlightInternalTestingOnly`).
+
+```mermaid
+sequenceDiagram
+    participant G as GitHub (hosted macOS)
+    participant S as scripts/testflight.sh
+    participant X as xcodebuild
+    participant A as App Store Connect
+    G->>S: secrets as variables, build number
+    S->>S: key to a private temporary directory, Local.xcconfig
+    S->>X: archive, automatic signing, API key
+    X->>A: profiles for the three identifiers
+    S->>X: exportArchive, destination upload
+    X->>A: the signed build
+    S->>S: key, keychain and Local.xcconfig deleted
+```
+
+**The secrets**, in the repository's settings (Secrets and variables,
+Actions):
+
+| Secret | What |
+|---|---|
+| `ASC_KEY_ID` | the App Store Connect API key's id |
+| `ASC_ISSUER_ID` | the key's issuer id |
+| `ASC_KEY_P8` | the key itself: the `.p8` file's text, or base64 of it. A key with the *App Manager* role at least; *Admin* if Xcode has to register identifiers or the app group |
+| `APPLE_TEAM_ID` | the team |
+| `MUXWAY_BUNDLE_ID` | the app's identifier (the watch's and the widgets' follow from it) |
+| `SIGNING_CERT_P12`, `SIGNING_CERT_PASSWORD` | optional: an *Apple Development* certificate as base64 of a `.p12`, and its password. Without it Xcode makes a development certificate on each runner to sign the archive, and the account's limit of those can run out |
+
+The repository variable `MUXWAY_BUILD_BASE` (default 1000) is added to
+the run's number for the build number: raise it past any build uploaded
+by hand. The app record in App Store Connect (step 2 below) must exist
+first.
+
+**What keeps the secrets in:** a pull request from a fork never runs the
+job (and GitHub gives a fork's run no secret); `pull_request_target` is
+not used; the checkout keeps no token; nothing the job makes is kept as
+an artifact; the key is written under the runner's temporary directory
+with a private mode and deleted with the keychain and
+`Config/Local.xcconfig` however the script ends; xcodebuild's output
+goes to a file, and only its last lines are shown on a failure, with the
+team, identifier and key ids replaced (GitHub masks the secrets too).
+Without the secrets the job says so in its summary and passes.
+
+**Not verified:** the pipeline was written without a run: no secret was
+set when it was added, and the hosted runner's first signed archive and
+upload are still to be seen. Whether automatic signing on a fresh runner
+needs `SIGNING_CERT_P12` is the first thing that run will tell.
 
 ## What the app asks the system for
 

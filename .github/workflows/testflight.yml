@@ -1,0 +1,87 @@
+name: testflight
+
+# The app, signed and uploaded to App Store Connect for TestFlight: for every pull request from
+# a branch of this repository, every push to main, and by hand. The owner's decision of
+# 2026-12-08 (docs/plans/2026-12-08-duo-cover-polish.md, section 4): the one workflow that holds
+# secrets. scripts/testflight.sh does the work and docs/features/testflight.md names the secrets.
+#
+# What keeps the secrets in: a pull request from a fork never runs this job (the `if` below, and
+# GitHub gives a fork's run no secret anyway); `pull_request_target` is never used; the job
+# checks out without keeping the token; nothing it makes is kept as an artifact (the archive
+# holds the owner's identifiers); the script writes the key to a private temporary directory and
+# deletes it, and shows only redacted lines of xcodebuild's output. Without the secrets (a fork,
+# or before the owner set them) the job says so and passes.
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['docs/**', '**/*.md', 'LICENSE']
+  pull_request:
+    paths-ignore: ['docs/**', '**/*.md', 'LICENSE']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: testflight-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  upload:
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: xcode-27
+    timeout-minutes: 45
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        timeout-minutes: 5
+        with:
+          persist-credentials: false
+
+      - name: The secrets are there
+        id: ready
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          MUXWAY_BUNDLE_ID: ${{ secrets.MUXWAY_BUNDLE_ID }}
+        run: |
+          missing=""
+          for v in ASC_KEY_ID ASC_ISSUER_ID ASC_KEY_P8 APPLE_TEAM_ID MUXWAY_BUNDLE_ID; do
+            [ -n "${!v}" ] || missing="$missing $v"
+          done
+          if [ -n "$missing" ]; then
+            echo "Not uploaded: the repository has no secret$missing (docs/features/testflight.md)" >> "$GITHUB_STEP_SUMMARY"
+            echo "ok=no" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=yes" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: XcodeGen, from the cache
+        if: steps.ready.outputs.ok == 'yes'
+        timeout-minutes: 5
+        uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: tools/XcodeGen
+          key: xcodegen-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/xcodegen.sh') }}
+
+      - name: Archive, sign and upload
+        if: steps.ready.outputs.ok == 'yes'
+        timeout-minutes: 35
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          MUXWAY_BUNDLE_ID: ${{ secrets.MUXWAY_BUNDLE_ID }}
+          SIGNING_CERT_P12: ${{ secrets.SIGNING_CERT_P12 }}
+          SIGNING_CERT_PASSWORD: ${{ secrets.SIGNING_CERT_PASSWORD }}
+          # Each upload of a version needs a build number higher than the last: the run's number,
+          # above a base the owner may raise (the repository variable MUXWAY_BUILD_BASE) past
+          # the builds uploaded by hand before.
+          BUILD_BASE: ${{ vars.MUXWAY_BUILD_BASE || '1000' }}
+        run: |
+          BUILD_NUMBER=$(( BUILD_BASE + GITHUB_RUN_NUMBER )) scripts/testflight.sh
+          echo "Uploaded build $(( BUILD_BASE + GITHUB_RUN_NUMBER )) to App Store Connect for TestFlight." >> "$GITHUB_STEP_SUMMARY"

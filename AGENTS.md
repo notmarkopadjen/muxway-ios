@@ -79,8 +79,12 @@ For this client in particular:
   preferences, a file, a log, a widget's timeline, a notification or
   iCloud.
 - No signing material ever enters the repository or a workflow's log:
-  no certificate, profile, team id or key. Signing is the owner's, done
-  with the owner's own account outside the repository.
+  no certificate, profile, team id or key. Signing is the owner's, with
+  the owner's own account: by hand in Xcode, or by the one workflow that
+  uploads to TestFlight (`.github/workflows/testflight.yml`, the owner's
+  decision of 2026-12-08), which reads the owner's App Store Connect key,
+  team and identifier from the repository's secrets, never runs for a
+  fork, keeps no artifact and shows only redacted lines of its build.
 - A write that starts outside the app (a notification's action, the
   watch, a widget, a link) is checked again against the last listing
   before anything leaves the phone, and the watch writes only where the
@@ -207,10 +211,14 @@ limits; and that no secret appears in any response or log.
   only simulators of its own and deletes them, builds unsigned, and
   never touches a signing identity. No self-hosted runner is ever
   registered for this repository: it is public and the Mac is personal.
-  Workflows run on GitHub's own runners only and hold no secret: a
-  Linux one for the packages and the end-to-end suite, and a hosted
-  macOS one that builds the app unsigned and runs the simulator tests
-  (added on 2026-12-07, see the plan's 2.8).
+  Workflows run on GitHub's own runners only: a Linux one for the
+  packages and the end-to-end suite, and a hosted macOS one that builds
+  the app unsigned and runs the simulator tests (added on 2026-12-07,
+  see the plan's 2.8); these two hold no secret. The third, on a hosted
+  macOS runner too, archives the app signed and uploads it to TestFlight
+  with the owner's secrets (added on 2026-12-08, see
+  `docs/plans/2026-12-08-duo-cover-polish.md` and
+  `docs/features/testflight.md`); no other workflow is given a secret.
 
 ## 7. This repository
 

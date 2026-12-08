@@ -17,6 +17,16 @@ mechanics.
 | iPhone Duo open and part-folded | the owner's Mac only (in every round that reaches it), with Xcode 27.3 beta | the same `FlowTests` in the `duo-open` and `duo-half` configurations: the test sets the hinge itself (`XCUIDevice.shared.hinge`) |
 | What only a device has | the owner's iPhone Duo and Apple Watch | by hand: see *Not covered by any run* |
 
+## The suites
+
+| Suite | Where | What |
+|---|---|---|
+| unit | Linux and macOS | `Packages/MuxwayProtocol/Tests/MuxwayProtocolTests`: one class per rule, the Android client's cases ported: `Input`, `HubUrl`, `Setup` and `ConnectQr` (the connect code), `Hubs`, `Keys`, `Json` (hostile answers), `Api` against a server that misbehaves (`TinyServer`: no redirect followed, bodies capped, the token in the header only), `Ansi`, `Lens`, `ClaudeLens`, `Board`, `Inbox`, `Feed`, `MailRows`, `Groups`, `Colours`, `Shares`, `Desk`, `Tiles`, `WindowLayout`, `TileLayout` (the fold), `Follow`, `Beside`, `AddMenu`, `Chords`, `Keyboard`, `Commands`, `WatchGate`, `Wire`, `Theme` (every pair of text and background at 4.5:1), and the rules no screen calls yet (`Names`, `Suggest`, `Complete`, `Files`, `Links`, `Markdown`, `Code`, `Changes`, `Wheel`, `Clip`, `Speech`) |
+| model | Linux and macOS | `MuxwayClientTests`: `ModelTests` (the app's model against `FixtureHub`: listing, opening, typing, tiles, the fit, answers from outside, the token never in the preferences), `RulesTests` (notices, the inbox, choices), `GraceTests` (the background task after the app is left) |
+| end-to-end | Linux, in the container | `E2ETests`: the protocol layer against a real hub, agent and tmux; the security tests (`testS…`) first, the features (`testF…`) after, and `testZ99_noSecretInAnyLogOfTheRun` last |
+| app unit | the Mac, an iPhone simulator | `VaultTests`: the Keychain item's attributes (this device only, never synchronised) |
+| UI | the Mac, simulators | `FlowTests`: connect, list, open, type, back, the sections, the inbox and a question's answers, a read-only pane, tiles and zoom, full screen, the compact deck and direct typing, the bars' labels and sizes, the accessibility audit, the largest text size, the safe area, the grace after leaving, iPhone Duo's poses, two tests against the throwaway hub; a screenshot per step |
+
 ## The gate, and the Mac
 
 The owner's rule, decided 2026-12-07:
@@ -125,9 +135,10 @@ Mac's output is never posted unread.
 
 ## CI
 
-Two workflows, both on GitHub's own runners, for every push to `main`
-and every pull request. Neither holds a secret, and neither names a
-runner of the owner's. Every step has its own time limit.
+Two test workflows, both on GitHub's own runners, for every push to
+`main` and every pull request. Neither holds a secret, and neither names
+a runner of the owner's (the third workflow, `testflight.yml`, holds the
+owner's signing secrets and tests nothing; see below). Every step has its own time limit.
 
 - **`.github/workflows/e2e.yml`** (Linux) runs `scripts/e2e.sh`: the
   packages' unit, model and end-to-end tests in the pinned Swift
@@ -216,8 +227,12 @@ no tmux and the job installs nothing unpinned, so they are skipped
 there. The hub is covered end to end by the Linux job, and those UI
 tests by a round on the owner's Mac (`scripts/mac-run.sh`, through a forwarded
 loopback port). It cannot set iPhone Duo's hinge (Xcode 27.2), so the
-open and part-folded Duo never run there. Nothing is signed anywhere in
-CI.
+open and part-folded Duo never run there. Nothing is signed in the two
+test workflows.
+
+`.github/workflows/testflight.yml`, added for the owner's TestFlight
+builds, is not a test workflow and is not part of the gate: what it
+does and what it holds is in [features/testflight.md](features/testflight.md).
 
 ## iPhone Duo's poses
 
@@ -284,3 +299,18 @@ notification on a Lock Screen and on the wrist, the background
 refresh's timing, a paired real watch, double tap, a complication on a
 real face, the Smart Stack, the camera's scanner, a real device,
 signing, and VoiceOver by ear.
+
+## The suite's contract
+
+Each muxway repository provides `scripts/e2e.sh`. It builds the
+throwaway test environment, runs the suite, writes one run directory
+under `test-runs/` with at least `summary.md` and `results.xml`
+(JUnit), and exits non-zero if any test failed. This one adds the
+secret and privacy checks of every file of the run, and a Mac half that
+is skipped with a warning, never silently.
+
+Considered and not used: a self-hosted runner on the owner's Mac (the
+repository is public and the Mac is personal: AGENTS.md section 6), an
+Allure report on GitHub Pages, and committing runs to the repository
+(logs and screenshots would risk leaking private data into permanent
+history).
