@@ -1246,6 +1246,31 @@ longer kept in a run that has a hub.
 Open: part-folded, the app now and then does not come to rest for
 XCUITest (60 s lost each time, no test failed; `docs/features/duo.md`).
 
+**After the owner's first run on a device** (review items 12 to 14),
+the round by `scripts/e2e.sh` with the owner's Mac, run
+`20261208-002404`, 2026-12-08, at `3c6ef4d`: **passed**, 998 tests, 0
+failed, 97 skipped, in 54 minutes; the secret, privacy and
+`Config/Local.xcconfig` checks (s14, s16, s17) clean.
+
+| Where | Tests | Failed | Skipped |
+|---|---|---|---|
+| Linux: the packages, end to end | 440 | 0 | 1 |
+| macOS: the packages | 440 | 0 | 72 |
+| iPhone 18 Pro, iOS 27.2 | 31 | 0 | 8 |
+| iPhone Duo folded, iOS 27.2 | 28 | 0 | 8 |
+| iPhone Duo open (`duo-open`) | 28 | 0 | 4 |
+| iPhone Duo part-folded (`duo-half`) | 28 | 0 | 4 |
+| The run's checks | 3 | 0 | 0 |
+
+The edge test ran both ways up on the iPhone and the open and
+part-folded Duo; the folded Duo's outer display took portrait only.
+The rounds before it found, and the fixes answer: the list's rows
+scrolling under the home indicator on the open Duo, the side column's
+first cell 1.5 pt into the status area on the folded Duo, the top row
+overflowing on the iPhone in portrait (the title now gives way), an
+answer's target 2 pt over the body in a wide tile, and the owner's team
+in two build logs (manual signing and the placeholder team since).
+
 The skips are by design (pose tests outside a pose, the hinge proof,
 the two back tests in regular width, u3 outside `duo-open`, the
 fold-coordinates test where no division is reported). The packages on
