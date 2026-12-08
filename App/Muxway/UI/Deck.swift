@@ -23,10 +23,7 @@ struct Deck: View {
             if writable {
                 if showKeys, let pane, let row = MuxwayProtocol.Commands.forPane(pane, recent: model.recent) { CommandRow(key: key, commands: row.commands) }
                 HStack(alignment: .bottom, spacing: 6) {
-                    Text(">").font(Term.ui(14, bold: true)).foregroundStyle(theme.ink).padding(.bottom, 12).accessibilityHidden(true)
-                    LineField(text: $model.line, editing: $typing, size: 14, ink: UIColor(theme.ink), dark: theme.tokens.dark) { send(key) }
-                        .frame(minHeight: 44)
-                        .accessibilityIdentifier("line")
+                    LineBox(text: $model.line, editing: $typing) { send(key) }
                     Menu {
                         Toggle("Type without Enter", isOn: $typeOnly)
                         Button("Paste") { if let s = UIPasteboard.general.string { model.line += Input.typed(s) } }
@@ -165,6 +162,46 @@ struct CommandRow: View {
     }
 }
 
+/// The input line as a field that reads as one: a box in the theme's ink (doubled while it has
+/// the keyboard), the prompt inside it, and while it is empty and idle a block cursor and a dim
+/// `type here`. The whole box is the field's to press, never under 44 pt.
+struct LineBox: View {
+    @Binding var text: String
+    @Binding var editing: Bool
+    let onSend: () -> Void
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        HStack(alignment: .bottom, spacing: 6) {
+            Text(">").font(Term.ui(14, bold: true)).foregroundStyle(theme.ink).padding(.bottom, 12).accessibilityHidden(true)
+            LineField(text: $text, editing: $editing, size: 14, ink: UIColor(theme.ink), dark: theme.tokens.dark, onSend: onSend)
+                .frame(minHeight: 44)
+                .overlay(alignment: .topLeading) {
+                    if text.isEmpty && !editing {
+                        HStack(spacing: 0) {
+                            Text("█").foregroundStyle(theme.ink)
+                            Text(" type here").foregroundStyle(theme.dim)
+                        }
+                        .font(Term.ui(14))
+                        .padding(.top, 12)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                    }
+                }
+                .accessibilityIdentifier("line")
+        }
+        .padding(.leading, 8).padding(.trailing, 4)
+        .frame(minHeight: 46)
+        .background(theme.bg)
+        .overlay(Rectangle().strokeBorder(theme.ink, lineWidth: editing ? 2 : 1))
+        .contentShape(Rectangle())
+        // A press on the prompt or the box's margin takes the keyboard as the text itself does.
+        .onTapGesture { editing = true }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("line.box")
+    }
+}
+
 /// The input line: a text view that grows to six rows, with correction, capitalisation, smart
 /// quotes and smart dashes off, since a corrected `--` is a wrong command. Return sends.
 struct LineField: UIViewRepresentable {
@@ -177,8 +214,17 @@ struct LineField: UIViewRepresentable {
 
     func makeCoordinator() -> Coordinator { Coordinator(self) }
 
+    /// The caret drawn three points wide, so it is seen against the terminal's black.
+    final class Field: UITextView {
+        override func caretRect(for position: UITextPosition) -> CGRect {
+            var r = super.caretRect(for: position)
+            r.size.width = max(r.size.width, 3)
+            return r
+        }
+    }
+
     func makeUIView(context: Context) -> UITextView {
-        let v = UITextView()
+        let v = Field()
         v.delegate = context.coordinator
         v.backgroundColor = .clear
         v.autocorrectionType = .no
@@ -195,6 +241,7 @@ struct LineField: UIViewRepresentable {
         v.isScrollEnabled = true
         v.adjustsFontForContentSizeCategory = true
         v.accessibilityLabel = "Input line"
+        v.accessibilityHint = "Type here; Return sends"
         v.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         return v
     }
@@ -207,6 +254,8 @@ struct LineField: UIViewRepresentable {
         v.textColor = ink
         v.tintColor = ink
         v.keyboardAppearance = dark ? .dark : .light
+        // Asked for from outside the text (a press on the box around it).
+        if editing && !v.isFirstResponder { DispatchQueue.main.async { v.becomeFirstResponder() } }
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView v: UITextView, context: Context) -> CGSize? {

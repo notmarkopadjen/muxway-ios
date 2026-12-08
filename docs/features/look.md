@@ -38,6 +38,46 @@ flowchart TD
 Sheets, menus, alerts, confirmation dialogs, the keyboard, the status
 bar and notifications stay the system's own.
 
+## The edges and the corners
+
+The background is black (or paper) edge to edge; nothing that carries
+meaning lies outside the safe area, under a rounded corner or under an
+occlusion (the camera, the status area). The safe area alone is not
+enough: on iPhone Duo's inner display in landscape it is nothing at the
+top and the leading side, and on the owner's device the title's first
+letter and the list's last rows lay under the corners (2026-12-07).
+
+`EdgeProbe` reads, from the window, the safe area and the same with the
+corners adapted (`UIView.LayoutRegion.safeArea(cornerAdaptation:)`):
+*across* moves a row along the top or bottom edge in from the corners at
+its ends, *down* moves a column along a side in from the corners above
+and below. As the simulators report them (window; safe area top, left,
+bottom, right; across; down; corner radius):
+
+| Display | Window | Safe | Across | Down | Radius |
+|---|---|---|---|---|---|
+| iPhone 18 Pro, portrait | 402×874 | 62,0,34,0 | 62,18,34,18 | 62,0,34,0 | 62 |
+| iPhone 18 Pro, landscape | 874×402 | 0,62,20,62 | 0,62,20,62 | 18,62,20,62 | 62 |
+| iPhone Duo folded (outer) | 466×678 | 0,0,34,84 | 0,2,34,84 | 17,0,34,84 | 8 at the fold, 59 outside |
+| iPhone Duo open, landscape | 951×669 | 0,0,34,84 | 0,16,34,84 | 16,0,34,84 | 55 |
+
+- The top row and the section row take *across* at their ends.
+- The side column ends above the bottom's safe area and its corner
+  (*down*), and starts below the status area's occlusion.
+- With the bars at the side the content ends a little above the bottom's
+  safe area, so a list never scrolls its rows on under the home indicator
+  and the corner (not while the keyboard is up: then it ends at the
+  keyboard).
+
+`FlowTests.testNothingMeaningfulLiesUnderACornerOrOutsideTheSafeArea`
+holds the title, the list's rows (their drawn boxes), the tiles' headers,
+the line, `[send]` and every bar cell to the window's safe area, the
+corners (inside *across* or *down*, and inside the rounded outline of the
+reported radii) and the active occlusions, on the list, a pane and two
+tiles, in each orientation the simulator takes; the side column's cells
+are held to the window, the outline, *down* and the occlusions, since
+they stand where the system stands its own bars.
+
 The plan's fallback (the pane view's actions back in the system's
 toolbar, look D1, if the back swipe could not be kept) was **not
 needed**: the first run on the simulators showed the swipe gone with

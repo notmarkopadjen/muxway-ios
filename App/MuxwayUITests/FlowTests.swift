@@ -438,15 +438,26 @@ final class FlowTests: XCTestCase {
         for want in [true, false] {
             guard turn(landscape: want) else { continue }
             let a = wait("tile.alice-laptop/work/1.0").frame, b = wait("tile.alice-laptop/work/1.1").frame
-            let list = wait(shell).frame, window = app.windows.firstMatch.frame
+            let window = app.windows.firstMatch.frame
+            // A split is full screen: the list is put away (testASplitPutsTheListAway… has the toggle).
+            XCTAssertTrue(waitListAway(), "\(shape()): the list is still beside a split")
+            // With the list in again the tiles begin where it ends.
+            element("bar.Full screen").tap()
+            let list = wait(shell, 5).frame
+            let a2 = wait("tile.alice-laptop/work/1.0").frame, b2 = wait("tile.alice-laptop/work/1.1").frame
+            for (name, tile) in [("first", a2), ("second", b2)] {
+                XCTAssertGreaterThanOrEqual(tile.minX, list.maxX - 1, "\(shape()): with the list in, the \(name) tile lies under it")
+                XCTAssertGreaterThan(tile.width, 100, "\(shape()): with the list in, the \(name) tile is a sliver")
+            }
+            element("bar.Full screen").tap()
+            XCTAssertTrue(waitListAway(), "\(shape()): the toggle did not put the list away again")
             // What the layout was given and what it answered, kept with the run.
             let said = wait("debug.regions").value as? String ?? ""
-            note("layout-\(config)-\(shape())", "\(said); tile frames on screen \(a) \(b); list row \(list); window \(window)")
+            note("layout-\(config)-\(shape())", "\(said); tile frames on screen \(a) \(b); with the list in \(a2) \(b2), list row \(list); window \(window)")
             XCTAssertFalse(a.intersects(b.insetBy(dx: 2, dy: 2)), "\(shape()): the tiles overlap")
             XCTAssertEqual(a.minY, b.minY, accuracy: 4, "\(shape()): a row of two")
-            // Neither tile under the list, neither off the screen, neither a sliver.
+            // Neither tile off the screen, neither a sliver.
             for (name, tile) in [("first", a), ("second", b)] {
-                XCTAssertGreaterThanOrEqual(tile.minX, list.maxX - 1, "\(shape()): the \(name) tile lies under the list (\(said))")
                 XCTAssertLessThanOrEqual(tile.maxX, window.maxX + 1, "\(shape()): the \(name) tile runs off the screen (\(said))")
                 XCTAssertGreaterThan(tile.width, 100, "\(shape()): the \(name) tile is a sliver (\(said))")
             }
@@ -537,10 +548,10 @@ final class FlowTests: XCTestCase {
     /// Part-folded, both ways up: no tile lies in the fold. The fold is the 40 pt strip across
     /// the middle of the inner display (what the system reported to a view that spans it:
     /// `division 455,0,40,669 on` of a 951 pt window), and wherever a division is reported
-    /// active inside the tiles' own view, that region too. As the app is laid out no pose puts an
-    /// active division inside the tiles' view: on its side the list ends at the fold and the
-    /// pane view begins after it; seated, the tiles end above it and the deck stands below. The
-    /// note of each orientation says what was reported.
+    /// active inside the tiles' own view, that region too. On its side a split is full screen and
+    /// its two tiles span the fold, which is then reported inside the tiles' view and takes the
+    /// root divider; seated, the tiles end above it and the deck stands below. The note of each
+    /// orientation says what was reported.
     func testHalfNoTileLiesInTheFold() throws {
         try XCTSkipUnless(half, "not the part-folded configuration")
         launch(["-fixture", "demo", "-screen", "tiles", "-debugRegions", "YES"])
@@ -622,6 +633,260 @@ final class FlowTests: XCTestCase {
         }
         note("orientations-screens", "orientations seen: \(seen.joined(separator: ", "))")
         turn(landscape: true)
+    }
+
+    // MARK: the device's edges, full screen, the input line (the owner's first run on a device, 2026-12-07)
+
+    /// Whether the list is on the screen to be pressed: in compact width a pushed pane leaves the
+    /// list's rows in the tree, under the pane and not hittable.
+    private func listShown() -> Bool { element(shell).exists && element(shell).isHittable }
+
+    private func waitListAway(_ seconds: TimeInterval = 5) -> Bool {
+        let end = Date().addingTimeInterval(seconds)
+        while Date() < end {
+            if !listShown() { return true }
+            pause(0.5)
+        }
+        return !listShown()
+    }
+
+    /// What the app reports of the window (`debug.edges`): its size, the safe area, the safe
+    /// area with the corners taken in across and down, the corners' radii and the occlusions.
+    private struct Edges {
+        var size = CGSize.zero
+        var safe = UIEdgeInsets.zero, across = UIEdgeInsets.zero, down = UIEdgeInsets.zero
+        var radii: [CGFloat]?
+        var occlusions: [CGRect] = []
+    }
+
+    private func edges() -> (Edges, String) {
+        let said = wait("debug.edges").value as? String ?? ""
+        var e = Edges()
+        func numbers(_ s: Substring) -> [CGFloat] { s.split(whereSeparator: { $0 == "," || $0 == "x" }).compactMap { Double($0).map { CGFloat($0) } } }
+        func insets(_ n: [CGFloat]) -> UIEdgeInsets { n.count == 4 ? UIEdgeInsets(top: n[0], left: n[1], bottom: n[2], right: n[3]) : .zero }
+        for part in said.components(separatedBy: "; ") {
+            let f = part.split(separator: " ")
+            guard f.count >= 2 else { continue }
+            switch f[0] {
+            case "window": let n = numbers(f[1]); if n.count == 2 { e.size = CGSize(width: n[0], height: n[1]) }
+            case "safe": e.safe = insets(numbers(f[1]))
+            case "across": e.across = insets(numbers(f[1]))
+            case "down": e.down = insets(numbers(f[1]))
+            case "radii": e.radii = numbers(f[1])
+            case "occlusion":
+                let n = numbers(f[1])
+                if n.count == 4, f.count > 2, f[2] == "on" { e.occlusions.append(CGRect(x: n[0], y: n[1], width: n[2], height: n[3])) }
+            default: break
+            }
+        }
+        return (e, said)
+    }
+
+    /// Whether a point lies inside the window's rounded outline (radii: top-left, top-right,
+    /// bottom-left, bottom-right, as `debug.edges` says them).
+    private func insideTheOutline(_ p: CGPoint, _ e: Edges) -> Bool {
+        guard let r = e.radii, r.count == 4 else { return true }
+        let w = e.size.width, h = e.size.height
+        let corners: [(CGFloat, CGPoint)] = [(r[0], CGPoint(x: r[0], y: r[0])), (r[1], CGPoint(x: w - r[1], y: r[1])),
+                                             (r[2], CGPoint(x: r[2], y: h - r[2])), (r[3], CGPoint(x: w - r[3], y: h - r[3]))]
+        for (radius, c) in corners where radius > 0 {
+            let inCornerSquare = (p.x < radius || p.x > w - radius) && (p.y < radius || p.y > h - radius)
+            let sameCorner = (c.x < w / 2) == (p.x < w / 2) && (c.y < h / 2) == (p.y < h / 2)
+            if inCornerSquare && sameCorner && hypot(p.x - c.x, p.y - c.y) > radius + 0.5 { return false }
+        }
+        return true
+    }
+
+    /// Fails when the element's frame lies outside the safe area, under one of the display's
+    /// corners or under an active occlusion (a camera, the sensors). A cell of the bars' side
+    /// column stands where the system stands its own bars, beside the safe area: it is held to
+    /// the window, the corners' outline and the occlusions alone.
+    private func checkClear(_ name: String, _ f: CGRect, _ e: Edges, _ said: String, column: Bool, file: StaticString = #filePath, line: UInt = #line) {
+        let window = CGRect(origin: .zero, size: e.size)
+        XCTAssertTrue(window.insetBy(dx: -1, dy: -1).contains(f), "\(shape()): \(name) \(f) runs off the window \(window) (\(said))", file: file, line: line)
+        if !column {
+            let safe = window.inset(by: e.safe).insetBy(dx: -1, dy: -1)
+            XCTAssertTrue(safe.contains(f), "\(shape()): \(name) \(f) is outside the safe area \(safe) (\(said))", file: file, line: line)
+            let across = window.inset(by: e.across).insetBy(dx: -1, dy: -1), down = window.inset(by: e.down).insetBy(dx: -1, dy: -1)
+            XCTAssertTrue(across.contains(f) || down.contains(f),
+                          "\(shape()): \(name) \(f) lies under a corner: in neither \(across) nor \(down) (\(said))", file: file, line: line)
+        } else {
+            // The column's cells end above the bottom edge's corner as the system's own would.
+            let down = window.inset(by: UIEdgeInsets(top: e.down.top, left: 0, bottom: e.down.bottom, right: 0)).insetBy(dx: -1, dy: -1)
+            XCTAssertTrue(down.contains(f), "\(shape()): \(name) \(f) of the side column lies under a corner, outside \(down) (\(said))", file: file, line: line)
+        }
+        let points = [CGPoint(x: f.minX + 1, y: f.minY + 1), CGPoint(x: f.maxX - 1, y: f.minY + 1), CGPoint(x: f.minX + 1, y: f.maxY - 1), CGPoint(x: f.maxX - 1, y: f.maxY - 1)]
+        XCTAssertTrue(points.allSatisfy { insideTheOutline($0, e) }, "\(shape()): \(name) \(f) runs past the display's rounded corner (\(said))", file: file, line: line)
+        for o in e.occlusions {
+            XCTAssertFalse(f.intersects(o.insetBy(dx: 1, dy: 1)), "\(shape()): \(name) \(f) lies under an occlusion \(o) (\(said))", file: file, line: line)
+        }
+    }
+
+    /// The elements of one screen that carry meaning, with the part of each that is on screen: a
+    /// list row is its drawn box (`frame.pane.…`, `-debugRegions` alone: the row's own element is
+    /// the list's whole cell, edge to edge), cut by the list's own frame where the list scrolls
+    /// it away; a question's row is cut by its tile. The strip's tabs are left out: they scroll
+    /// sideways under the strip's own edge by design.
+    private func meaningful(rows: Bool) -> [(String, CGRect)] {
+        let q = app.descendants(matching: .any)
+        let ids = rows
+            ? NSPredicate(format: "identifier BEGINSWITH 'bar.' OR identifier BEGINSWITH 'frame.' OR identifier BEGINSWITH 'header.' OR identifier IN {'line', 'line.box', 'send', 'choices'}")
+            : NSPredicate(format: "identifier BEGINSWITH 'bar.' OR identifier BEGINSWITH 'header.' OR identifier IN {'line', 'line.box', 'send', 'choices'}")
+        let list = app.collectionViews.count > 0 ? app.collectionViews.element(boundBy: 0).frame : .null
+        // A question's row scrolls sideways inside its tile and is cut by it, as a row by the list:
+        // across, by the width of its tile's header (the row's own element is its scrolled content).
+        let headers = q.matching(NSPredicate(format: "identifier BEGINSWITH 'header.'")).allElementsBoundByIndex.map(\.frame)
+        var out: [(String, CGRect)] = []
+        for el in q.matching(ids).allElementsBoundByIndex {
+            let id = el.identifier, f = el.frame
+            if f.isEmpty { continue }
+            var shown = id.hasPrefix("frame.") && !list.isNull ? f.intersection(list) : f
+            if id == "choices" {
+                // The header just above the row, the one whose width it overlaps most.
+                func overlap(_ h: CGRect) -> CGFloat { h.maxY <= f.minY + 2 ? max(min(h.maxX, f.maxX) - max(h.minX, f.minX), 0) : 0 }
+                if let header = headers.max(by: { overlap($0) < overlap($1) }), overlap(header) > 0 {
+                    shown = CGRect(x: max(f.minX, header.minX), y: f.minY, width: min(f.maxX, header.maxX) - max(f.minX, header.minX), height: f.height)
+                }
+            }
+            if shown.isNull || shown.width < 2 || shown.height < 2 { continue }
+            out.append((id, shown))
+        }
+        return out
+    }
+
+    /// The owner's first run on a device: the title's first letter lay under the top corner, the
+    /// list's last rows and the bottom left under the bottom corner. Every element that carries
+    /// meaning (the title, the list's rows, the tiles' headers, the strip, the line, the bars'
+    /// cells) lies inside the safe area, clear of the display's corners and of an occlusion, on
+    /// the list, a pane and two tiles, in each orientation the configuration takes.
+    func testNothingMeaningfulLiesUnderACornerOrOutsideTheSafeArea() throws {
+        var seen: [String] = []
+        launch(["-fixture", "demo", "-debugRegions", "YES"])
+        let startedLandscape = landscape
+        // Turned back however the test ends: the next test on this simulator starts as this one did.
+        addTeardownBlock { [self] in turn(landscape: posed ? true : startedLandscape) }
+        for screen in ["list", "pane", "tiles"] {
+            launch(["-fixture", "demo", "-screen", screen, "-debugRegions", "YES"])
+            for want in [startedLandscape, !startedLandscape] {
+                // An orientation the device does not take is not tested; the note says which were.
+                guard turn(landscape: want) else { continue }
+                _ = wait(screen == "list" ? claude : "line")
+                pause(1)
+                let (e, said) = edges()
+                // The list's rows where the list is on the screen: alone, or beside the pane.
+                let found = meaningful(rows: screen == "list" || listShown())
+                note("edges-\(config.isEmpty ? "device" : config)-\(shape())-\(screen)", "\(said)\n" + found.map { "\($0.0) \($0.1)" }.joined(separator: "\n"))
+                XCTAssertGreaterThan(e.size.width, 0, "no edges reported: \(said)")
+                for must in ["bar.title", "bar.Panes"] + (screen == "list" ? ["frame." + claude] : ["line", "send"]) {
+                    XCTAssertTrue(found.contains { $0.0 == must }, "\(shape()) \(screen): \(must) is not on the screen")
+                }
+                // The side column: the bars' cells at the trailing side, in a column.
+                let panes = found.first { $0.0 == "bar.Panes" }?.1 ?? .zero, inbox = found.first { $0.0 == "bar.Inbox" }?.1 ?? .zero
+                let column = abs(panes.minX - inbox.minX) < 2 && panes.minX > e.size.width * 0.6
+                for (id, f) in found { checkClear(id, f, e, said, column: column && id.hasPrefix("bar.") && id != "bar.title" && f.minX > e.size.width * 0.6) }
+                seen.append("\(screen) \(shape())")
+                shot("edges-\(config.isEmpty ? "device" : config)-\(shape())-\(screen)")
+            }
+        }
+        note("edges-seen", seen.joined(separator: ", "))
+    }
+
+    /// The owner's decision of 2026-12-07: a split puts the list away so the tiles have the whole
+    /// width, and a full-screen toggle in the bar brings it in and puts it away again. In regular
+    /// width the back cell and the swipe from the leading edge bring it in as well. Compact
+    /// width has no list beside the view: the tiles have the width there already, and no toggle.
+    func testASplitPutsTheListAwayAndTheToggleBringsItBack() throws {
+        launch(["-fixture", "demo", "-screen", "tiles"])
+        let first = "tile.alice-laptop/work/1.0", second = "tile.alice-laptop/work/1.1"
+        for want in posed ? [true, false] : [landscape] {
+            guard turn(landscape: want) else { continue }
+            let window = app.windows.firstMatch.frame
+            func spansTheWidth(_ why: String) {
+                let span = wait(first).frame.union(wait(second).frame)
+                XCTAssertLessThanOrEqual(span.minX, window.minX + 64, "\(shape()) \(why): the tiles do not begin at the leading side (\(span) in \(window))")
+                XCTAssertGreaterThan(span.width, window.width * 0.75, "\(shape()) \(why): the tiles do not span the width (\(span) in \(window))")
+            }
+            _ = wait(first)
+            XCTAssertTrue(waitListAway(), "\(shape()): the list is beside a split")
+            spansTheWidth("split")
+            XCTAssertTrue(element("tab.alice-laptop/work/1.1").exists, "\(shape()): no strip without the list")
+            let toggle = element("bar.Full screen")
+            guard posed else {
+                XCTAssertFalse(toggle.exists, "compact width: there is no list to put away")
+                shot("full-\(config.isEmpty ? "device" : config)-split")
+                continue
+            }
+            XCTAssertEqual(toggle.value as? String, "on")
+            XCTAssertGreaterThanOrEqual(toggle.frame.width, 44)
+            XCTAssertGreaterThanOrEqual(toggle.frame.height, 44)
+            shot("full-\(config)-\(shape())-1-split")
+            // The toggle: the list in, beside the tiles.
+            toggle.tap()
+            XCTAssertTrue(wait(shell, 5).isHittable, "\(shape()): the toggle did not bring the list in")
+            XCTAssertEqual(element("bar.Full screen").value as? String, "off")
+            XCTAssertGreaterThanOrEqual(wait(first).frame.minX, element(shell).frame.maxX - 1, "\(shape()): the tiles do not begin after the list")
+            XCTAssertFalse(element("bar.Back").exists, "\(shape()): the list is in, nothing to go back to")
+            shot("full-\(config)-\(shape())-2-list-in")
+            // Again: away.
+            element("bar.Full screen").tap()
+            XCTAssertTrue(waitListAway(), "\(shape()): the toggle did not put the list away again")
+            spansTheWidth("toggled again")
+            XCTAssertEqual(element("bar.Full screen").value as? String, "on")
+            shot("full-\(config)-\(shape())-3-away-again")
+            // The back cell brings the list in.
+            wait("bar.Back", 5).tap()
+            XCTAssertTrue(wait(shell, 5).isHittable, "\(shape()): back did not bring the list in")
+            element("bar.Full screen").tap()
+            XCTAssertTrue(waitListAway())
+            // So does the swipe from the leading edge: from the first tile's leading edge, which is
+            // the window's in full screen (a coordinate of the window is turned with the device on
+            // the open Duo's inner display, one of a tile is not).
+            let tile = wait(first)
+            XCTAssertLessThanOrEqual(tile.frame.minX, 8, "\(shape()): the first tile is not at the leading edge")
+            tile.coordinate(withNormalizedOffset: CGVector(dx: 0.0, dy: 0.5)).withOffset(CGVector(dx: 12, dy: 0))
+                .press(forDuration: 0.1, thenDragTo: tile.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.5)),
+                       withVelocity: .default, thenHoldForDuration: 0.1)
+            XCTAssertTrue(wait(shell, 5).isHittable, "\(shape()): the edge swipe did not bring the list in")
+            shot("full-\(config)-\(shape())-4-swiped-back")
+            element("bar.Full screen").tap()
+            XCTAssertTrue(waitListAway())
+        }
+        guard posed else { return }
+        // One pane: the list stays beside it, and the toggle puts it away and back.
+        launch(["-fixture", "demo", "-screen", "pane"])
+        _ = wait("pane.content")
+        XCTAssertTrue(wait(shell, 5).isHittable, "one pane: the list is beside it")
+        XCTAssertEqual(element("bar.Full screen").value as? String, "off")
+        element("bar.Full screen").tap()
+        XCTAssertTrue(waitListAway(), "one pane: the toggle did not put the list away")
+        XCTAssertGreaterThan(element("pane.content").frame.width, app.windows.firstMatch.frame.width * 0.75, "one pane in full screen does not span the width")
+        shot("full-\(config)-\(shape())-5-one-pane")
+        element("bar.Full screen").tap()
+        XCTAssertTrue(wait(shell, 5).isHittable)
+        turn(landscape: true)
+    }
+
+    /// The owner's first run on a device: "I didn't see where to click". The line is a box with
+    /// its prompt inside, at least 44 pt tall, in each theme, and a press on the box's margin
+    /// takes the keyboard as a press on the text does.
+    func testTheInputLineIsABoxThatSaysWhereToType() throws {
+        for theme in ["amber", "green", "paper"] {
+            launch(["-fixture", "demo", "-screen", "pane", "-theme", theme])
+            let box = wait("line.box"), line = wait("line")
+            XCTAssertGreaterThanOrEqual(box.frame.height, 44, "\(theme): the box is under 44 pt")
+            XCTAssertGreaterThanOrEqual(line.frame.height, 44, "\(theme): the line is under 44 pt")
+            XCTAssertTrue(box.frame.insetBy(dx: -1, dy: -1).contains(line.frame), "\(theme): the line \(line.frame) is not inside its box \(box.frame)")
+            XCTAssertGreaterThan(box.frame.width, 120, "\(theme): the box is too narrow to type in")
+            shot("line-\(theme)")
+        }
+        let box = wait("line.box"), line = wait("line")
+        box.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5)).withOffset(CGVector(dx: 6, dy: 0)).tap()
+        let focused = NSPredicate(format: "hasKeyboardFocus == true")
+        XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: focused, object: line)], timeout: 10), .completed,
+                       "a press on the box's prompt did not take the keyboard")
+        line.typeText("ls")
+        XCTAssertTrue(waitValue("line", contains: "ls"))
+        shot("line-typing")
     }
 
     // MARK: against a throwaway hub

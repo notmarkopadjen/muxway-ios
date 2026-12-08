@@ -139,7 +139,13 @@ public final class AppModel {
     public private(set) var settings: Settings
     public private(set) var conns: [Conn] = []
     public var section: AppSection = .panes
-    public internal(set) var view = ViewState()
+    public internal(set) var view = ViewState() {
+        // A choice of full screen lasts while the view stays one tile, or stays a split: going
+        // from one to several tiles or back, or leaving the view, hands it back to the rule.
+        didSet { if Self.split(oldValue) != Self.split(view) || view.tiles.isEmpty { fullChoice = nil } }
+    }
+    /// The owner's own choice of full screen (`toggleFullScreen`), while it lasts; nil: the rule's.
+    public internal(set) var fullChoice: Bool?
     /// Whether the pane view is in front (in compact width; in regular width it is beside the list).
     public var viewOpen = false
     public internal(set) var states: [String: PaneState] = [:]

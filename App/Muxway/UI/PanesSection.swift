@@ -35,7 +35,9 @@ struct PanesSection: View {
                 // begins after it, as the system's own sidebar did.
                 let beside = PanesSection.row(g)
                 HStack(spacing: 0) {
-                    if h == .regular {
+                    // Full screen (a split, or the owner's toggle): the list is put away and the
+                    // pane view has the whole width.
+                    if h == .regular && !model.fullScreen {
                         PaneListView().frame(width: beside.list)
                         Rectangle().fill(beside.gap > 1 ? theme.bg : theme.rule).frame(width: beside.gap)
                     }
@@ -52,6 +54,9 @@ struct PanesSection: View {
             columns = now == .regular ? .detailOnly : .all
         }
         // A swipe from the edge would bring the system's sidebar over the pane: it stays away.
+        // (Not taken as the way back from full screen: the split view changes its columns by
+        // itself when the device is turned, and the list came back over a split with it. The
+        // pane view's own edge strip is that way back.)
         .onChange(of: columns) { _, now in
             if h == .regular && now != .detailOnly { columns = .detailOnly }
         }
@@ -318,6 +323,7 @@ struct PaneRow: View {
         .accessibilityValue("\(word)\(age.isEmpty ? "" : ", \(age)")\(pane.writable ? "" : ", read only")\(picked == true ? ", picked" : "")\(shown && !selected ? ", open in a tile" : "")")
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : [.isButton])
         .accessibilityIdentifier("pane.\(pane.address)")
+        .debugFrame("frame.pane.\(pane.address)")
     }
 }
 
@@ -343,6 +349,7 @@ private struct ParkedRow: View {
         .accessibilityValue("later, \(model.ago(pane.laterAt))")
         .accessibilityAddTraits(.isButton)
         .accessibilityIdentifier("parked.\(pane.address)")
+        .debugFrame("frame.parked.\(pane.address)")
     }
 }
 

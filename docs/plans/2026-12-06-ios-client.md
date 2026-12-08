@@ -1103,6 +1103,57 @@ Written 2026-12-07, after the one pull request the owner asked for.
     before. Whether that agrees with the core's `docs/ui-guideline.md`
     is the owner's call.
 
+**After the owner's first run on a real iPhone Duo (2026-12-07).** Three
+faults, each with the change and the choices made for it; 12 is the
+owner's decision, its details are this client's and wait for the
+owner's eye.
+
+12. **Full screen in regular width (an addition).** The owner: "When I
+    do Split, I would expect left pane list to go away … There should be
+    a 'fullscreen' button to go in and out." The core's
+    `docs/ui-guideline.md` has nothing on it (the web and Android have no
+    list beside the pane view), so every detail below is this client's:
+    - a split (two or more tiles, or one zoomed out of them) puts the
+      list away and the tiles take the width; a single pane opens with the
+      list beside it;
+    - the toggle is the first cell of the app's bar, `↔` *Full screen*, a
+      switch (inverted while on, spoken on or off), in the top row in
+      portrait and the side column in landscape; in regular width the bar
+      shows four actions before `..`, not three, so it displaces none;
+    - a single pane has the toggle too;
+    - in full screen the back cell `<` and the swipe from the leading edge
+      bring the list in (*back to the list*, as in compact width); with
+      the list in there is no back cell;
+    - the strip is back at the top of the pane view in full screen;
+    - the choice lasts while the view stays a split or stays one tile, and
+      is not saved: going from one to the other, or closing the last
+      tile, hands it back to the rule, and a new split always puts the
+      list away;
+    - compact width has no toggle;
+    - no hardware key: a key needs its row in the guideline first. The
+      guideline has no row for this iOS-only action yet; adding one is
+      the core's change, not made here.
+    Part-folded with the fold upright, the tiles now span the fold, which
+    the tile layout handles (the root divider on the fold,
+    `docs/features/duo.md`).
+13. **Nothing under a corner (a fix).** The app laid its title, the
+    list's last rows and the side column's last cells by the safe area
+    alone, which on the inner display in landscape is nothing at the top
+    and the leading side, so the title's first letter and the list's
+    last rows lay under the rounded corners, and the list scrolled its
+    rows on under the home indicator. The bars now take the safe area
+    with the corners adapted (`UIView.LayoutRegion.safeArea(cornerAdaptation:)`,
+    read from the window by `EdgeProbe`): a row along the top or bottom
+    edge keeps clear of the corners at its ends, the side column's last
+    cell ends above the bottom corner, and with the bars at the side the
+    content ends a little above the bottom's safe area. The background
+    stays edge to edge. Nothing is placed by device name or pose.
+14. **The input line is a box (a fix).** It was a bare `>` before a text
+    view with nothing around it; the owner did not see where to press.
+    It is now a box in the theme's ink with the prompt inside, a block
+    cursor and a dim `type here` while empty, a three-point caret, and
+    the whole box takes the keyboard, 44 pt at least.
+
 ### What is unverified
 
 Rewritten 2026-12-07, after the hinge was found.

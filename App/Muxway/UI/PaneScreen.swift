@@ -63,18 +63,36 @@ struct PaneScreen: View {
             Button(closeTitle, role: .destructive) { if let k = closing { model.closePane(k) } }
             Button("Cancel", role: .cancel) {}
         }
-        // In regular width the list stays beside the pane: there is nothing to go back to.
+        // In regular width the list stands beside the pane and there is nothing to go back to,
+        // except in full screen, where back brings the list in again.
         .appBar("pane", title: focused?.tab ?? "pane", signature: barSignature,
                 active: model.section == .panes && (model.viewOpen || h == .regular),
-                back: h == .compact ? { model.back() } : nil, actions: { actions })
+                back: h == .compact ? { model.back() } : (full ? { model.showList() } : nil), actions: { actions })
     }
+
+    /// Regular width with the list put away: the pane view has the whole width.
+    private var full: Bool { h == .regular && model.fullScreen }
 
     private var top: some View {
         VStack(spacing: 0) {
-            // In regular width the list beside the view is the strip.
-            if h == .compact { PaneStrip() }
+            // In regular width the list beside the view is the strip; in full screen the strip is back.
+            if h == .compact || full { PaneStrip() }
             Rectangle().fill(theme.rule).frame(height: 1)
             TilesArea(keyboardUp: typing)
+                .overlay(alignment: .leading) {
+                    // Full screen: the swipe from the leading edge brings the list in, as back
+                    // does. A strip of its own over the tiles' edge, so a tile's body, which
+                    // scrolls, does not take the touch first.
+                    if full {
+                        Color.clear
+                            .frame(width: 24)
+                            .contentShape(Rectangle())
+                            .gesture(DragGesture(minimumDistance: 20).onEnded { d in
+                                if d.translation.width > 60, d.translation.width > 2 * abs(d.translation.height) { model.showList() }
+                            })
+                            .accessibilityHidden(true)
+                    }
+                }
         }
     }
 
@@ -85,7 +103,7 @@ struct PaneScreen: View {
 
     private var barSignature: String {
         let p = focused
-        return "\(model.view.focused) \(model.view.tiles.count) \(p?.writable ?? false) \(p?.later ?? false) \(model.canZoom) \(showKeys) \(model.view.arrangement.word)"
+        return "\(model.view.focused) \(model.view.tiles.count) \(p?.writable ?? false) \(p?.later ?? false) \(model.canZoom) \(showKeys) \(model.view.arrangement.word) \(full)"
     }
 
     private var actions: [BarAction] {
@@ -93,7 +111,13 @@ struct PaneScreen: View {
         let pane = focused
         let host = model.host(of: key)
         let writable = pane?.writable == true
-        var out: [BarAction] = [
+        var out: [BarAction] = []
+        // In regular width the first cell: the list put away and back. A split puts it away by
+        // itself (docs/features/pane-view.md, *Full screen*).
+        if h == .regular {
+            out.append(BarAction(id: "full", title: "Full screen", glyph: "↔", on: full) { model.toggleFullScreen() })
+        }
+        out += [
             BarAction(id: "later", title: "Later", glyph: "z", disabled: !(writable && host?.later == true)) { model.later(key, on: true) },
             BarAction(id: "next", title: "Next pane", glyph: "<>", disabled: model.stripPanes.count < 2) { model.cycle(1) },
             BarAction(id: "keys", title: "Keys", glyph: "K", value: showKeys ? "shown" : "hidden") { showKeys.toggle() },
@@ -214,7 +238,7 @@ private struct TilesArea: View {
             .overlay {
                 // For the UI tests alone (`-debugRegions YES`, a debug build): what the system
                 // reports for this view, so a test can check the fold's place against the screen.
-                if TilesArea.debugRegions {
+                if DebugRegions.on {
                     Color.clear
                         .allowsHitTesting(false)
                         .accessibilityElement()
@@ -224,9 +248,11 @@ private struct TilesArea: View {
             }
             .contentShape(Rectangle())
             // A swipe across the body: the next or the previous pane. One that starts at the
-            // leading edge is the system's back swipe and is left to it.
+            // leading edge is the back swipe: the system's in compact width, and in full screen
+            // the edge strip's (`PaneScreen.top`), which brings the list in again.
             .simultaneousGesture(DragGesture(minimumDistance: 60).onEnded { d in
-                guard d.startLocation.x > 32, abs(d.translation.width) > 2.5 * abs(d.translation.height), abs(d.translation.width) > 90 else { return }
+                guard abs(d.translation.width) > 2.5 * abs(d.translation.height), abs(d.translation.width) > 90 else { return }
+                guard d.startLocation.x > 32 else { return }
                 model.cycle(d.translation.width < 0 ? 1 : -1)
             })
         }
@@ -234,14 +260,6 @@ private struct TilesArea: View {
 }
 
 extension TilesArea {
-    static let debugRegions: Bool = {
-        #if DEBUG
-        return UserDefaults.standard.bool(forKey: "debugRegions")
-        #else
-        return false
-        #endif
-    }()
-
     /// `size WxH; division x,y,w,h on|off; occlusion x,y,w,h on|off; …`, in the view's own points,
     /// then the layout's other inputs and its answer: `at x,y` (the view's place on the screen),
     /// `tree …`, `weights …`, and a `tile i x,y,w,h` for each frame `TileLayout.place` gave.
@@ -422,6 +440,7 @@ struct TileView: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel("\(pane?.tab ?? "pane") header")
         .accessibilityValue(word ?? "quiet")
+        .accessibilityIdentifier("header.\(state.address)")
     }
 }
 
@@ -457,12 +476,14 @@ struct ChoiceRow: View {
     @Environment(\.theme) private var theme
     var body: some View {
         ViewThatFits(in: .horizontal) {
+            // Seven points above and below: an answer is drawn 30 pt tall and pressed in 44, and
+            // with less its target ran into the body's first row (seen in a wide tile, 2 pt).
             HStack(spacing: 8) { mark; text; answers }
-                .padding(.horizontal, 8).padding(.vertical, 5)
+                .padding(.horizontal, 8).padding(.vertical, 7)
                 .frame(maxWidth: .infinity, alignment: .leading)
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) { mark; answers; text }
-                    .padding(.horizontal, 8).padding(.vertical, 5)
+                    .padding(.horizontal, 8).padding(.vertical, 7)
             }
         }
         .clipped()

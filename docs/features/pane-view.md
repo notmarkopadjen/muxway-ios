@@ -45,6 +45,48 @@ asked with `muxway ask` shows its answers as buttons under the header.
 
 On iPhone Duo the tiles respect the fold: see [duo.md](duo.md).
 
+## Full screen (regular width)
+
+In regular width (iPhone Duo open) the list stands beside the pane view.
+**A split puts it away**, so the tiles have the whole width: the owner's
+decision of 2026-12-07, after the first run on the device. A toggle
+brings it in and puts it away again.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Beside: one pane opened
+    [*] --> Full: a split opened
+    Beside --> Full: a second tile, or the toggle
+    Full --> Beside: the toggle, back, or the swipe from the leading edge
+    Full --> Beside: back to one tile (closed, not zoomed)
+    Beside --> Full: back to a split (if the toggle had brought the list in)
+```
+
+- **The toggle** is the first cell of the app's bar, `↔`, *Full screen*:
+  a switch, inverted while on, spoken as on or off. It stands in the row
+  at the top in portrait and in the side column in landscape, where the
+  pane's actions stand; in regular width the bar shows four actions
+  before its `..` menu, not three, so the toggle takes no other action's
+  place.
+- **A single pane has it too.** One pane opens with the list beside it;
+  the toggle gives that pane the width.
+- **The rule and the owner's choice.** With no choice made, a split (two
+  or more tiles, or one zoomed out of them with `⊡`) is full screen and a
+  single pane is not. The toggle's choice holds while the view stays a
+  split or stays one tile; when it goes from one to the other, or when
+  the last tile is closed, the rule is back. A new split always puts the
+  list away. Nothing of it is saved: it lives as long as the app runs.
+- **Back.** In full screen the bar's back cell `<` and the swipe from the
+  leading edge bring the list in, as *back to the list* does in compact
+  width. With the list in there is nothing to go back to and no back cell.
+- **The strip** stands at the top of the pane view in full screen, as in
+  compact width: the list, which is the strip in regular width, is away.
+- **Compact width** (the outer display, any iPhone) has no list beside the
+  view and no toggle: the tiles have the width already.
+
+No hardware key is bound to it: the core's `docs/ui-guideline.md` has no
+row for it yet (an iOS-only action), and a key gets its row there first.
+
 ## The size
 
 A writable pane follows its tile: the tile measures how many cells fit
@@ -83,7 +125,12 @@ sequenceDiagram
 
 ## The deck
 
-- **The line** grows to six rows. Return, or `[send]`, sends the text
+- **The line** is a box drawn in the theme's ink (two points while it has
+  the keyboard) with the `>` prompt inside it; while it is empty and has
+  not the keyboard it shows a block cursor `█` and a dim `type here`. The
+  whole box, prompt and margin included, takes the keyboard when pressed,
+  and is never under 44 pt; the caret is drawn three points wide. It
+  grows to six rows. Return, or `[send]`, sends the text
   and then Enter; *Type without Enter* in its menu sends the text alone.
   Correction, capitalisation, smart quotes and smart dashes are off: a
   corrected `--` is a wrong command.
@@ -123,7 +170,12 @@ Tests: `AnsiTests`, `InputTests`, `TilesTests`, `WindowLayoutTests`,
 `ModelTests` (typing, the cap, keys outside the grammar, a read-only
 pane, tiles and zoom, the fit),
 `FlowTests.testOpeningAPaneTypingAndGoingBack`,
-`testAReadOnlyPaneHasNoLine`, `testASecondPaneBesideAndZoom`.
+`testAReadOnlyPaneHasNoLine`, `testASecondPaneBesideAndZoom`,
+`testASplitPutsTheListAwayAndTheToggleBringsItBack` (full screen, on
+every simulator: the toggle, back and the edge swipe where the width is
+regular, no toggle where it is compact),
+`testTheInputLineIsABoxThatSaysWhereToType` (the three themes),
+`ModelTests.testASplitIsFullScreenAndTheToggleLastsUntilTheSplitChanges`.
 
 ## Not built yet
 

@@ -73,6 +73,26 @@ struct PixelText: View {
     }
 }
 
+/// A pixel title that gives way where its row is short: the whole title where it fits, else as
+/// many of its letters as fit and `..`, never a letter cut in half. Spoken whole.
+struct FittingPixelText: View {
+    let text: String
+
+    var body: some View {
+        let chars = Array(text)
+        ViewThatFits(in: .horizontal) {
+            PixelText(text: text)
+            ForEach(Array(stride(from: chars.count - 1, through: 1, by: -1)), id: \.self) { n in
+                PixelText(text: String(chars.prefix(n)) + "..")
+            }
+            PixelText(text: "..")
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(text)
+        .accessibilityAddTraits(.isHeader)
+    }
+}
+
 /// `┌─ TITLE ───────────`: a pixel heading on a box-drawing rule.
 struct RuleHeading: View {
     let title: String

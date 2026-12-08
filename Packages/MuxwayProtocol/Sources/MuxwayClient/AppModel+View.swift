@@ -110,6 +110,29 @@ extension AppModel {
         deskChanged()
     }
 
+    // MARK: full screen (regular width)
+
+    /// Whether the view holds a split: several tiles, or one zoomed out of several.
+    static func split(_ v: ViewState) -> Bool { v.tiles.count > 1 || v.unzoomed != nil }
+
+    /// In regular width, whether the pane view has the whole width and the list is put away. A
+    /// split puts the list away by itself, a single pane leaves it beside the view; the owner's
+    /// toggle overrides either until the view goes from one tile to several or back. Compact
+    /// width has no list beside the view, and the app does not read this there.
+    public var fullScreen: Bool { !view.tiles.isEmpty && (fullChoice ?? Self.split(view)) }
+
+    /// The full-screen toggle: in or out.
+    public func toggleFullScreen() {
+        guard !view.tiles.isEmpty else { return }
+        fullChoice = !fullScreen
+    }
+
+    /// Out of full screen: the list beside the view again (the back cell and the edge swipe).
+    public func showList() {
+        guard fullScreen else { return }
+        fullChoice = false
+    }
+
     /// Back to the list; the tiles stay as they are for the way back.
     public func back() {
         viewOpen = false

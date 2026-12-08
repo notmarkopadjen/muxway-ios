@@ -12,8 +12,12 @@ view its detail.
 
 - **Closed** (compact width) it collapses to the list, and a pane is
   pushed over it. The strip above the tiles lists the open panes.
-- **Open** (regular width) the list stays beside the pane view and is
-  the strip; the selected rows are the open tiles.
+- **Open** (regular width) the list stays beside a single pane and is
+  the strip; the selected rows are the open tiles. **A split puts the
+  list away** and the tiles take the whole width, with the strip above
+  them; the bar's *Full screen* toggle `↔`, back and the swipe from the
+  leading edge bring the list in (the owner's decision of 2026-12-07;
+  [pane-view.md](pane-view.md), *Full screen*).
 
 Which tiles are open, the focus, the arrangement, the shares, the line
 being typed and what each pane last showed are one model
@@ -185,6 +189,8 @@ bring it back.
 Since `a557dca`, in regular width the split view's sidebar is put away
 (`.detailOnly`) and the list and the pane view are a row of the app's
 own inside the detail column (`App/Muxway/UI/PanesSection.swift`).
+In full screen (a split, or the toggle) the row holds the pane view
+alone.
 Part-folded with the fold upright and active, the list ends at the fold
 and the pane view begins after it (`TileLayout.beside`). Compact width
 is unchanged.
@@ -226,17 +232,16 @@ and waits for the owner's eye.
 ### Not verified
 
 - The hosted macOS job runs none of this (Xcode 27.2).
-- **The tiles' own root divider sitting on an active fold cannot be
-  reached on a screen as the app is laid out.** No pose reports an
-  active division inside the tiles' view: on its side the list ends at
-  the fold and the pane view begins after it (`size 371x434 … at
-  495,31`, no division); seated, the tiles end above the fold and the
-  deck stands below (`size 348x320 … at 321,135`, no division); open,
-  the division is inactive. `testHalfNoTileLiesInTheFold` runs both
-  ways up against the 40 pt strip across the middle of the display and
-  keeps a screenshot of each. The rule itself stays unit-tested with
-  synthetic regions, for a window the list is not beside (Split View
-  beside another app, not run anywhere).
+- **The tiles' own root divider on an active fold is reached since full
+  screen** (a split puts the list away, so two tiles span the fold).
+  Part-folded with the fold upright (a round on the owner's Mac, 2026-12-08), the tiles'
+  view reported `size 867x374; division 455,-83,40,669 on` and the
+  layout gave `tile 0 0,0,455,374; tile 1 495,0,371,374`: the divider is
+  the fold, each tile on its own half (`testHalfNoTileLiesInTheFold`,
+  both ways up, passed). Seated, the tiles end above the fold and the
+  deck stands below, as before. With the list in (one pane, or the
+  toggle) the list ends at the fold and the pane view begins after it,
+  as before.
 - A real iPhone Duo: the hinge in the hand, reach on the outer display,
   Split View beside another app.
 - `scripts/mac-shots.sh` also saves `duo-innersize-standin-*`
