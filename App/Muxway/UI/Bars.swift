@@ -181,18 +181,26 @@ struct BarProbe: View {
     let name: String
     @EnvironmentObject private var chrome: ChromeState
     @Environment(\.toolbarVerticalEdge) private var edge
+    /// This probe's own, among the copies of one screen: while the device folds or opens, or a
+    /// pane is pushed, SwiftUI holds an old copy of a screen and a new one for a moment. Keyed
+    /// by the screen's name alone, the old copy's `gone` came after the new copy's report and
+    /// took it away; with no report of an edge left the bars fell back to rows, and stayed so,
+    /// since a probe reports again only when its edge changes (the owner's folded Duo,
+    /// 2026-12-08: a row at the top and the sections along the bottom).
+    @State private var instance = UUID().uuidString
+    private var key: String { "\(name) \(instance)" }
 
     var body: some View {
         Color.clear
             .onGeometryChange(for: CGRect.self) { p in ChromeState.whole(p.frame(in: .global)) } action: { f in
-                chrome.probe(name, frame: f)
+                chrome.probe(key, frame: f)
             }
             // After the update that changed it, not inside it: an onChange of the edge ran twice in
             // one frame while the open Duo turned ("onChange(of: Optional<HorizontalEdge>) action
             // tried to update multiple times per frame", 2026-12-08). A task per value runs once
             // the update is over, and a newer value cancels an older one not yet run.
-            .task(id: edge) { if !Task.isCancelled { chrome.probe(name, edge: edge) } }
-            .onDisappear { chrome.gone(name) }
+            .task(id: edge) { if !Task.isCancelled { chrome.probe(key, edge: edge) } }
+            .onDisappear { chrome.gone(key) }
     }
 }
 

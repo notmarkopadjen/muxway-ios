@@ -188,6 +188,11 @@ brought level with the Android client's.
 - [ ] Privacy check passed: `scripts/prepush-check.sh` clean and diff read
 - [x] Docs and diagrams updated
 
+Found on the way (the owner's folded Duo, build 3): the bars could fall back to rows
+on the outer display and stay so. Each screen's probe was keyed by the screen's name, so
+an old copy of a screen going took away the report of the copy that replaced it. Each
+probe is now keyed by its own copy (`ChromeTests`).
+
 ## Test run
 
 The packages' tests ran on Linux in the pinned container (all pass, the
