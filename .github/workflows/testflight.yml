@@ -79,10 +79,11 @@ jobs:
           MUXWAY_BUNDLE_ID: ${{ secrets.MUXWAY_BUNDLE_ID }}
           SIGNING_CERT_P12: ${{ secrets.SIGNING_CERT_P12 }}
           SIGNING_CERT_PASSWORD: ${{ secrets.SIGNING_CERT_PASSWORD }}
-          # Each upload of a version needs a build number higher than the last: the run's number,
-          # above a base the owner may raise (the repository variable MUXWAY_BUILD_BASE) past
-          # the builds uploaded by hand before.
-          BUILD_BASE: ${{ vars.MUXWAY_BUILD_BASE || '1000' }}
+          # The build number is the run's number, so TestFlight's `0.1.0 (43)` is run #43 of this
+          # workflow (the owner's choice of 2026-12-08); the version stays as Config/Base.xcconfig
+          # has it. Each upload of a version needs a higher number than the last: the repository
+          # variable MUXWAY_BUILD_BASE, if set, is added to lift it past builds uploaded by hand.
+          BUILD_BASE: ${{ vars.MUXWAY_BUILD_BASE || '0' }}
         run: |
           BUILD_NUMBER=$(( BUILD_BASE + GITHUB_RUN_NUMBER )) scripts/testflight.sh
           echo "Uploaded build $(( BUILD_BASE + GITHUB_RUN_NUMBER )) to App Store Connect for TestFlight." >> "$GITHUB_STEP_SUMMARY"

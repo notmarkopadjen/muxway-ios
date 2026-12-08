@@ -117,9 +117,13 @@ Actions):
 | `MUXWAY_BUNDLE_ID` | the app's identifier (the watch's and the widgets' follow from it) |
 | `SIGNING_CERT_P12`, `SIGNING_CERT_PASSWORD` | optional: an *Apple Development* certificate as base64 of a `.p12`, and its password. Without it Xcode makes a development certificate on each runner to sign the archive, and the account's limit of those can run out |
 
-The repository variable `MUXWAY_BUILD_BASE` (default 1000) is added to
-the run's number for the build number: raise it past any build uploaded
-by hand. The app record in App Store Connect (step 2 below) must exist
+**The build number is the workflow's run number**: TestFlight's
+`0.1.0 (43)` is run #43 of `testflight`, which names its commit and its
+log. The version stays what `Config/Base.xcconfig` says until it is
+raised there in a commit. App Store Connect takes only a higher build
+number for a version than its last: if builds were uploaded by hand
+with higher numbers, set the repository variable `MUXWAY_BUILD_BASE`,
+which is added to the run's number. The app record in App Store Connect (step 2 below) must exist
 first.
 
 **What keeps the secrets in:** a pull request from a fork never runs the
