@@ -6,7 +6,8 @@ name: testflight
 # secrets. scripts/testflight.sh does the work and docs/features/testflight.md names the secrets.
 #
 # What keeps the secrets in: a pull request from a fork never runs this job (the `if` below, and
-# GitHub gives a fork's run no secret anyway); `pull_request_target` is never used; the job
+# GitHub gives a fork's run no secret anyway); the trigger that would run a fork with
+# the secrets is never used; the job
 # checks out without keeping the token; nothing it makes is kept as an artifact (the archive
 # holds the owner's identifiers); the script writes the key to a private temporary directory and
 # deletes it, and shows only redacted lines of xcodebuild's output. Without the secrets (a fork,
