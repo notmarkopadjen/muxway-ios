@@ -98,6 +98,27 @@ searches the whole run directory for Mac home paths and the local
 deny-list before a run may be recorded. Screenshots show a simulator and
 synthetic content only.
 
+**The owner's own identifiers stay out of a run.** The clone on the Mac
+may hold `Config/Local.xcconfig` (below), which `Config/Base.xcconfig`
+reads last. A test round must neither build with it nor write it into a
+log, so every `xcodebuild` of `scripts/mac-tests.sh` and
+`scripts/mac-hinge-proof.sh` passes the placeholders on its command
+line, where they win over any xcconfig (`MUXWAY_BUNDLE_ID=com.example.muxway`,
+`MUXWAY_APP_GROUP=group.com.example.muxway`, `DEVELOPMENT_TEAM=ABCDE12345`
+(the placeholder: with the team empty, Xcode took the team of the account
+signed in to it for the simulator's `application-identifier` and wrote it
+into the build log, which the check below found on 2026-12-07 and 08),
+`PROVISIONING_PROFILE_SPECIFIER=` empty, `CODE_SIGN_STYLE=Manual`,
+`CURRENT_PROJECT_VERSION=1`; the simulator build is signed ad hoc, `-`,
+as before). After the tests, on the Mac and before anything is copied
+back, every value of the file (identifier, group, team, profile) is
+searched for in every file of the run. A finding names the files and
+never the value, fails the run as `s17_nothingOfLocalXcconfigInTheRun`,
+and the value is replaced in those files; `local-config-check.txt` says
+how many values were searched and whether any was found. The script
+reads the file and never prints, logs or copies it, and never changes
+it.
+
 ## What the owner does by hand
 
 Signing, with the owner's own Apple account in Xcode; installing on the

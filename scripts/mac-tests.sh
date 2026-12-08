@@ -87,11 +87,22 @@ if [ -n "${MUXWAY_TESTS:-}" ]; then
     done
 fi
 
+# The repository's placeholders, on every xcodebuild command line, where they override an
+# xcconfig: the owner's own identifier and team live in Config/Local.xcconfig in this clone for
+# the owner's builds, and a test run must neither build with them nor write them into a log.
+# The team is the placeholder, not empty, and signing is manual: with the team empty Xcode took
+# the team of the account signed in to it for the simulator's entitlements (the prefix of
+# `application-identifier`) and wrote it into the build log, the watch app's even with manual
+# signing (found by the check below on 2026-12-07 and 08). The simulator build is signed ad hoc
+# (`-`) either way, so the placeholder team needs no certificate or profile.
+placeholders=(MUXWAY_BUNDLE_ID=com.example.muxway MUXWAY_APP_GROUP=group.com.example.muxway DEVELOPMENT_TEAM=ABCDE12345
+              CODE_SIGN_STYLE=Manual PROVISIONING_PROFILE_SPECIFIER= CURRENT_PROJECT_VERSION=1)
+
 derived="$PWD/build/DerivedData"
 build() {
     xcodebuild build-for-testing -project Muxway.xcodeproj -scheme Muxway -configuration Debug \
         -destination "generic/platform=iOS Simulator" -derivedDataPath "$derived" \
-        CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- > "$out/logs/xcodebuild-build.log" 2>&1
+        "${placeholders[@]}" CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- > "$out/logs/xcodebuild-build.log" 2>&1
 }
 build || { status=1; grep -E "error:|BUILD" "$out/logs/xcodebuild-build.log" | sort -u | head -60 > "$out/logs/build-errors.txt"; }
 
@@ -99,7 +110,7 @@ build || { status=1; grep -E "error:|BUILD" "$out/logs/xcodebuild-build.log" | s
 # watchOS 27 runtime is installed.
 want watch && { xcodebuild build -project Muxway.xcodeproj -scheme MuxwayWatch -configuration Debug \
     -destination "generic/platform=watchOS Simulator" -derivedDataPath "$derived" \
-    CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- > "$out/logs/xcodebuild-watch.log" 2>&1 \
+    "${placeholders[@]}" CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- > "$out/logs/xcodebuild-watch.log" 2>&1 \
     || { status=1; grep -E "error:|BUILD" "$out/logs/xcodebuild-watch.log" | sort -u | head -60 > "$out/logs/watch-build-errors.txt"; }; }
 
 run_tests() { # <name> <device id> <extra xcodebuild arguments...>
@@ -129,7 +140,7 @@ run_tests() { # <name> <device id> <extra xcodebuild arguments...>
     TEST_RUNNER_MUXWAY_SHOTS="$out/screens/$name" TEST_RUNNER_MUXWAY_HUB="$hub" TEST_RUNNER_MUXWAY_TOKEN="$token" TEST_RUNNER_MUXWAY_CONFIG="$name" \
     xcodebuild test-without-building -project Muxway.xcodeproj -scheme Muxway -configuration Debug \
         -destination "platform=iOS Simulator,id=$device" -derivedDataPath "$derived" -resultBundlePath "$result" \
-        -parallel-testing-enabled NO "$@" ${only_tests[@]+"${only_tests[@]}"} > "$out/logs/xcodebuild-test-$name.log" 2>&1 || status=1
+        -parallel-testing-enabled NO "${placeholders[@]}" "$@" ${only_tests[@]+"${only_tests[@]}"} > "$out/logs/xcodebuild-test-$name.log" 2>&1 || status=1
     # The result as JUnit XML, for the run's one results.xml.
     xcrun xcresulttool get test-results tests --path "$result" > "$out/logs/$name-tests.json" 2>/dev/null \
         && python3 scripts/xcresult-junit.py "$name" "$out/logs/$name-tests.json" "$out/xunit/$name.xml" || status=1
@@ -189,7 +200,7 @@ else
         note "poses: $(DEVELOPER_DIR="$beta_dev" xcodebuild -version | tr '\n' ' '), runtime $runtime3"
         if ! DEVELOPER_DIR="$beta_dev" xcodebuild build-for-testing -project Muxway.xcodeproj -scheme Muxway -configuration Debug \
             -destination "generic/platform=iOS Simulator" -derivedDataPath "$derived3" \
-            CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- > "$out/logs/xcodebuild-build-beta.log" 2>&1; then
+            "${placeholders[@]}" CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- > "$out/logs/xcodebuild-build-beta.log" 2>&1; then
             status=1
             grep -E "error:|BUILD" "$out/logs/xcodebuild-build-beta.log" | sort -u | head -40 > "$out/logs/build-errors-beta.txt"
             skip_poses "the build with the other Xcode failed (logs/build-errors-beta.txt)"
@@ -206,7 +217,7 @@ else
                 TEST_RUNNER_MUXWAY_HUB="$hub" TEST_RUNNER_MUXWAY_TOKEN="$token" \
                 xcodebuild test-without-building -project Muxway.xcodeproj -scheme Muxway -configuration Debug \
                     -destination "platform=iOS Simulator,id=$device" -derivedDataPath "$derived3" -resultBundlePath "$result" \
-                    -parallel-testing-enabled NO "$@" ${only_tests[@]+"${only_tests[@]}"} > "$out/logs/xcodebuild-test-$name.log" 2>&1 || status=1
+                    -parallel-testing-enabled NO "${placeholders[@]}" "$@" ${only_tests[@]+"${only_tests[@]}"} > "$out/logs/xcodebuild-test-$name.log" 2>&1 || status=1
                 DEVELOPER_DIR="$beta_dev" xcrun xcresulttool get test-results tests --path "$result" > "$out/logs/$name-tests.json" 2>/dev/null \
                     && python3 scripts/xcresult-junit.py "$name" "$out/logs/$name-tests.json" "$out/xunit/$name.xml" || status=1
                 # What the displays say when the configuration's tests are over, from outside the tests.
@@ -225,6 +236,38 @@ else
             beta_cleanup
         fi
     fi
+fi
+
+# Nothing of Config/Local.xcconfig in the run: its identifier, team, group and profile are
+# searched for in every file, the files they are found in are named (never the values), the
+# run fails, and the values are replaced before anything is copied back.
+if [ -f Config/Local.xcconfig ]; then
+    found=""; searched=0
+    while IFS= read -r value; do
+        [ ${#value} -ge 6 ] || continue
+        case "$value" in com.example.muxway|group.com.example.muxway) continue ;; esac
+        searched=$((searched + 1))
+        in_files=$(grep -rlF -- "$value" "$out" 2>/dev/null | sed "s#^$out/##" | tr '\n' ' ')
+        [ -n "$in_files" ] || continue
+        found="$found$in_files"
+        pattern=$(printf '%s' "$value" | sed 's/[][\\.*^$#]/\\&/g')
+        grep -rlF -- "$value" "$out" 2>/dev/null | while read -r f; do sed -i '' -e "s#$pattern#<local>#g" "$f" 2>/dev/null; done
+    done < <(sed -En 's/^[[:space:]]*(MUXWAY_BUNDLE_ID|MUXWAY_APP_GROUP|DEVELOPMENT_TEAM|PROVISIONING_PROFILE_SPECIFIER)[[:space:]]*=[[:space:]]*//p' Config/Local.xcconfig | sed -E 's/[[:space:]]*(\/\/.*)?$//')
+    if [ -n "$found" ]; then
+        echo "FOUND a value of Config/Local.xcconfig in: $found" > "$out/local-config-check.txt"
+        status=1
+    else
+        echo "$searched values of Config/Local.xcconfig searched: none found" > "$out/local-config-check.txt"
+    fi
+    # The check is a result of the run like any test: a finding fails it by name.
+    {
+        echo '<?xml version="1.0" encoding="UTF-8"?>'
+        echo "<testsuite name=\"local-config\" tests=\"1\" failures=\"$([ -n "$found" ] && echo 1 || echo 0)\">"
+        echo '  <testcase classname="mac.RunChecks" name="s17_nothingOfLocalXcconfigInTheRun" time="0">'
+        [ -n "$found" ] && echo '    <failure message="a value of Config/Local.xcconfig was in the run; see local-config-check.txt"/>'
+        echo '  </testcase>'
+        echo '</testsuite>'
+    } > "$out/xunit/local-config.xml"
 fi
 
 # The account's home path and the machine's names never leave the Mac: replaced in every text

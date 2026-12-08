@@ -97,6 +97,7 @@ Every run writes `test-runs/<timestamp>-<commit>/` (ignored by git):
 | `mac/screens/<simulator>/<step>.png` | a screenshot per step of the UI tests |
 | `secrets-check.txt` | s14: the run's tokens and keys searched in every file of the run |
 | `privacy-check.txt` | s16: the deny-list and Mac home paths searched in every file, and the workflows read for a runner of the owner's |
+| `mac/local-config-check.txt` | s17, on the owner's Mac: no value of the clone's `Config/Local.xcconfig` (the owner's identifier, group, team, profile) in any file of the run, searched there before the copy back ([features/mac.md](features/mac.md)) |
 | `mac-status.txt` | whether the Mac half ran and whether the poses ran, a `WARNING` line for each that did not; it is the summary's *The Mac* |
 | `ui-skipped.txt` | when the Mac half did not run, and why |
 

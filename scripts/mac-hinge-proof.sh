@@ -21,7 +21,8 @@ scripts/xcodegen.sh > "$out/xcodegen.log" 2>&1
 derived="$PWD/build/DerivedDataBeta"
 xcodebuild build-for-testing -project Muxway.xcodeproj -scheme Muxway -configuration Debug \
     -destination "generic/platform=iOS Simulator" -derivedDataPath "$derived" \
-    CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- > "$out/build.log" 2>&1 \
+    MUXWAY_BUNDLE_ID=com.example.muxway MUXWAY_APP_GROUP=group.com.example.muxway DEVELOPMENT_TEAM=ABCDE12345 CODE_SIGN_STYLE=Manual \
+    PROVISIONING_PROFILE_SPECIFIER= CURRENT_PROJECT_VERSION=1 CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- > "$out/build.log" 2>&1 \
     || { grep -E "error:|BUILD" "$out/build.log" | sort -u | head -40 > "$out/build-errors.txt"; echo "build failed"; exit 1; }
 
 # The newest runtime an iPhone Duo can be created on: MUXWAY_HINGE_RUNTIME names one, else every
@@ -55,6 +56,8 @@ step() { # <open|half|closed>
     TEST_RUNNER_MUXWAY_HINGE="$1" TEST_RUNNER_MUXWAY_SHOTS="$out" \
     xcodebuild test-without-building -project Muxway.xcodeproj -scheme Muxway -configuration Debug \
         -destination "platform=iOS Simulator,id=$dev" -derivedDataPath "$derived" -parallel-testing-enabled NO \
+        MUXWAY_BUNDLE_ID=com.example.muxway MUXWAY_APP_GROUP=group.com.example.muxway DEVELOPMENT_TEAM=ABCDE12345 \
+        CODE_SIGN_STYLE=Manual PROVISIONING_PROFILE_SPECIFIER= CURRENT_PROJECT_VERSION=1 \
         -only-testing:MuxwayUITests/FlowTests/testHingeStep > "$out/test-$1.log" 2>&1
     echo "step $1: xcodebuild exit $?" >> "$out/steps.txt"
     grep -E "error:|XCTSkip|skipped|passed|failed" "$out/test-$1.log" | grep -i "testHingeStep" | tail -3 >> "$out/steps.txt"
