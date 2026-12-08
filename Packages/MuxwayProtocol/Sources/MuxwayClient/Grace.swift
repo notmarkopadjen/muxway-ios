@@ -21,12 +21,18 @@ public protocol GraceSystem: AnyObject {
 ///   thread, and only for the task it was given with (a late handler of an ended task does
 ///   nothing);
 /// - `finish` (the app is back in front) ends the task and leaves the work running;
-/// - every task that was begun is ended exactly once.
+/// - every task that was begun is ended exactly once;
+/// - the app does not wait for the system: after `limit` (25 s, under the half minute iOS grants
+///   and under the 30 s after which UIKit says "Background Task … was created over 30 seconds
+///   ago … this creates a risk of termination") it stops the work and ends the task itself, so
+///   the expiration handler is the fallback, not the plan.
 @MainActor
 public final class Grace {
     private let system: GraceSystem
     private let name: String
     private let stop: () -> Void
+    private let limit: Duration
+    private var deadline: Task<Void, Never>?
     /// The open task's identifier, nil while none is open.
     public private(set) var open: Int?
     /// Which `begin` the open task is: a handler carries the one it was given with.
@@ -35,9 +41,10 @@ public final class Grace {
     private var expiredEarly = false
 
     /// `stop` ends the work the task guards: called when the time is up, never by `finish`.
-    public init(system: GraceSystem, name: String, stop: @escaping () -> Void) {
+    public init(system: GraceSystem, name: String, limit: Duration = .seconds(25), stop: @escaping () -> Void) {
         self.system = system
         self.name = name
+        self.limit = limit
         self.stop = stop
     }
 
@@ -56,11 +63,19 @@ public final class Grace {
         guard let id else { stop(); return false }
         open = id
         if expiredEarly { expire(); return false }
+        let limit = limit
+        deadline = Task { [weak self] in
+            try? await Task.sleep(for: limit)
+            guard !Task.isCancelled else { return }
+            self?.expired(mine)
+        }
         return true
     }
 
     /// The app is back in front: the task ends, and the work goes on.
     public func finish() {
+        deadline?.cancel()
+        deadline = nil
         guard let id = open else { return }
         open = nil
         system.end(id)

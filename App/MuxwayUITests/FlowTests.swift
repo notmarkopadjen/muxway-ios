@@ -892,9 +892,11 @@ final class FlowTests: XCTestCase {
     /// The owner's device: "Background task still not ended after expiration handlers were
     /// called … taskName = muxway.follow … This app will likely be terminated by the system"
     /// (Xcode's console, 2026-12-08). The app is left for longer than the time iOS grants it (about
-    /// 30 s), so the task's expiration handler runs, and brought back: it is still there, follows
-    /// its hubs again and reads and types into the pane. The run's console check (s18) fails the
-    /// configuration if UIKit said the task was still open.
+    /// 30 s) and brought back: it is still the same process, follows its hubs again and types into
+    /// the pane. While it is away the app ends the task itself at its own limit (25 s); the run's
+    /// console check (s18) fails the configuration if UIKit said the task was open past 30 s or
+    /// still open after its expiration handler. (Under XCUITest the simulator never called the
+    /// expiration handler: the handler itself is proven by GraceTests.)
     func testLeavingTheAppForLongerThanItsGraceAndComingBackStillFollows() {
         launch(["-fixture", "demo", "-screen", "pane", "-debugRegions", "YES"])
         _ = wait("pane.content")

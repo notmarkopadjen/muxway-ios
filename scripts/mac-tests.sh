@@ -117,21 +117,23 @@ want watch && { xcodebuild build -project Muxway.xcodeproj -scheme MuxwayWatch -
 # that the owner's device showed in Xcode's console on 2026-12-08: a layout feedback loop
 # (SwiftUI's "onChange(of: …) action tried to update multiple times per frame") or a
 # background task left open after iOS called its expiration handler (UIKit's "Background task
-# still not ended after expiration handlers were called"). Each is counted, per kind, into
+# still not ended after expiration handlers were called", and the warning before it, that the
+# app's own task "muxway.follow" was created over 30 seconds ago). Each is counted, per kind, into
 # logs/console-check-<name>.txt, and either one, or a console that was not captured, fails the
 # configuration's check by name.
 console_check() { # <configuration name>
     local name=$1 log="$out/logs/console-$name.log" loops=0 tasks=0 why=""
     if [ -s "$log" ]; then
         loops=$(grep -c "tried to update multiple times per frame" "$log")
-        tasks=$(grep -c "Background task still not ended" "$log")
+        # Ours alone: UIKit's warning that the task outlived 30 s, the step before the one above.
+        tasks=$(grep -cE 'Background task still not ended|"muxway\.follow"\), was created over 30 seconds ago' "$log")
         [ "$loops" -gt 0 ] && why="$loops layout loops (tried to update multiple times per frame)"
-        [ "$tasks" -gt 0 ] && why="${why:+$why, }$tasks background tasks still not ended"
+        [ "$tasks" -gt 0 ] && why="${why:+$why, }$tasks background tasks left open too long"
     else
         why="the app's console was not captured"
     fi
     {
-        echo "$name: $loops tried to update multiple times per frame, $tasks background task still not ended"
+        echo "$name: $loops tried to update multiple times per frame, $tasks background task left open too long (still not ended, or muxway.follow over 30 s)"
         [ -s "$log" ] && grep -o "onChange(of: [^)]*) action tried to update multiple times per frame" "$log" | sort | uniq -c | sed 's/^ */  /'
     } > "$out/logs/console-check-$name.txt"
     [ -n "$why" ] && status=1

@@ -133,6 +133,41 @@ final class GraceTests: XCTestCase {
         XCTAssertEqual(stops(), 1)
     }
 
+    /// The app does not wait for the system: when its own limit is up, the work stops and the task
+    /// ends, before UIKit's 30 s warning and before the expiration handler.
+    func testTheTaskEndsItselfWhenItsLimitIsUp() async {
+        let system = FakeSystem()
+        var stops = 0
+        let grace = Grace(system: system, name: "muxway.follow", limit: .milliseconds(50)) { stops += 1 }
+        grace.begin()
+        let id = system.begun[0]
+        for _ in 0..<200 where grace.open != nil { try? await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertNil(grace.open, "the task was not ended at its limit")
+        XCTAssertEqual(system.ended, [id])
+        XCTAssertEqual(stops, 1)
+        // The system's handler after that does nothing.
+        _ = system.expire(id)
+        XCTAssertEqual(system.ended, [id])
+        XCTAssertEqual(stops, 1)
+    }
+
+    /// Coming back before the limit: the limit is called off, nothing is stopped later.
+    func testComingBackCallsTheLimitOff() async {
+        let system = FakeSystem()
+        var stops = 0
+        let grace = Grace(system: system, name: "muxway.follow", limit: .milliseconds(50)) { stops += 1 }
+        grace.begin()
+        grace.finish()
+        try? await Task.sleep(for: .milliseconds(200))
+        XCTAssertEqual(stops, 0)
+        XCTAssertEqual(system.ended.count, 1)
+        // Left again: a new limit for the new task only.
+        grace.begin()
+        for _ in 0..<200 where grace.open != nil { try? await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(stops, 1)
+        XCTAssertEqual(system.openTasks, [])
+    }
+
     /// The model's side: the hubs are followed while the grace lasts, not after it, and again
     /// when the app is back.
     func testTheHubsAreFollowedUntilTheTimeIsUpAndAgainWhenTheAppIsBack() async {
