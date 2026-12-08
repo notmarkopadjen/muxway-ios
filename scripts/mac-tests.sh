@@ -147,6 +147,17 @@ console_check() { # <configuration name>
     } > "$out/xunit/console-$name.xml"
 }
 
+# What XCUITest itself spent and redid in a configuration, one line each in runner.txt, which the
+# summary shows: the waits for the app to idle that ran out (60 s each: "App animations complete
+# notification not received", issue #6) and the steps the tests did again after the runner gave
+# up on launching, bringing back or ending an app (issue #5; the tests write retry-*.txt).
+runner_check() { # <configuration name>
+    local name=$1 waits retries
+    waits=$(grep -c "App animations complete notification not received" "$out/logs/xcodebuild-test-$name.log" 2>/dev/null)
+    retries=$(find "$out/screens/$name" -name 'retry-*.txt' 2>/dev/null | wc -l | tr -d ' ')
+    echo "$name: ${waits:-0} waits for the app to idle ran out (60 s each), $retries steps done again after the runner gave up" >> "$out/runner.txt"
+}
+
 run_tests() { # <name> <device id> <extra xcodebuild arguments...>
     local name=$1 device=$2; shift 2
     [ -n "$device" ] || return 0
@@ -180,6 +191,7 @@ run_tests() { # <name> <device id> <extra xcodebuild arguments...>
         && python3 scripts/xcresult-junit.py "$name" "$out/logs/$name-tests.json" "$out/xunit/$name.xml" || status=1
     xcrun simctl spawn "$device" log show --start "$began" --predicate 'process == "Muxway"' --style compact > "$out/logs/console-$name.log" 2>/dev/null
     console_check "$name"
+    runner_check "$name"
     # MUXWAY_SYSLOG=1 (the hosted runner sets it): what the simulator's own system said about
     # the app while the tests ran, for a launch or a terminate that failed outside the app's
     # log: what the processes that start and end an app said about it or about ending one.
@@ -258,6 +270,7 @@ else
                     && python3 scripts/xcresult-junit.py "$name" "$out/logs/$name-tests.json" "$out/xunit/$name.xml" || status=1
                 DEVELOPER_DIR="$beta_dev" xcrun simctl spawn "$device" log show --start "$began" --predicate 'process == "Muxway"' --style compact > "$out/logs/console-$name.log" 2>/dev/null
                 console_check "$name"
+                runner_check "$name"
                 # What the displays say when the configuration's tests are over, from outside the tests.
                 { xcrun devicectl device info displays --device "$device" 2>/dev/null || true; } | grep -E "[0-9]: LCD" > "$out/logs/$name-displays.txt"
                 xcrun simctl shutdown "$device" >/dev/null 2>&1

@@ -30,9 +30,52 @@ final class FlowTests: XCTestCase {
         }
     }
 
+    // MARK: the runner's own launch, activate and terminate, given one more try
+    //
+    // On the hosted runner XCUITest now and then gives up on an app it starts, brings back or
+    // ends, while the simulator did what it was asked: on 2026-12-08 (run 48092289533)
+    // SpringBoard had the app in front half a second after `activate()`, and testmanagerd, which
+    // had passed on the app's move to the background, never passed on its return, so XCUITest
+    // waited 72 s and failed with "Failed to activate … (current state: Running Background)".
+    // "Failed to terminate" (2026-12-07) is the same kind. Such a failure of the runner, and only
+    // that, is set aside once: the step is done again with a fresh XCUIApplication, and a second
+    // failure fails the test as before. Every retry is written to the run directory
+    // (`retry-<test>.txt` beside the screenshots), and the run's summary counts them.
+
+    private var retrying: String?
+    private var setAside: [String] = []
+
+    override func record(_ issue: XCTIssue) {
+        if retrying != nil, FlowTests.runnerGaveUp(issue.compactDescription) {
+            setAside.append(issue.compactDescription)
+            return
+        }
+        super.record(issue)
+    }
+
+    /// XCUITest's own words when it could not start, bring back or end an app.
+    private static func runnerGaveUp(_ said: String) -> Bool {
+        ["Failed to launch", "Failed to activate", "Failed to terminate"].contains { said.contains($0) }
+    }
+
+    /// `step`, and once more after `again` when the runner gave up on it the first time.
+    private func once(_ what: String, again: () -> Void = {}, _ step: () -> Void) {
+        retrying = what
+        setAside = []
+        step()
+        retrying = nil
+        guard let said = setAside.first else { return }
+        let test = name.components(separatedBy: " ").last?.trimmingCharacters(in: CharacterSet(charactersIn: "]")) ?? name
+        note("retry-\(test)", "\(what): the runner gave up once, the step was done again\n\(said)")
+        again()
+        step()
+    }
+
     private func launch(_ arguments: [String] = ["-fixture", "demo"]) {
-        app.launchArguments = arguments
-        app.launch()
+        once("launch", again: { app = XCUIApplication() }) {
+            app.launchArguments = arguments
+            app.launch()
+        }
         if posed {
             // Never folded and called open: the inner display's window is far wider than the outer's.
             let w = app.windows.firstMatch.frame
@@ -1001,12 +1044,14 @@ final class FlowTests: XCTestCase {
         // in front (2026-12-08), so there another app is brought to the front instead.
         XCUIDevice.shared.press(.home)
         let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
-        if !waitState(5, { $0 != .runningForeground }) { settings.activate() }
+        if !waitState(5, { $0 != .runningForeground }) { once("activate Settings") { settings.activate() } }
         XCTAssertTrue(waitState(20) { $0 != .runningForeground }, "the app did not leave the front (\(app.state.rawValue))")
-        addTeardownBlock { settings.terminate() }
+        addTeardownBlock { [self] in once("terminate Settings") { settings.terminate() } }
         // Longer than the grace: the expiration handler runs while the app is away.
         pause(40)
-        app.activate()
+        // Done again, Settings is brought to the front first, so the runner sees the app leave and
+        // come back once more (what it missed the first time was the coming back).
+        once("activate", again: { settings.activate(); app = XCUIApplication() }) { app.activate() }
         XCTAssertTrue(waitState(20) { $0 == .runningForeground }, "the app did not come back to the front (\(app.state.rawValue))")
         XCTAssertTrue(waitValue("debug.follow", contains: "following"), "the app does not follow its hubs after coming back")
         XCTAssertTrue((element("debug.follow").value as? String)?.hasSuffix(process) == true, "the app was ended while it was away")
