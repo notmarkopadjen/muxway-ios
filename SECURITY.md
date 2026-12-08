@@ -3,9 +3,6 @@
 muxway gives remote access to terminal sessions. A flaw in it can hand an
 attacker a shell, so security reports come before everything else.
 
-This repository holds a plan and no code yet. A flaw in the plan's design
-is as welcome a report as one in code will be.
-
 ## Reporting a vulnerability
 
 Do not open a public issue, and do not describe the flaw in a pull

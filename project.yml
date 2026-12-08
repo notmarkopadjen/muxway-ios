@@ -1,0 +1,163 @@
+# The Xcode project is generated from this file by XcodeGen (pinned in scripts/xcodegen.sh);
+# Muxway.xcodeproj is never committed. Identifiers are placeholders: see Config/Base.xcconfig.
+name: Muxway
+options:
+  minimumXcodeGenVersion: "2.49.0"
+  deploymentTarget:
+    iOS: "27.1"
+    watchOS: "27.0"
+  createIntermediateGroups: true
+  generateEmptyDirectories: false
+  developmentLanguage: en
+configFiles:
+  Debug: Config/Base.xcconfig
+  Release: Config/Base.xcconfig
+settings:
+  base:
+    SWIFT_VERSION: "5.0"
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+    GENERATE_INFOPLIST_FILE: NO
+packages:
+  MuxwayProtocol:
+    path: Packages/MuxwayProtocol
+  MuxwayShared:
+    path: Packages/MuxwayShared
+targets:
+  Muxway:
+    type: application
+    platform: iOS
+    sources:
+      - path: App/Muxway
+    dependencies:
+      - package: MuxwayProtocol
+        product: MuxwayProtocol
+      - package: MuxwayProtocol
+        product: MuxwayClient
+      - package: MuxwayShared
+      - target: MuxwayWatch
+        embed: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(MUXWAY_BUNDLE_ID)
+        PRODUCT_NAME: Muxway
+        TARGETED_DEVICE_FAMILY: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    info:
+      path: App/Muxway/Info.plist
+      properties:
+        CFBundleDisplayName: muxway
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        UIAppFonts: [DejaVuSansMono.ttf]
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: false
+        CFBundleURLTypes:
+          - CFBundleURLName: $(MUXWAY_BUNDLE_ID).link
+            CFBundleURLSchemes: [muxway]
+        NSCameraUsageDescription: The camera reads a connect code, which holds a hub's address and a token.
+        NSMicrophoneUsageDescription: A clip you record is sent to your hub's transcriber and its words are put on the input line.
+        NSLocalNetworkUsageDescription: A hub on your own network is reached directly.
+        ITSAppUsesNonExemptEncryption: false
+        UIBackgroundModes: [fetch]
+        BGTaskSchedulerPermittedIdentifiers: [$(MUXWAY_BUNDLE_ID).refresh]
+  MuxwayWatch:
+    type: application
+    platform: watchOS
+    sources:
+      - path: App/MuxwayWatch
+    dependencies:
+      - package: MuxwayProtocol
+      - package: MuxwayShared
+      - target: MuxwayWatchWidgets
+        embed: true
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(MUXWAY_BUNDLE_ID).watch
+        PRODUCT_NAME: MuxwayWatch
+        CODE_SIGN_ENTITLEMENTS: App/MuxwayWatch/MuxwayWatch.entitlements
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    info:
+      path: App/MuxwayWatch/Info.plist
+      properties:
+        CFBundleDisplayName: muxway
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        WKApplication: true
+        WKCompanionAppBundleIdentifier: $(MUXWAY_BUNDLE_ID)
+        MuxwayAppGroup: $(MUXWAY_APP_GROUP)
+  MuxwayWatchWidgets:
+    type: app-extension
+    platform: watchOS
+    sources:
+      - path: App/MuxwayWatchWidgets
+      - path: App/MuxwayWatch/BoardStore.swift
+    dependencies:
+      - package: MuxwayProtocol
+      - sdk: WidgetKit.framework
+      - sdk: SwiftUI.framework
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(MUXWAY_BUNDLE_ID).watch.widgets
+        CODE_SIGN_ENTITLEMENTS: App/MuxwayWatchWidgets/MuxwayWatchWidgets.entitlements
+        SKIP_INSTALL: YES
+    info:
+      path: App/MuxwayWatchWidgets/Info.plist
+      properties:
+        CFBundleDisplayName: muxway
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        MuxwayAppGroup: $(MUXWAY_APP_GROUP)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+  MuxwayTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: App/MuxwayTests
+    dependencies:
+      - target: Muxway
+      - package: MuxwayProtocol
+        product: MuxwayProtocol
+      - package: MuxwayProtocol
+        product: MuxwayClient
+      - package: MuxwayShared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(MUXWAY_BUNDLE_ID).tests
+        GENERATE_INFOPLIST_FILE: YES
+        BUNDLE_LOADER: $(TEST_HOST)
+        TEST_HOST: $(BUILT_PRODUCTS_DIR)/Muxway.app/Muxway
+  MuxwayUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: App/MuxwayUITests
+    dependencies:
+      - target: Muxway
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(MUXWAY_BUNDLE_ID).uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: Muxway
+schemes:
+  Muxway:
+    build:
+      targets:
+        Muxway: all
+        MuxwayTests: [test]
+        MuxwayUITests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - MuxwayTests
+        - MuxwayUITests
+  MuxwayWatch:
+    build:
+      targets:
+        MuxwayWatch: all
+    run:
+      config: Debug

@@ -1,0 +1,287 @@
+import MuxwayClient
+import MuxwayProtocol
+import SwiftUI
+import UIKit
+
+/// The deck under the tiles, for the focused pane: the parked panes, the keys a phone keyboard
+/// lacks, the program's commands, and the input line. It rides above the keyboard.
+struct Deck: View {
+    let showKeys: Bool
+    @Binding var typing: Bool
+    @Environment(AppModel.self) private var model
+    @Environment(\.theme) private var theme
+    @State private var typeOnly = false
+
+    var body: some View {
+        @Bindable var model = model
+        let key = model.view.focused
+        let pane = model.pane(key)
+        let writable = pane?.writable == true
+        VStack(spacing: 0) {
+            Rectangle().fill(theme.rule).frame(height: 1)
+            ParkedChips()
+            if writable {
+                if showKeys, let pane, let row = MuxwayProtocol.Commands.forPane(pane, recent: model.recent) { CommandRow(key: key, commands: row.commands) }
+                HStack(alignment: .bottom, spacing: 6) {
+                    LineBox(text: $model.line, editing: $typing) { send(key) }
+                    Menu {
+                        Toggle("Type without Enter", isOn: $typeOnly)
+                        Button("Paste") { if let s = UIPasteboard.general.string { model.line += Input.typed(s) } }
+                        Button("Clear the line") { model.line = "" }
+                    } label: {
+                        Text("..").font(Term.ui(13, bold: true)).foregroundStyle(theme.ink)
+                            .frame(width: 30, height: 30).overlay(Rectangle().stroke(theme.rule, lineWidth: 1))
+                            .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+                    }
+                    .frame(width: 34)
+                    .accessibilityLabel("Line options")
+                    Button(typeOnly ? "[type]" : "[send]") { send(key) }
+                        .buttonStyle(BracketButtonStyle(filled: true, size: 12))
+                        .padding(.bottom, 7)
+                        .accessibilityLabel(typeOnly ? "Type" : "Send")
+                        .accessibilityIdentifier("send")
+                }
+                .padding(.horizontal, 8).padding(.vertical, 3)
+                if showKeys { KeyRow(key: key) }
+            } else if pane != nil {
+                Text("read only: nothing can be typed here").font(Term.ui(12)).foregroundStyle(theme.dim)
+                    .frame(maxWidth: .infinity, minHeight: 36)
+                    .accessibilityIdentifier("readonly")
+            }
+            if let updated = pane.map({ _ in model.state(key).updated }), !updated.isEmpty {
+                Text(updated).font(Term.ui(9)).foregroundStyle(theme.dim)
+                    .frame(maxWidth: .infinity, alignment: .trailing).padding(.horizontal, 8)
+                    .accessibilityHidden(true)
+            }
+        }
+        .background(theme.bg)
+    }
+
+    private func send(_ key: String) {
+        if model.type(key, text: model.line, enter: !typeOnly) { model.line = "" }
+    }
+}
+
+/// The panes parked for later, as chips: a tap wakes one and brings it back as a tile.
+struct ParkedChips: View {
+    @Environment(AppModel.self) private var model
+    @Environment(\.theme) private var theme
+    var body: some View {
+        let parked = model.parked
+        if !parked.isEmpty {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    Text("later:").font(Term.ui(11)).foregroundStyle(theme.dim).accessibilityHidden(true)
+                    ForEach(parked) { p in
+                        Button { model.wake(p.key) } label: {
+                            Text("☾ \(p.tab)").font(Term.ui(11)).foregroundStyle(theme.dim)
+                                .padding(.horizontal, 5).padding(.vertical, 2)
+                                .overlay(Rectangle().stroke(theme.rule, style: StrokeStyle(lineWidth: 1, dash: [3, 3])))
+                                .frame(minHeight: 44).contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .frame(height: 28)
+                        .accessibilityLabel("Wake \(p.tab)")
+                        .accessibilityIdentifier("chip.\(p.address)")
+                    }
+                }
+                .padding(.horizontal, 8).padding(.vertical, 3)
+            }
+            .clipped()
+        }
+    }
+}
+
+/// The keys a phone keyboard lacks, tinted by group, `Esc` and `Enter` pinned at the ends.
+struct KeyRow: View {
+    let key: String
+    @Environment(AppModel.self) private var model
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        let grammar = (model.host(of: key)?.keys ?? 0) >= 2
+        let middle = Input.keys.filter { $0.name != "Escape" && $0.name != "Enter" && (grammar || Input.oldKeys.contains($0.name)) }
+        HStack(spacing: 5) {
+            keyButton("Escape", "esc")
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 5) {
+                    ForEach(middle, id: \.name) { k in keyButton(k.name, k.label) }
+                }
+            }
+            .clipped()
+            keyButton("Enter", "⏎")
+        }
+        .padding(.horizontal, 8).padding(.bottom, 6).padding(.top, 2)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Keys")
+    }
+
+    private func keyButton(_ name: String, _ label: String) -> some View {
+        Button(label) { model.key(key, name: name) }
+            .buttonStyle(BracketButtonStyle(size: 12, tint: theme.tint(Input.group(name))))
+            .accessibilityLabel(KeyRow.spoken[name] ?? name)
+            .accessibilityIdentifier("key.\(name)")
+    }
+
+    private static let spoken: [String: String] = [
+        "Escape": "Escape", "BTab": "Shift Tab", "C-c": "Control C", "C-d": "Control D", "C-z": "Control Z", "C-l": "Control L",
+        "BSpace": "Backspace", "PageUp": "Page up", "PageDown": "Page down",
+    ]
+}
+
+/// The focused program's commands, and the last lines sent to a shell.
+struct CommandRow: View {
+    let key: String
+    let commands: [MuxwayProtocol.Commands.Command]
+    @Environment(AppModel.self) private var model
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 5) {
+                ForEach(Array(commands.enumerated()), id: \.offset) { _, c in
+                    Button(c.label) {
+                        if c.send { model.type(key, text: c.text, enter: true) } else { model.line = c.text }
+                    }
+                    .buttonStyle(BracketButtonStyle(size: 11, tint: tint(c.tone)))
+                    .accessibilityLabel(c.send ? "Send \(c.label)" : "Fill in \(c.label)")
+                }
+            }
+            .padding(.horizontal, 8).padding(.vertical, 3)
+        }
+        .clipped()
+    }
+
+    private func tint(_ tone: MuxwayProtocol.Commands.Tone) -> Color {
+        switch tone {
+        case .danger: return theme.alert
+        case .start: return theme.tokens.dark ? Color(hex: 0xa8e6a0) : Color(hex: 0x0b5d1e)
+        case .info: return theme.tint(.nav)
+        case .act: return theme.ink
+        }
+    }
+}
+
+/// The input line as a field that reads as one: a box in the theme's ink (doubled while it has
+/// the keyboard), the prompt inside it, and while it is empty and idle a block cursor and a dim
+/// `type here`. The whole box is the field's to press, never under 44 pt.
+struct LineBox: View {
+    @Binding var text: String
+    @Binding var editing: Bool
+    let onSend: () -> Void
+    @Environment(\.theme) private var theme
+
+    var body: some View {
+        HStack(alignment: .bottom, spacing: 6) {
+            Text(">").font(Term.ui(14, bold: true)).foregroundStyle(theme.ink).padding(.bottom, 12).accessibilityHidden(true)
+            LineField(text: $text, editing: $editing, size: 14, ink: UIColor(theme.ink), dark: theme.tokens.dark, onSend: onSend)
+                .frame(minHeight: 44)
+                .overlay(alignment: .topLeading) {
+                    if text.isEmpty && !editing {
+                        HStack(spacing: 0) {
+                            Text("█").foregroundStyle(theme.ink)
+                            Text(" type here").foregroundStyle(theme.dim)
+                        }
+                        .font(Term.ui(14))
+                        .padding(.top, 12)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                    }
+                }
+                .accessibilityIdentifier("line")
+        }
+        .padding(.leading, 8).padding(.trailing, 4)
+        .frame(minHeight: 46)
+        .background(theme.bg)
+        .overlay(Rectangle().strokeBorder(theme.ink, lineWidth: editing ? 2 : 1))
+        .contentShape(Rectangle())
+        // A press on the prompt or the box's margin takes the keyboard as the text itself does.
+        .onTapGesture { editing = true }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("line.box")
+    }
+}
+
+/// The input line: a text view that grows to six rows, with correction, capitalisation, smart
+/// quotes and smart dashes off, since a corrected `--` is a wrong command. Return sends.
+struct LineField: UIViewRepresentable {
+    @Binding var text: String
+    @Binding var editing: Bool
+    let size: CGFloat
+    let ink: UIColor
+    let dark: Bool
+    let onSend: () -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(self) }
+
+    /// The caret drawn three points wide, so it is seen against the terminal's black.
+    final class Field: UITextView {
+        override func caretRect(for position: UITextPosition) -> CGRect {
+            var r = super.caretRect(for: position)
+            r.size.width = max(r.size.width, 3)
+            return r
+        }
+    }
+
+    func makeUIView(context: Context) -> UITextView {
+        let v = Field()
+        v.delegate = context.coordinator
+        v.backgroundColor = .clear
+        v.autocorrectionType = .no
+        v.autocapitalizationType = .none
+        v.spellCheckingType = .no
+        v.smartQuotesType = .no
+        v.smartDashesType = .no
+        v.smartInsertDeleteType = .no
+        v.inlinePredictionType = .no
+        v.keyboardType = .asciiCapable
+        v.returnKeyType = .send
+        v.textContainerInset = UIEdgeInsets(top: 12, left: 0, bottom: 10, right: 0)
+        v.textContainer.lineFragmentPadding = 0
+        v.isScrollEnabled = true
+        v.adjustsFontForContentSizeCategory = true
+        v.accessibilityLabel = "Input line"
+        v.accessibilityHint = "Type here; Return sends"
+        v.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        return v
+    }
+
+    func updateUIView(_ v: UITextView, context: Context) {
+        context.coordinator.parent = self
+        if v.text != text { v.text = text }
+        let base = UIFont(name: Term.uiFace, size: size) ?? .monospacedSystemFont(ofSize: size, weight: .regular)
+        v.font = UIFontMetrics(forTextStyle: .body).scaledFont(for: base, maximumPointSize: size * 2)
+        v.textColor = ink
+        v.tintColor = ink
+        v.keyboardAppearance = dark ? .dark : .light
+        // Asked for from outside the text (a press on the box around it).
+        if editing && !v.isFirstResponder { DispatchQueue.main.async { v.becomeFirstResponder() } }
+    }
+
+    func sizeThatFits(_ proposal: ProposedViewSize, uiView v: UITextView, context: Context) -> CGSize? {
+        let width = proposal.width ?? 200
+        let line = v.font?.lineHeight ?? 17
+        let fit = v.sizeThatFits(CGSize(width: width, height: .greatestFiniteMagnitude)).height
+        // One row at least (and 44 pt to press), six at most; past that it scrolls.
+        return CGSize(width: width, height: min(max(fit, 44), line * 6 + 22))
+    }
+
+    final class Coordinator: NSObject, UITextViewDelegate {
+        var parent: LineField
+        init(_ parent: LineField) { self.parent = parent }
+
+        func textViewDidChange(_ v: UITextView) {
+            parent.text = v.text
+            v.invalidateIntrinsicContentSize()
+        }
+
+        func textView(_ v: UITextView, shouldChangeTextIn range: NSRange, replacementText s: String) -> Bool {
+            // Return sends; a newline arrives only inside a paste, and stays in the text.
+            if s == "\n" { parent.onSend(); return false }
+            return true
+        }
+
+        func textViewDidBeginEditing(_ v: UITextView) { parent.editing = true }
+        func textViewDidEndEditing(_ v: UITextView) { parent.editing = false }
+    }
+}

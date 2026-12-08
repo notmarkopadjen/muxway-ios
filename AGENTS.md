@@ -207,9 +207,10 @@ limits; and that no secret appears in any response or log.
   only simulators of its own and deletes them, builds unsigned, and
   never touches a signing identity. No self-hosted runner is ever
   registered for this repository: it is public and the Mac is personal.
-  Workflows run on GitHub's own runners only, hold no secret, and build
-  nothing but the protocol package unless hosted macOS runners are
-  added by a plan.
+  Workflows run on GitHub's own runners only and hold no secret: a
+  Linux one for the packages and the end-to-end suite, and a hosted
+  macOS one that builds the app unsigned and runs the simulator tests
+  (added on 2026-12-07, see the plan's 2.8).
 
 ## 7. This repository
 
@@ -217,10 +218,36 @@ The iPhone and Apple Watch client for muxway. It speaks only the published
 muxway protocol (see the `muxway` repository's `docs/protocol/`), version
 1: every request goes to `/v1/...` and nowhere else.
 
-**Nothing is built yet.** The repository holds the founding plan,
-`docs/plans/2026-12-06-ios-client.md`, which waits for the owner's
-approval. This section is rewritten by the phase that adds the first
-code.
+- **Layout.** `Packages/MuxwayProtocol` holds two libraries that import
+  Foundation alone and so build and test on Linux: `MuxwayProtocol`
+  (every rule that is not a pixel, and the calls to a hub) and
+  `MuxwayClient` (the app's one model). `Packages/MuxwayShared` is the
+  Keychain vault. `App/` holds the iPhone app, the watch app, its
+  widgets and the tests. `docs/ARCHITECTURE.md` is the entry point.
+- **The Xcode project is generated** from `project.yml` by XcodeGen
+  (`scripts/xcodegen.sh`, pinned by commit, built inside the clone) and
+  is never committed. Identifiers in the repository are placeholders;
+  the owner's go into `Config/Local.xcconfig`, which is ignored.
+- **No third-party code is linked.** Build tools and the bundled font
+  are in `THIRD_PARTY.md`.
+
+Building and testing:
+
+- `scripts/swift.sh test` runs the packages' tests: with the machine's
+  own Swift on a Mac, in the official container image pinned by digest
+  elsewhere.
+- `scripts/e2e.sh` is the suite: the hub built from the core checkout
+  (`MUXWAY_CORE`, default `../muxway`), the packages' unit, model and
+  end-to-end tests in the container and, with `MUXWAY_MAC` set to the
+  Mac's SSH destination, the Mac half (`scripts/mac-run.sh`: the app,
+  the watch app, XCUITest on simulators, against a throwaway hub
+  through a forwarded loopback port). It writes a run directory under
+  `test-runs/`. Only one suite runs on a machine at a time.
+- `scripts/check-run.py` searches a run directory for the run's
+  secrets and for anything of the Mac; `scripts/record-run.sh <run
+  directory>` records a run as the GitHub issue section 6 asks for.
+- `docs/features/mac.md` is the contract for the Mac: what a run needs
+  there and what it never does there.
 
 - `docs/plans/` holds the plans; `docs/templates/feature.md` is the
   template every plan follows.

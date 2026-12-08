@@ -695,6 +695,11 @@ runners are an optional later addition for builds on every push; they
 would need an image with Xcode 27.1 or later [?] and are not part of
 this plan.
 
+> **2026-12-07:** added after all, at the owner's word. The hosted
+> `xcode-27` image carries Xcode 27.2 and the iOS 27.2 and watchOS 27.2
+> simulator runtimes; `.github/workflows/mac.yml` runs
+> `scripts/mac-tests.sh` there. Still no runner on the owner's Mac.
+
 ## 3. Protocol and API changes
 
 **For parity: none.** The client speaks protocol v1 as it is, the calls
@@ -1000,6 +1005,10 @@ only after the owner has said the plan is approved.
     pinned to 6.4.2. *Recommended: all three.* GitHub's hosted macOS
     runners can be added later for a build on every push; no runner is
     ever put on the Mac.
+    *Done on 2026-12-07 at the owner's word:* GitHub's hosted macOS
+    runner (the `xcode-27` image, Xcode 27.2) builds the app and runs
+    the simulator tests on every pull request
+    (`.github/workflows/mac.yml`); see `docs/testing.md`.
 16. **iPad and Mac**: out of scope; the layout adapts by size class, so
     they are cheap to add later. *Recommended: leave out.*
 17. **The hardware keyboard setting** is dropped (iOS hides its keyboard
@@ -1020,11 +1029,337 @@ only after the owner has said the plan is approved.
 
 ## Review (after implementation)
 
-- [ ] Diff matches the plan, deviations explained here
-- [ ] Security rules (AGENTS.md section 2) hold
-- [ ] Privacy check passed: `scripts/prepush-check.sh` clean and diff read
-- [ ] Docs and diagrams updated
+Written 2026-12-07, after the one pull request the owner asked for.
+
+- [x] Diff matches the plan, deviations explained here
+- [x] Security rules (AGENTS.md section 2) hold
+- [x] Privacy check passed: `scripts/prepush-check.sh` clean and diff read
+- [x] Docs and diagrams updated
+
+### What was built, by phase
+
+| Phase | Built | Not built |
+|---|---|---|
+| 0 | `scripts/e2e.sh`, `mac-run.sh`, `mac-tests.sh`, `mac-shots.sh`, `test-hub.sh`, `check-run.py`, `record-run.sh`, the Linux workflow, `docs/testing.md`, `mac.md` | |
+| 1 | `MuxwayProtocol`: every file of the Android client's `protocol` module in Swift with its tests one for one, `Api` over a `Transport`, the end-to-end class (71 tests) | |
+| 2 | the project (XcodeGen), the three themes, the app-drawn bars (D2), Settings with the hubs, the form, the scanner and the Keychain, the pane list | |
+| 3 | the pane view with one pane: body in colour, the size, the strip, the key row, the line, the command row, the swipe, the lens, pinch | Claude Code's reshaping on the phone; the wheel where the program has the mouse |
+| 4 | tiles (up to four, presets, shares dragged, zoom), the split view on the inner display, the fold in the layout, the add menu, close, new pane and session, the desk (read, open, write) | dragging a header or a tab to swap, split or lay across; following a desk that changes under an open view |
+| 5 | the inbox and its count, answers, later and the parked chips, local notifications with *Open* first and the choices after | a Live Activity (it needs push) |
+| 6 | the watch app (board, pane, reply menu), the gate on the phone, the board on request and as application context, complications in four families, the Smart Stack widget | the microphone clip (dictation is the plan's answer) |
+| 7a | groups in the list and the strip, the mail sheet, the *Mail* section, share, pane names, the colour mark | |
+| 7b | | attachments and the share extension, the file sheet, changes, the shell helper's links, copy a block (their rules are ported and tested; no screen calls them) |
+| 7c | the two pane chords on a hardware keyboard | completion and the ghost word, the keyboard board, the microphone, direct typing on a hardware keyboard |
+| 7d | admin, help | the ear (by the plan), status cards |
+| P | | push: a plan of its own in the core, not written (core issue for the proposal) |
+
+### Deviations
+
+1. **The model is a library, not part of the app target.** `AppModel` lives
+   in `MuxwayClient` beside `MuxwayProtocol` and imports Foundation and
+   Observation only, so it is built and tested on Linux against a
+   synthetic hub (`FixtureHub`) behind the same `Transport` a real hub is
+   reached by. The plan's 2.6 drew it inside the app. Reason: the Mac was
+   out of reach for most of the work, and this way most of the app's
+   behaviour has tests that run without one.
+2. **`MuxwayShared` holds the Keychain vault only.** Settings and the
+   notification plan are pure and went into `MuxwayClient`; the watch
+   link's two ends are in their apps.
+3. **Dim text is lifted.** The guideline's `dim` is under 4.5:1 as text on
+   amber's background and paper's panel; text takes `#a87100` and
+   `#566656`. Reported to the core.
+4. **Fonts.** Chrome is the system's Menlo (it has a bold), pane content
+   the bundled DejaVu Sans Mono; headings are a pixel face drawn in code,
+   as the prototype's were, so no pixel font file is bundled.
+5. **The back swipe needed a delegate.** With the navigation bar hidden
+   UIKit switches the pop gesture off; `BackSwipe` gives it back. The
+   fallback to look D1 for the pane view's bar was not needed.
+6. **In regular width the bar is the pane's**, and the list's own actions
+   are a row at its top. The plan did not say whose the one bar is when
+   list and pane stand side by side.
+7. **The watch's *phone* entry is a message**, which opens the pane in the
+   iPhone app, not Handoff.
+8. **`scripts/swift.sh`** is the one way to run Swift here: the Mac's own
+   toolchain, or the pinned container. On macOS this toolchain's
+   `--xunit-output` leaves XCTest out, so the Mac's package results are
+   read from the log.
+9. **Section 8 said one pull request per phase**; the owner asked for one
+   for the whole app.
+10. **In regular width the list and the pane view are a row of the app's
+    own, not the system's split view. This needs the owner's eye.** On
+    the open iPhone Duo upright (a regular window 669 pt wide)
+    `NavigationSplitView` laid its sidebar over a full-width detail:
+    the first tile sat under the list, and after a turn the list was
+    hidden with nothing to bring it back. Since `a557dca` the sidebar
+    is put away (`.detailOnly`) and the detail column holds the list
+    and the pane view side by side; part-folded with an upright active
+    fold the list ends at the fold. Compact width is unchanged. It
+    replaces a placement of the system's with the app's own, which
+    AGENTS.md section 4 does not provide for; that section was not
+    edited for it.
+11. **In a tile too narrow for a question and its answers, the answers
+    come first and the text after** (`cbd5bdf`): otherwise the first
+    answer was cut and could not be pressed. Elsewhere the order is as
+    before. Whether that agrees with the core's `docs/ui-guideline.md`
+    is the owner's call.
+
+**After the owner's first run on a real iPhone Duo (2026-12-07).** Three
+faults, each with the change and the choices made for it; 12 is the
+owner's decision, its details are this client's and wait for the
+owner's eye.
+
+12. **Full screen in regular width (an addition).** The owner: "When I
+    do Split, I would expect left pane list to go away … There should be
+    a 'fullscreen' button to go in and out." The core's
+    `docs/ui-guideline.md` has nothing on it (the web and Android have no
+    list beside the pane view), so every detail below is this client's:
+    - a split (two or more tiles, or one zoomed out of them) puts the
+      list away and the tiles take the width; a single pane opens with the
+      list beside it;
+    - the toggle is the first cell of the app's bar, `↔` *Full screen*, a
+      switch (inverted while on, spoken on or off), in the top row in
+      portrait and the side column in landscape; in regular width the bar
+      shows four actions before `..`, not three, so it displaces none;
+    - a single pane has the toggle too;
+    - in full screen the back cell `<` and the swipe from the leading edge
+      bring the list in (*back to the list*, as in compact width); with
+      the list in there is no back cell;
+    - the strip is back at the top of the pane view in full screen;
+    - the choice lasts while the view stays a split or stays one tile, and
+      is not saved: going from one to the other, or closing the last
+      tile, hands it back to the rule, and a new split always puts the
+      list away;
+    - compact width has no toggle;
+    - no hardware key: a key needs its row in the guideline first. The
+      guideline has no row for this iOS-only action yet; adding one is
+      the core's change, not made here.
+    Part-folded with the fold upright, the tiles now span the fold, which
+    the tile layout handles (the root divider on the fold,
+    `docs/features/duo.md`).
+13. **Nothing under a corner (a fix).** The app laid its title, the
+    list's last rows and the side column's last cells by the safe area
+    alone, which on the inner display in landscape is nothing at the top
+    and the leading side, so the title's first letter and the list's
+    last rows lay under the rounded corners, and the list scrolled its
+    rows on under the home indicator. The bars now take the safe area
+    with the corners adapted (`UIView.LayoutRegion.safeArea(cornerAdaptation:)`,
+    read from the window by `EdgeProbe`): a row along the top or bottom
+    edge keeps clear of the corners at its ends, the side column's last
+    cell ends above the bottom corner, and with the bars at the side the
+    content ends a little above the bottom's safe area. The background
+    stays edge to edge. Nothing is placed by device name or pose.
+14. **The input line is a box (a fix).** It was a bare `>` before a text
+    view with nothing around it; the owner did not see where to press.
+    It is now a box in the theme's ink with the prompt inside, a block
+    cursor and a dim `type here` while empty, a three-point caret, and
+    the whole box takes the keyboard, 44 pt at least.
+
+### What is unverified
+
+Rewritten 2026-12-07, after the hinge was found.
+
+**The gate and the Mac (the owner's rule of 2026-12-07).** GitHub's
+hosted runners are the gate on every pull request: the Linux suite,
+and on hosted macOS the build, the packages' tests, iPhone 18 Pro and
+the folded iPhone Duo. A test round (`scripts/e2e.sh`) always includes
+the owner's Mac when it is reachable, with the open and part-folded
+Duo, and no approval per run; when it is not reachable (or has no
+Xcode 27.3) the round fails nothing and asks nobody: it prints a
+warning naming what was skipped, writes it into the summary, and
+carries on.
+
+**iPhone Duo open, the main way this app is meant to be used, was
+reached and tested on the owner's Mac on 2026-12-07.** A UI test sets
+the hinge with `XCUIDevice.shared.hinge?.angle` where the Xcode 27.3
+beta SDK and an iOS 27.3 runtime are (the owner's Mac; not GitHub's
+image, which has Xcode 27.2, so no check on a pull request covers a
+pose). The last round passed in the open pose and failed one test
+part-folded; the numbers are under *Test run*, and
+`docs/features/duo.md` has the faults the first pose run showed and
+what became of each (the sliver was the split view, deviation 10; the
+cut answers, deviation 11; the upside-down captures; the soft wrap,
+a fixture's).
+
+Closed: `testTwoTilesAgainstTheThrowawayHub` failed part-folded and
+upright because the seated layout had a deck of its own, thrown away
+with the line being typed into when the keyboard came up; one deck now
+(`docs/features/duo.md`).
+
+Not verified: the tiles' own root divider on an **active** division,
+which no pose puts inside the tiles' view as the app is laid out
+(`docs/features/duo.md`); a real device; a paired real watch; a
+notification on a Lock Screen; signing.
+
+Then everything else that needs the owner's hardware or account: Split
+View, one-handed reach, the camera's scanner, the background refresh's
+timing, the Local Network prompt, double tap, a complication on a real
+face, the Smart Stack, VoiceOver by ear. On the simulator the watch app
+was launched from its own fixture only: no simulator pair carried a
+message between the two apps.
 
 ## Test run
 
-None yet: there is nothing to run.
+The feature's full run, `scripts/e2e.sh` with the Mac half (the owner's
+Mac), on 2026-12-07 at `f76544e`: **901 tests, 0 failed, 73 skipped**.
+
+| Where | Tests | Failed | Skipped |
+|---|---|---|---|
+| Linux, the pinned Swift container: unit, model, and the 71 end-to-end tests against a hub built from the core's `main` | 433 | 0 | 1 |
+| macOS (Xcode 27.2): the packages | 433 | 0 | 72 |
+| iPhone 18 Pro simulator: the app's unit tests and the UI tests | 18 | 0 | 0 |
+| iPhone Duo simulator, folded: the UI tests | 15 | 0 | 0 |
+| The run's own checks: no secret of the run and nothing of the Mac in any file of it (s14, s16) | 2 | 0 | 0 |
+
+The UI test that reads and types into a real pane ran on both
+simulators against the run's throwaway hub, through the forwarded
+loopback port. The skipped ones are the end-to-end class on macOS (it
+runs on Linux) and one test that needs a script this repository does
+not carry.
+
+Of the plan's test table: s1 to s17, f1, f2 and f3 are covered by the
+package's tests; u1, u2, u4 and u5 by the UI tests on the iPhone and
+the folded Duo; u3 (closed to open and back) passed once, in the
+`duo-open` configuration of the round on the owner's Mac below, and is
+not in the pull request's gate; **u6 (the watch) is not covered**, and h1 is the owner's.
+
+**The last round on the owner's Mac** (by `scripts/e2e.sh`, run
+`20261207-203218`, 2026-12-07, at `616aff6`; the poses with Xcode 27.3
+beta): passed, 983 tests, 0 failed, 98 skipped, the run's two checks
+among them, in 26 minutes. The round at `97e08c9` (`20261207-172342`)
+was the same with the iPhone and the folded Duo on iOS 27.3 as well
+(25/0/8 each; 1036 tests, 38 minutes); that pair is no longer part of a
+round. The run `20261207-164226`, at `fd741b3`, the first of
+`scripts/e2e.sh` with the Mac answering, had every test green and
+failed on its own two checks: the simulator's system log, kept there
+as a trial, held the run's throwaway token and a home path; it is no
+longer kept in a run that has a hub.
+
+| Where | Tests | Failed | Skipped |
+|---|---|---|---|
+| Linux: the packages, end to end | 439 | 0 | 1 |
+| macOS: the packages | 439 | 0 | 72 |
+| iPhone 18 Pro, iOS 27.2 | 25 | 0 | 8 |
+| iPhone Duo folded, iOS 27.2 | 25 | 0 | 8 |
+| iPhone Duo open (`duo-open`) | 25 | 0 | 4 |
+| iPhone Duo part-folded (`duo-half`) | 25 | 0 | 5 |
+
+Open: part-folded, the app now and then does not come to rest for
+XCUITest (60 s lost each time, no test failed; `docs/features/duo.md`).
+
+**After the owner's first run on a device** (review items 12 to 14),
+the round by `scripts/e2e.sh` with the owner's Mac, run
+`20261208-002404`, 2026-12-08, at `3c6ef4d`: **passed**, 998 tests, 0
+failed, 97 skipped, in 54 minutes; the secret, privacy and
+`Config/Local.xcconfig` checks (s14, s16, s17) clean.
+
+| Where | Tests | Failed | Skipped |
+|---|---|---|---|
+| Linux: the packages, end to end | 440 | 0 | 1 |
+| macOS: the packages | 440 | 0 | 72 |
+| iPhone 18 Pro, iOS 27.2 | 31 | 0 | 8 |
+| iPhone Duo folded, iOS 27.2 | 28 | 0 | 8 |
+| iPhone Duo open (`duo-open`) | 28 | 0 | 4 |
+| iPhone Duo part-folded (`duo-half`) | 28 | 0 | 4 |
+| The run's checks | 3 | 0 | 0 |
+
+The edge test ran both ways up on the iPhone and the open and
+part-folded Duo; the folded Duo's outer display took portrait only.
+The rounds before it found, and the fixes answer: the list's rows
+scrolling under the home indicator on the open Duo, the side column's
+first cell 1.5 pt into the status area on the folded Duo, the top row
+overflowing on the iPhone in portrait (the title now gives way), an
+answer's target 2 pt over the body in a wide tile, and the owner's team
+in two build logs (manual signing and the placeholder team since).
+
+The skips are by design (pose tests outside a pose, the hinge proof,
+the two back tests in regular width, u3 outside `duo-open`, the
+fold-coordinates test where no division is reported). The packages on
+macOS are two bundles, 405 and 34: the round before (`r7-full`, at the
+tree of `cbd5bdf`) was written here as 405, one bundle's line; it was
+439 then too, and had one failure part-folded, since fixed (above).
+The first pose run (`pose1`, at `d6c3ed5`) had one failure in each
+pose, `testOpenTheBarsStandWhereTheSystemStandsItsOwn`, which was the
+split view hiding the list after a turn.
+
+**The hosted macOS runner** (GitHub's `xcode-27` image, Xcode 27.2, the
+gate on the pull request). As read on 2026-12-07 at `5c41696`, with the
+simulators warmed first: **failed**, 484 tests, 2 failed, 90 skipped.
+
+| Where | Tests | Failed | Skipped |
+|---|---|---|---|
+| macOS: the packages | 433 | 0 | 72 |
+| iPhone 18 Pro simulator | 26 | 1 | 9 |
+| iPhone Duo simulator, folded | 23 | 1 | 9 |
+| The run's own checks | 2 | 0 | 0 |
+
+The two failures were not the same test as in the run before (four on
+the folded Duo then), and both were "Timed out while evaluating UI
+query": `testTheInboxAnswersAQuestionAndParksAPane` on the iPhone and
+`testTheLargestTextSizeCutsNothingThatCarriesMeaning` on the Duo. The
+app's log of that run says where the time went: the tests looked every
+element up with `firstMatch`, which walks the app's tree an element and
+an attribute at a time through the app's main thread (median 0.3 s a
+query, a tenth of them over 2 s, the worst 62 s), while the queries
+XCUITest answers from one snapshot of the same tree took 0.12 s
+(median) and under a second at worst. The commit after `5c41696`
+resolves every element from a snapshot instead. No test was removed,
+skipped or retried.
+
+At `a40558d`, with that change: **failed**, 488 tests, 1 failed, 90
+skipped (the packages 435/0/72; iPhone 18 Pro 27/0/9; folded Duo
+24/1/9; 2 checks). No query timed out in its 39 UI tests. The one
+failure was `testConnectingByTheForm` on the folded Duo, at the test's
+`app.launch()`: "Application 'com.example.muxway' does not have a
+process ID". The app's log shows the system started the app 38 s after
+the launch was asked for and it then ran; the test runner never took
+it up and gave up after 206 s. That is the simulator's launch on the
+hosted runner, its cause is not known (the run keeps the app's log,
+not the simulator's system log), and nothing was changed or retried
+for it. **The pull request's text carries the hosted result of later
+commits, since this file cannot name a run of the commit it is part
+of.**
+
+At `d9121eb`: **failed**, 494 tests, 1 failed, 92 skipped;
+`testTheListAndThePaneViewPassTheAccessibilityAudit` on the folded Duo,
+"Failed to terminate com.example.muxway" after 70 s at `app.launch()`.
+What is established about these failures between two tests, and what
+is not:
+
+- The app was not busy. Its own log has it answering the test runner's
+  queries on its main thread in under 0.1 s up to 3 s before the
+  terminate was asked for, and nothing after.
+- The model's one-second `tick` is not the cause. On the owner's Mac an
+  idle app on a folded Duo simulator used 0.07 s of processor time in
+  20 s on the list and on two tiles (0.14 s at the largest text size),
+  `simctl terminate` took 0.3 to 1.9 s, and in a whole round the time
+  from a test's terminate to its next session was 1.28 s (median) on
+  the iPhone and the Duo alike. On the hosted runner the folded Duo's
+  median (2.3 s) is no worse than the iPhone's (4.0 s).
+- The cause is not known. From the commit after `d9121eb` the hosted
+  job keeps what the simulator's system (SpringBoard, runningboardd,
+  testmanagerd) said about the app (`MUXWAY_SYSLOG=1`,
+  `logs/system-<simulator>.log`), so the next such failure says what
+  the terminate ran into. Nothing was retried, skipped or removed.
+
+At `97e08c9` both checks were green (`mac`: 494 tests, 0 failed, 92
+skipped, 52 minutes), and at the next commit, `45dc0a1`, which changed
+two documents and nothing else, `mac` failed again: 494 tests, 1
+failed, `testTheInboxAnswersAQuestionAndParksAPane` on the folded Duo,
+"Failed to get matching snapshots: Timed out while evaluating UI
+query" at its first wait after the launch. So the hosted folded Duo is
+not steady, whatever the commit. That run kept the system log: the app
+answered the runner's first snapshot in 3.9 s and its main thread
+"responded in time" 20 s later, and the simulator's system reported no
+jetsam, watchdog or termination in those seconds. Where the other 50 s
+went is not established; it is not in the app. From the commit after
+`45dc0a1` the two simulators run as two jobs on two runners, which was
+done for the time it takes, not as a cure.
+
+At `616aff6`, as two jobs: `mac (iphone)` passed in 23 minutes (469
+tests with the packages, 0 failed, 82 skipped) and `mac (duo)` passed
+in 30 (27 tests, 0 failed, 10 skipped), side by side, against 52
+minutes as one job.
+
+Runs on `main` are recorded as `test-run` issues by the workflow; this
+run is recorded with `scripts/record-run.sh` once the pull request's
+checks are green.
