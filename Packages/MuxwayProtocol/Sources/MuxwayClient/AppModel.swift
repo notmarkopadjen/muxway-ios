@@ -38,6 +38,8 @@ public final class PaneState: Identifiable {
     @ObservationIgnored var missing = false
     @ObservationIgnored var fitAt: Int64 = 0
     @ObservationIgnored var fitRetried = false
+    /// Direct typing's presses not sent yet, oldest first (`AppModel.direct`).
+    @ObservationIgnored var queued: [Typed] = []
     @ObservationIgnored var fitTask: Task<Void, Never>?
     /// The cells the tile last measured for itself, for a window fitted as one.
     @ObservationIgnored var want: WindowLayout.Size?
@@ -168,6 +170,8 @@ public final class AppModel {
 
     /// The input line, kept here so that folding and unfolding the device loses nothing of it.
     public var line = ""
+    /// While a file goes to a pane's inbox: `⇪ shot.png · 2.1 KiB…`, for the line to show.
+    public var fileGoing: String?
     /// The sheet over the pane view, and the pane it is for.
     public var sheet: SheetTarget?
 
@@ -640,7 +644,11 @@ public final class AppModel {
         sendError = nil
         Task { [weak self] in
             guard let self else { return }
-            defer { v.busy = false }
+            defer {
+                v.busy = false
+                // What was typed straight in meanwhile goes next.
+                self.flushTyped(key)
+            }
             do {
                 if let frame = try await action(c.api, v.address), self.take(key, frame) {
                     v.missing = false

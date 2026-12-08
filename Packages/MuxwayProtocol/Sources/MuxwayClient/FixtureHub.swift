@@ -170,16 +170,22 @@ public final class FixtureHub: Transport, @unchecked Sendable {
         guard rest.hasPrefix("panes/") else { return refuse(404, "not_found") }
         var address = String(rest.dropFirst(6))
         var verb = ""
-        for v in ["input", "answer", "later", "resize", "alias", "mail", "close"] where address.hasSuffix("/" + v) {
+        for v in ["input", "answer", "later", "resize", "alias", "mail", "close", "files"] where address.hasSuffix("/" + v) {
             verb = v
             address = String(address.dropLast(v.count + 1))
         }
         guard Address.valid(address), let i = index(address) else { return refuse(404, "not_found") }
         if request.method == "GET" && verb.isEmpty { return read(address, request) }
         if request.method == "GET" && verb == "mail" { return json(200, ["mail": []]) }
+        if request.method == "GET" && verb == "files" { return panes[i]["mode"] as? String == "write" ? HTTPResponse(status: 204) : refuse(403, "read_only") }
         guard request.method == "POST", !verb.isEmpty else { return refuse(404, "not_found") }
         if panes[i]["mode"] as? String != "write" { return refuse(403, "read_only") }
         switch verb {
+        case "files":
+            // Made up, as every path here: where a host's agent would have put the file.
+            let n = request.body?.count ?? 0
+            guard n > 0 else { return refuse(400, "bad_input") }
+            return json(200, ["path": "~/.muxway/inbox/20261208-120000-fixture.png", "bytes": n])
         case "input":
             var text = content[address] ?? ""
             if let typed = body["text"] as? String {
