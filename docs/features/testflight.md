@@ -118,6 +118,20 @@ Actions):
 | `MUXWAY_BUNDLE_ID` | the app's identifier (the watch's and the widgets' follow from it) |
 | `SIGNING_CERT_P12`, `SIGNING_CERT_PASSWORD` | optional: an *Apple Development* certificate as base64 of a `.p12`, and its password. Without it Xcode makes a development certificate on each runner to sign the archive, and the account's limit of those can run out |
 
+**The build goes to a group by the pipeline.** A TestFlight group's
+automatic distribution takes only builds uploaded from Xcode's Organizer
+(the group's settings say *Automatic for Xcode Builds*), never one
+uploaded by `xcodebuild` on a runner, even for a group made with the box
+ticked (seen on 2026-12-08). So the job's last step,
+`scripts/testflight-group.py`, waits until App Store Connect has
+processed the build (up to forty minutes) and adds it to the internal
+group named by the repository variable `TESTFLIGHT_GROUP` (default
+`testers`, any case), through the App Store Connect API with the same
+key. It fails if there is no such group or the build does not process.
+It uses only Python's standard library and the system's `openssl` (the
+token is an ES256 JWT), writes the key to a private temporary file only
+while it signs, and prints no secret.
+
 **The build number is the workflow's run number**: TestFlight's
 `0.1.1 (43)` is run #43 of `ci`, which names its commit and its log.
 (Build 3 of 0.1.0 came from the first workflow, `testflight`, before the

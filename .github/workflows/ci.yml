@@ -73,7 +73,8 @@ jobs:
     needs: [e2e, mac]
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     runs-on: xcode-27
-    timeout-minutes: 45
+    # The upload takes about ten minutes, then Apple's processing up to forty.
+    timeout-minutes: 90
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
     steps:
@@ -129,3 +130,22 @@ jobs:
         run: |
           BUILD_NUMBER=$(( BUILD_BASE + GITHUB_RUN_NUMBER )) scripts/testflight.sh
           echo "Uploaded build $(( BUILD_BASE + GITHUB_RUN_NUMBER )) to App Store Connect for TestFlight." >> "$GITHUB_STEP_SUMMARY"
+
+      # A group's automatic distribution takes only builds uploaded from Xcode's Organizer, so
+      # the build is handed to the group here, once Apple has processed it (the repository
+      # variable TESTFLIGHT_GROUP names the group; testers by default).
+      - name: Hand the build to the TestFlight group
+        if: steps.ready.outputs.ok == 'yes'
+        timeout-minutes: 45
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          MUXWAY_BUNDLE_ID: ${{ secrets.MUXWAY_BUNDLE_ID }}
+          TESTFLIGHT_GROUP: ${{ vars.TESTFLIGHT_GROUP || 'testers' }}
+          BUILD_BASE: ${{ vars.MUXWAY_BUILD_BASE || '0' }}
+        run: |
+          export BUILD_NUMBER=$(( BUILD_BASE + GITHUB_RUN_NUMBER ))
+          export MARKETING_VERSION=$(sed -En 's/^MARKETING_VERSION = (.*)$/\1/p' Config/Base.xcconfig)
+          python3 -I scripts/testflight-group.py
+          echo "Build $MARKETING_VERSION ($BUILD_NUMBER) is in the TestFlight group $TESTFLIGHT_GROUP." >> "$GITHUB_STEP_SUMMARY"
