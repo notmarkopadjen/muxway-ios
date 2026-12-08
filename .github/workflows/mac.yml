@@ -31,6 +31,11 @@ jobs:
     name: mac (${{ matrix.name }})
     strategy:
       fail-fast: false
+      # One after the other: the hosted macOS image gives this repository one machine at a time,
+      # and a job that waits fifteen minutes for a second one is cancelled ("not acquired by
+      # Runner of type hosted", 2026-12-08). Waiting on max-parallel is GitHub's own queue,
+      # which has no such limit.
+      max-parallel: 1
       matrix:
         include:
           - name: iphone
