@@ -121,13 +121,9 @@ struct TerminalView: View {
                             .lineLimit(1)
                             .fixedSize(horizontal: true, vertical: false)
                             .frame(height: cell.height, alignment: .leading)
-                            .overlay {
-                                // For the UI tests alone (`-debugRegions YES`, a debug build): the
-                                // cursor's row, for a test to press and type straight in.
-                                if DebugRegions.on && i == cursorIndex {
-                                    Color.clear.allowsHitTesting(false).accessibilityElement().accessibilityIdentifier("debug.cursorRow")
-                                }
-                            }
+                            // For the UI tests alone (`-debugRegions YES`, a debug build): where the
+                            // cursor's row is, drawn as an element of its own below.
+                            .anchorPreference(key: CursorRowAnchor.self, value: .bounds) { DebugRegions.on && i == cursorIndex ? $0 : nil }
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -157,6 +153,20 @@ struct TerminalView: View {
             .accessibilityLabel("Pane content")
             .accessibilityValue(cache.plain.suffix(12).joined(separator: "\n"))
             .accessibilityIdentifier("pane.content")
+            // Outside the body's one element, which hides everything inside it from a test.
+            .overlayPreferenceValue(CursorRowAnchor.self) { anchor in
+                if let anchor {
+                    GeometryReader { p in
+                        let r = p[anchor]
+                        Color.clear
+                            .frame(width: max(r.width, 1), height: max(r.height, 1))
+                            .offset(x: r.minX, y: r.minY)
+                            .allowsHitTesting(false)
+                            .accessibilityElement()
+                            .accessibilityIdentifier("debug.cursorRow")
+                    }
+                }
+            }
         }
     }
 
@@ -175,4 +185,10 @@ struct TerminalView: View {
         let c = Term.cell(cellSize)
         onMeasure(Int((size.width - 2 * TerminalView.inset) / c.width), Int(size.height / c.height))
     }
+}
+
+/// The cursor's row in a pane's body, for the UI tests' `debug.cursorRow` alone.
+private struct CursorRowAnchor: PreferenceKey {
+    static let defaultValue: Anchor<CGRect>? = nil
+    static func reduce(value: inout Anchor<CGRect>?, nextValue: () -> Anchor<CGRect>?) { value = value ?? nextValue() }
 }
