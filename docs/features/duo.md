@@ -236,6 +236,22 @@ and waits for the owner's eye.
    and its frames are whole; a read-only wide pane is scaled, not
    wrapped.
 
+### The outer display, after the owner's first days with it (2026-12-08)
+
+The owner uses the folded Duo's outer display alone, and asked for:
+the pane down to the bottom with the deck behind the bar's keyboard
+cell; a tap on the cursor typing straight in; the keyboard going on a
+swipe down or a tap away from the line; wider keys; the strip's tabs
+carrying the state's glyph; pixel icons in the bars; no *K*, *add a
+pane*, *give the size back* or *open beside* there (open beside showed
+a second tile for a moment, then it went). Opened from the outer
+display, the split view put its own sidebar button on a row of its own
+above the list; the button is removed (`toolbar(removing:
+.sidebarToggle)`) on both columns and the detail column's bar hidden
+where the column is made. See
+[pane-view.md](pane-view.md) and [look.md](look.md), and the plan
+`docs/plans/2026-12-08-duo-cover-polish.md`.
+
 ### Not verified
 
 - The hosted macOS job runs none of this (Xcode 27.2).

@@ -40,12 +40,60 @@ hub's own order.
 On iPhone Duo's inner display the list stays beside the pane view and
 is the strip: see [duo.md](duo.md).
 
-## Security
+## New panes and sessions
 
-A row is drawn only for a pane the hub listed for this token, and a
-control only where the listing says it may be used: a read-only pane has
-no *later*, no rename, no `+ pane`. Names, titles and commands come from
-a hub and are cleaned of control characters before they are shown.
+- **`+ pane`** asks the hub for one more pane beside the last writable
+  one of the host (`POST /v1/windows/{host}/{session}/{window}/panes`,
+  a horizontal split) and opens it as a tile.
+- **`[+ session]`**, for a host online whose agent starts sessions
+  (`"sessions": true` in `GET /v1/hosts`), asks for a name in a system
+  alert (`[a-z0-9_-]{1,32}`, checked here first); *Start* asks the hub
+  (`POST /v1/hosts/{host}/sessions`) and opens the session's first
+  pane. Not built yet: a refusal (`exists`, `read only`) is kept by the
+  model but shown nowhere, so a refused split or session just does not
+  appear. See the core's
+  [new panes and sessions](https://github.com/notmarkopadjen/muxway/blob/main/docs/features/new-panes.md).
+
+## Refreshing
+
+Every hub is listed (`GET /v1/hosts`, then `GET /v1/panes`, and with
+them the talk feed, the shares, the desk and the colours) when the app
+comes to the front, on pull down or *Refresh*, and at once on any event:
+while the app is in front it holds a long poll per hub on `GET
+/v1/events?after=cursor&wait=30`, so a new notice appears within a
+second. A hub whose long poll fails waits five seconds and asks again.
+When the app leaves the front nothing is asked of a hub, except in the
+moment after it is left and in a background refresh (see
+[notifications](notifications.md)).
+
+```mermaid
+stateDiagram-v2
+    [*] --> Listing: the app in front
+    Listing --> Shown: hosts and panes
+    Shown --> Listing: an event, pull down, or refresh
+    Shown --> Shown: error line, the list kept
+    Shown --> Shown: 401 (that hub's token forgotten, a notice names it)
+    Shown --> Settings: 401 and no hub left
+    Shown --> Away: the app left (after its grace)
+    Away --> Listing: back in front
+```
+
+## Security considerations
+
+- The list is what the hub says this token may see; the app adds
+  nothing and hides nothing. A row is drawn only for a pane the hub
+  listed for this token, and a control only where the listing says it
+  may be used: a read-only pane has no *later*, no rename, no share, no
+  `+ pane`.
+- Names, commands, titles and notice texts come from a hub and are
+  shown as text with control characters removed. They are never
+  interpreted.
+- Addresses from the listing are checked against the protocol's grammar
+  and percent-encoded when they go back into a request path.
+- A new pane or session is a shell started on the host. The app sends a
+  direction or a name it checked against the protocol's pattern, nothing
+  else; the hub's write grant and the agent's flag decide, and the
+  hub's answer, not the tap, is what the app acts on.
 
 Tests: `ModelTests.testAHubIsListedWithItsHostsAndPanes`,
 `testPickedRowsOpenSideBySide`, `testLaterParksAPaneAndWakeBringsItBack`,

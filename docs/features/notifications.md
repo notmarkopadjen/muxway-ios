@@ -72,14 +72,61 @@ sequenceDiagram
     end
 ```
 
+## Using it
+
+- *Settings → attention → notify when a pane waits* is on by default;
+  iOS asks for the permission the first time a notice is to be posted.
+- A tap on a notification, or *Open*, opens the pane. An answer from the
+  notification needs the device unlocked; one that did not go is told
+  in a notification of its own, in words.
+- The pane in front has no banner: its tile says it already.
+- Notifications are grouped per hub. *show the pane's text in a
+  notification* adds what the pane said; it is off by default.
+
+## Questions with fixed answers
+
+An agent, or a script, asks from the pane with `muxway ask --text
+"deploy to staging?" --choice yes --choice no`: the hub carries the question and its choices (two to
+eight, 40 characters each, no `|`) in the pane's `attention` and in the
+`question` event (see the core's
+[notifications](https://github.com/notmarkopadjen/muxway/blob/main/docs/features/notifications.md)).
+This client offers the choices as buttons in the inbox and under a
+tile's header, as actions of the notification after *Open*, and in the
+watch's reply menu. A tap sends `POST /v1/panes/{address}/answer` with
+`{"choice"}`; the hub and the host check the grant and that the choice
+is one the question offered, and the question ends. A read-only pane
+shows the question and offers no answer.
+
 ## Later
 
 *Later* parks a pane: the fourth state of the lens. A parked pane leaves
 the strip and the notifications, sits in the list's *later* group and
 the chips above the line, and is the last in the inbox. *Wake* brings it
-back. The mark is the host's, so every client sees it.
+back. The mark is the host's (`POST /v1/panes/{address}/later`, for a
+writable pane on a host that says `later`), so every client sees it.
 
-## Security
+- A swipe left on a row, *Later* in the pane's menu, `[later]` in the
+  inbox, `_` on a tile's header or *Later* in the bar parks it; a swipe on a
+  parked row, *Wake*, `[wake]` or a tap on its chip wakes it.
+- What waits underneath stays in the listing: woken, a waiting pane
+  calls again.
+
+```mermaid
+sequenceDiagram
+    participant O as owner
+    participant M as AppModel
+    participant H as hub
+    O->>M: swipe left on the row: Later
+    M->>H: POST /v1/panes/alice-laptop/work/1.0/later {"later": true}
+    H-->>M: ok
+    M->>H: GET /v1/hosts, GET /v1/panes
+    M->>M: ☾ later: out of the strip, its notification taken away, last in the inbox
+    O->>M: a tap on its chip: Wake
+    M->>H: POST …/later {"later": false}
+    M->>H: GET /v1/panes
+```
+
+## Security considerations
 
 - A notification carries the pane's key and nothing else of the app's:
   no token, and the choices in it are not trusted when an action comes
