@@ -904,8 +904,13 @@ final class FlowTests: XCTestCase {
         // Which process this is: an app that iOS ended while it was away comes back as another.
         let process = (element("debug.follow").value as? String)?.components(separatedBy: ", ").last ?? ""
         XCTAssertTrue(process.hasPrefix("process "), "debug.follow names no process")
+        // The home button leaves the app on the iPhone; on the iPhone Duo simulator it left the app
+        // in front (2026-12-08), so there another app is brought to the front instead.
         XCUIDevice.shared.press(.home)
+        let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
+        if !waitState(5, { $0 != .runningForeground }) { settings.activate() }
         XCTAssertTrue(waitState(20) { $0 != .runningForeground }, "the app did not leave the front (\(app.state.rawValue))")
+        addTeardownBlock { settings.terminate() }
         // Longer than the grace: the expiration handler runs while the app is away.
         pause(40)
         app.activate()
