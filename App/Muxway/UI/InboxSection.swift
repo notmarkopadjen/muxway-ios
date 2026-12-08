@@ -51,8 +51,7 @@ private struct InboxRow: View {
         let host = model.host(of: pane.key)
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
-                Text("[\(parked ? "☾" : (Lens.glyph(.waiting, kind) ?? "!"))]").font(Term.ui(13, bold: true))
-                    .foregroundStyle(hot ? theme.bright : theme.dim).accessibilityHidden(true)
+                StatusMark(status: parked ? .later : .waiting, kind: kind, size: 16)
                 Text(pane.place).font(Term.ui(12)).foregroundStyle(theme.dim).lineLimit(1).truncationMode(.head)
                 Spacer(minLength: 4)
                 Text(model.ago(a?.at ?? 0)).font(Term.ui(11)).foregroundStyle(theme.dim)

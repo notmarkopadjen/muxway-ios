@@ -24,10 +24,11 @@ square, opaque and monospaced through public API. The app draws both:
   larger text sizes. Each cell's spoken name, and the section's caps
   label, say what it does in words: nothing rests on the picture alone.
   The menu behind the three dots lists its actions by name.
-- **In compact width** the pane view's cells are *later*, the next pane
-  and the keyboard cell, which brings the deck; *add a pane*, *give the
-  size back* and a second tile's *open beside* are for regular width
-  only, where there is room for them.
+- **The pane view's cells** are *later*, the next pane and the keyboard
+  cell, which brings the deck and puts it away (in regular width the
+  full-screen toggle first). There is no *add a pane* and no *give the
+  size back* in either width; a second tile's *open beside* is offered
+  in regular width only, where there is room for it.
 
 Where they stand is the system's answer. Every screen puts a probe
 behind its content that reads `toolbarVerticalEdge`, the edge the system

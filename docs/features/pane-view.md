@@ -18,10 +18,8 @@ later: ┆☾ tail┆
 
 ## The strip
 
-The open and awake panes as tabs, `[n ◌ name]`, the lens's glyph for the
-pane's state between the number and the name, as the list's row and the
-tile's header show it (working, waiting in the theme's `bright`, done,
-`·` when quiet); the focused one inverted. The directory's mark before the name,
+The open and awake panes as tabs: the state's mark, then `n name`; the
+focused one inverted, an open one framed. The directory's mark before the name,
 `✉ n` after it, a rule in the talk hue under the tabs of a group. A tap
 on a tab brings that pane into the focused tile. Parked panes are not in
 the strip: they are the *later* chips above the line, and a tap wakes
@@ -34,14 +32,33 @@ every client draws (`Tiles`, `WindowLayout`). `▦` in the bar's menu
 steps through the presets for the count (row, column, and with three or
 four a main pane left or on top, with four a grid); *Equal shares*
 resets the shares; a drag between two tiles changes them. `⊡` zooms the
-focused tile alone and back, as a double tap on a header does. `+`
-opens the add menu: a new pane beside the focused one, a new session,
-the parked panes, then every other pane; with four open a pick replaces
-the focused tile.
+focused tile alone and back, as a double tap on a header does. A pane
+is added beside the others from the list (*Select several*) or the pane
+menu's *Open beside*, in regular width; the bar has no *add a pane*
+(the owner, 2026-12-08).
 
-A tile's header: the directory's rule, the agent's mark, the name
-(inverted in `bright` while it waits), the folder, `⇗ n` while shared,
-the state, the size, `_` (later) and `×` (close the tile). A question
+A tile's header: **the state's mark first**, then the directory's rule,
+the agent's mark, the name (inverted in `bright` while it waits), the
+folder, `⇗ n` while shared, the state's word where the tile is wide,
+the size, `_` (later) and `×` (close the tile).
+
+## The state's mark
+
+As the web client draws it (core `docs/ui-guideline.md` §1.2), the same
+in the list's rows, the strip's tabs, the tiles' headers, the inbox and
+the add menu, with no brackets around it (`StatusMark`):
+
+| State | Mark |
+|---|---|
+| working | a ring, three quarters drawn, turning once in 1.6 s |
+| waiting | a filled chip in the theme's `bright` with the kind's glyph (`!` permission, `?` question, `z` idle, `✓` done) in the ground's colour, its glow breathing |
+| done | `✓` in an outlined chip in the ink |
+| later | `☾`, dim |
+| quiet | nothing, its place kept so the names line up |
+
+With Reduce Motion, or the *effects* setting off, the ring stands still
+and the glow does not breathe. The mark is hidden from VoiceOver: the
+row, the tab and the header speak the state's word. A question
 asked with `muxway ask` shows its answers as buttons under the header.
 
 On iPhone Duo the tiles respect the fold: see [duo.md](duo.md).
@@ -126,18 +143,20 @@ sequenceDiagram
   touch on such a tile sends this phone's fit again, two seconds apart
   at most: the client touched last wins.
 - Nothing is asked while the keyboard is up, and nothing is handed back
-  when the view is left: a window keeps the size it was given. *Give
-  the size back* in the bar's menu returns it to tmux.
+  when the view is left: a window keeps the size it was given; the bar
+  no longer offers to give it back (the owner, 2026-12-08). Closing
+  the tile keeps the size too.
 - A pinch changes the text's size in that tile. *Reflow* (a setting)
   re-cuts the rows of a tile this phone does not size.
 
 ## The deck
 
-In regular width the deck always stands under the tiles. In compact
-width (iPhone Duo folded, any iPhone upright) it is put away: the pane
-runs down to the bottom of the screen, and the bar's keyboard cell
-(*Input and keys*, a toggle) brings the parked chips, the command row,
-the line and the key row, and puts them away again. Typing does not need
+The bar's keyboard cell (*Input and keys*, a toggle) brings the parked
+chips, the command row, the line and the key row, and puts them all
+away again, the line included. In compact width (iPhone Duo folded,
+any iPhone upright) the deck is away by default and the pane runs down
+to the bottom of the screen; in regular width it is out by default.
+Each width keeps its own. Typing does not need
 it: a tap on the pane's cursor types straight in (*Direct typing*
 below).
 
@@ -162,8 +181,9 @@ below).
   Code's, Codex's, a shell's starters and the last lines sent to a
   shell). A button sends its command; one that needs an argument fills
   the line.
-- In regular width the bar's keyboard cell (*Keys*) hides and shows the
-  two rows. The deck rides above the system keyboard.
+- The deck rides above the system keyboard. The key row and the command
+  row are shown in full: the web's *footer narrows* (a week of clicks
+  making one row of the buttons used) is not built here.
 
 ## Direct typing
 

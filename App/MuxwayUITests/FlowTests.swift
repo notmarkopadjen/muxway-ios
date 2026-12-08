@@ -111,7 +111,7 @@ final class FlowTests: XCTestCase {
     private func openDeck() {
         let until = Date().addingTimeInterval(20)
         while Date() < until {
-            if element("line").exists || element("readonly").exists || element("bar.Keys").exists { return }
+            if element("line").exists || element("readonly").exists { return }
             let cell = element("bar.Input and keys")
             if cell.exists {
                 if (cell.value as? String) != "on" { cell.tap() }
@@ -247,7 +247,7 @@ final class FlowTests: XCTestCase {
         launch()
         wait(shell).tap()
         _ = wait("pane.content")
-        try XCTSkipIf(element("bar.Keys").exists, "regular width: the deck always stands under the tiles")
+        try XCTSkipIf(element(shell).isHittable, "regular width: the deck is out by default beside the list")
         let cell = wait("bar.Input and keys")
         XCTAssertEqual(cell.value as? String, "off")
         XCTAssertFalse(element("line").exists, "the deck is out before it was asked for")
@@ -303,7 +303,7 @@ final class FlowTests: XCTestCase {
         let row = wait(claude)
         row.press(forDuration: 1.2)
         XCTAssertTrue(app.buttons["Open"].waitForExistence(timeout: 10), "no pane menu")
-        let regular = element("bar.Keys").exists || app.windows.firstMatch.frame.width > 600
+        let regular = app.windows.firstMatch.frame.width > 600
         shot("pane-menu")
         XCTAssertEqual(app.buttons["Open beside"].exists, regular, regular ? "regular width lost Open beside" : "compact width offers Open beside")
     }
@@ -337,7 +337,7 @@ final class FlowTests: XCTestCase {
         launch()
         wait(shell).tap()
         _ = wait("pane.content")
-        let keys = element("bar.Keys").exists ? "bar.Keys" : "bar.Input and keys"
+        let keys = "bar.Input and keys"
         for id in ["bar.Panes", "bar.Inbox", "bar.Mail", "bar.Settings", "bar.Later", "bar.Next pane", keys, "bar.More"] {
             let e = element(id)
             XCTAssertTrue(e.exists, id)

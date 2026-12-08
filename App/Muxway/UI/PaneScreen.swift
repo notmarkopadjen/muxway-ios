@@ -9,11 +9,11 @@ struct PaneScreen: View {
     @Environment(\.theme) private var theme
     @Environment(\.horizontalSizeClass) private var h
     @EnvironmentObject private var chrome: ChromeState
-    @State private var showKeys = true
-    /// Compact width: whether the deck is out. It is put away by default there, so the pane
-    /// has the screen down to its bottom; the bar's keyboard cell brings it.
-    @State private var deckOut = false
-    @State private var adding = false
+    /// Whether the deck (the line, the commands, the keys) is out: the bar's keyboard cell says.
+    /// Put away by default in compact width, so the pane has the screen down to its bottom; out
+    /// by default in regular width. Each width keeps its own.
+    @State private var deckOutCompact = false
+    @State private var deckOutRegular = true
     @State private var closing: String?
     @State private var typing = false
 
@@ -37,7 +37,7 @@ struct PaneScreen: View {
                 .padding(.bottom, seat.map { CGFloat($0.deck - $0.tiles) } ?? 0)
                 .safeAreaInset(edge: .bottom, spacing: 0) {
                     if deckShown {
-                        Deck(showKeys: showKeys, typing: $typing)
+                        Deck(showKeys: true, typing: $typing)
                             .frame(height: seat.map { max(g.size.height - CGFloat($0.deck), 0) }, alignment: .top)
                     }
                 }
@@ -68,7 +68,6 @@ struct PaneScreen: View {
             .opacity(0)
             .accessibilityHidden(true)
         }
-        .sheet(isPresented: $adding) { AddSheet().environment(\.theme, theme).fontDesign(.monospaced) }
         .sheet(item: $model.sheet) { target in
             Group {
                 switch target {
@@ -94,8 +93,8 @@ struct PaneScreen: View {
     /// Regular width with the list put away: the pane view has the whole width.
     private var full: Bool { h == .regular && model.fullScreen }
 
-    /// The deck stands under the tiles in regular width always, in compact width while it is out.
-    private var deckShown: Bool { h == .regular || deckOut }
+    /// The deck stands under the tiles while the keyboard cell has it out.
+    private var deckShown: Bool { h == .regular ? deckOutRegular : deckOutCompact }
 
     /// The keyboard is up for this view: the line has it, or the pane does (direct typing).
     private var keyboardUp: Bool { typing || chrome.direct }
@@ -130,7 +129,7 @@ struct PaneScreen: View {
 
     private var barSignature: String {
         let p = focused
-        return "\(model.view.focused) \(model.view.tiles.count) \(p?.writable ?? false) \(p?.later ?? false) \(model.canZoom) \(showKeys) \(deckOut) \(h == .regular) \(model.view.arrangement.word) \(full)"
+        return "\(model.view.focused) \(model.view.tiles.count) \(p?.writable ?? false) \(p?.later ?? false) \(model.canZoom) \(deckOutCompact) \(deckOutRegular) \(h == .regular) \(model.view.arrangement.word) \(full)"
     }
 
     private var actions: [BarAction] {
@@ -149,17 +148,12 @@ struct PaneScreen: View {
             BarAction(id: "later", title: "Later", glyph: "z", icon: .later, disabled: !(writable && host?.later == true)) { model.later(key, on: true) },
             BarAction(id: "next", title: "Next pane", glyph: "<>", icon: .next, disabled: model.stripPanes.count < 2) { model.cycle(1) },
         ]
-        // The keyboard cell: in compact width the whole deck (the line, the commands, the keys)
-        // comes and goes with it; in regular width, where the deck always stands, the key rows.
-        if regular {
-            out.append(BarAction(id: "keys", title: "Keys", glyph: "K", icon: .keys, on: showKeys) { showKeys.toggle() })
-            out.append(BarAction(id: "add", title: "Add a pane", glyph: "+", icon: .add) { adding = true })
-        } else {
-            out.append(BarAction(id: "keys", title: "Input and keys", glyph: "K", icon: .keys, on: deckOut) {
-                deckOut.toggle()
-                if deckOut { chrome.direct = false }
-            })
-        }
+        // The keyboard cell: the whole deck (the line, the commands, the keys) comes and goes
+        // with it, in either width; direct typing needs none of it.
+        out.append(BarAction(id: "keys", title: "Input and keys", glyph: "K", icon: .keys, on: deckShown) {
+            if regular { deckOutRegular.toggle() } else { deckOutCompact.toggle() }
+            if deckShown { chrome.direct = false }
+        })
         if model.view.tiles.count > 1 {
             out.append(BarAction(id: "arrange", title: "Arrangement: \(model.view.arrangement.next(model.view.tiles.count).word)", glyph: "▦", icon: .arrange) { model.nextArrangement() })
             out.append(BarAction(id: "equal", title: "Equal shares", glyph: "=", icon: .equal) { model.equalShares() })
@@ -169,9 +163,6 @@ struct PaneScreen: View {
         if host?.mail == true { out.append(BarAction(id: "mail", title: "Mail", glyph: "@", icon: .mail) { model.sheet = .mail(key) }) }
         if writable && host?.rename == true { out.append(BarAction(id: "name", title: "Rename", glyph: "n", icon: .name) { model.sheet = .name(key) }) }
         if writable && model.conn(pane?.hub ?? "")?.sharing == true { out.append(BarAction(id: "share", title: "Share", glyph: "⇗", icon: .share) { model.sheet = .share(key) }) }
-        // Giving the size back is for a screen the pane was fitted to beside others: not on the
-        // outer display, where the pane is always fitted to the one tile.
-        if regular && writable && model.state(key).fitted { out.append(BarAction(id: "release", title: "Give the size back", glyph: "r", icon: .release) { model.release(key) }) }
         if writable && host?.close == true {
             out.append(BarAction(id: "close", title: pane?.last == true ? "End session" : "Close pane on host", glyph: "×", icon: .close, destructive: true) { closing = key })
         }
@@ -223,18 +214,17 @@ struct PaneStrip: View {
         let hot = status == .waiting
         // The state's glyph, as the list's row and the tile's header show it: working, waiting,
         // done or quiet, seen without opening the pane.
-        let glyph = Lens.glyph(status, p.attention?.kind) ?? "·"
         return Button { model.swapIn(p.key) } label: {
-            HStack(spacing: 0) {
-                if let c = DirColour.color(model.colour(of: p), theme) { Text("▌").foregroundStyle(on ? theme.bg : c) }
-                Text("[\(n) ").lineLimit(1)
-                Text(glyph).foregroundStyle(on ? theme.bg : (hot ? theme.bright : theme.ink)).accessibilityHidden(true)
-                Text(" \(p.tab)]").lineLimit(1)
+            HStack(spacing: 5) {
+                StatusMark(status: status, kind: p.attention?.kind, size: 13, inverted: on)
+                if let c = DirColour.color(model.colour(of: p), theme) { Rectangle().fill(on ? theme.bg : c).frame(width: 2, height: 14) }
+                Text("\(n) \(p.tab)").lineLimit(1)
                 if let mail = p.mail { Text(" ✉\(mail.unread)").foregroundStyle(on ? theme.bg : theme.talk) }
             }
             .font(Term.ui(13, bold: on || open))
             .foregroundStyle(on ? theme.bg : (hot ? theme.bright : theme.ink))
-            .padding(.vertical, 4)
+            .padding(.horizontal, 6).padding(.vertical, 4)
+            .overlay(Rectangle().stroke(on ? theme.ink : (open ? theme.rule : .clear), lineWidth: 1))
             .background(on ? theme.ink : theme.bg)
             .overlay(alignment: .bottom) { if group != nil { Rectangle().fill(theme.talk).frame(height: 2) } }
             .frame(minHeight: 44)
@@ -460,13 +450,14 @@ struct TileView: View {
 
     private func header(_ pane: Pane?, status: Lens.Status, held: Held) -> some View {
         let hot = status == .waiting
-        let glyph = Lens.glyph(status, pane?.attention?.kind)
         let word = Lens.word(status, pane?.attention?.kind)
         let host = model.host(of: state.key)
         let size = pane.map { "\($0.width)×\($0.height)" } ?? ""
-        // A narrow tile keeps the name, the state's glyph and the controls; the rest is in the menu.
+        // A narrow tile keeps the state's mark, the name and the controls; the rest is in the menu.
         let wide = bodyWidth >= 300
         return HStack(spacing: 6) {
+            // The state first, as on the web: the ring, the chip, the check, or its place kept.
+            StatusMark(status: status, kind: pane?.attention?.kind, size: 16)
             if let c = DirColour.color(model.colour(of: pane), theme) { Rectangle().fill(c).frame(width: 2, height: 16) }
             if let pane, Lens.isClaude(pane) { ClaudeMark().fill(theme.claude).frame(width: 11, height: 11) }
             Text(pane?.tab ?? state.address).font(Term.ui(13, bold: true))
@@ -484,8 +475,9 @@ struct TileView: View {
             // Nothing of the header's controls lies where an active fold crosses it.
             if let gap = headerGap { Color.clear.frame(width: max(gap.upperBound - gap.lowerBound, 0)) }
             Spacer(minLength: 2)
-            if let glyph, let word {
-                Text(wide ? "\(glyph) \(word)".uppercased() : glyph).font(Term.ui(11, bold: true))
+            if wide, let word {
+                // The word at the end, where there is room; the mark at the start says it anyway.
+                Text(word.uppercased()).font(Term.ui(11, bold: true))
                     .foregroundStyle(hot ? theme.bright : theme.ink).lineLimit(1).fixedSize()
                     .accessibilityLabel(word)
             }
@@ -606,7 +598,7 @@ struct AddSheet: View {
                             dismiss()
                         } label: {
                             HStack(spacing: 8) {
-                                Text(minimised ? "☾" : (Lens.glyph(model.status(pane), pane.attention?.kind) ?? "·")).font(Term.ui(14, bold: true))
+                                StatusMark(status: minimised ? .later : model.status(pane), kind: pane.attention?.kind, size: 15)
                                 Text(pane.tab).font(Term.ui(14)).lineLimit(1)
                                 Spacer(minLength: 4)
                                 Text(pane.place).font(Term.ui(11)).foregroundStyle(theme.dim).lineLimit(1).truncationMode(.head)

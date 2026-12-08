@@ -306,16 +306,15 @@ struct PaneRow: View {
         let hot = status == .waiting
         let fg = selected ? theme.bg : theme.ink
         let dim = selected ? theme.bg : theme.dim
-        let glyph = Lens.glyph(status, pane.attention?.kind) ?? "·"
         let word = Lens.word(status, pane.attention?.kind) ?? "quiet"
         let d = Lens.describe(pane)
         HStack(alignment: .top, spacing: 8) {
             if let picked {
                 Text(picked ? "[x]" : "[ ]").font(Term.ui(14, bold: true)).foregroundStyle(fg).accessibilityHidden(true)
             }
-            Text("[\(glyph)]").font(Term.ui(14, bold: true))
-                .foregroundStyle(hot && !selected ? theme.bright : fg)
-                .accessibilityHidden(true)
+            // The state's mark, as on the web: animated while it works, glowing while it waits.
+            StatusMark(status: status, kind: pane.attention?.kind, size: 18, inverted: selected)
+                .padding(.top, 1)
             VStack(alignment: .leading, spacing: 3) {
                 HStack(spacing: 0) {
                     if d.claude { ClaudeMark().fill(selected ? theme.bg : theme.claude).frame(width: 11, height: 11).padding(.trailing, 5) }
@@ -362,7 +361,7 @@ private struct ParkedRow: View {
     @Environment(\.theme) private var theme
     var body: some View {
         HStack(spacing: 8) {
-            Text("[☾]").font(Term.ui(13, bold: true)).accessibilityHidden(true)
+            StatusMark(status: .later, kind: nil, size: 16)
             Text("\(pane.host) \(pane.tab)").font(Term.ui(13)).lineLimit(1)
             Spacer(minLength: 4)
             Text(model.ago(pane.laterAt)).font(Term.ui(12))
