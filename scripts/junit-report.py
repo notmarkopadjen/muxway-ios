@@ -71,6 +71,25 @@ def main():
         totals["tests"] += 1
         totals["errors"] += 1
         rows.append(("check", "results", m, "missing", 0.0))
+    # A Mac half whose script ended with a failure fails the run even when no result says so:
+    # a build that failed writes no result for the tests it never ran (seen on 2026-12-08,
+    # when a UI test did not compile and the summary still said "passed").
+    # A Mac half that was started and left no status at all (its SSH session dropped, seen on
+    # 2026-12-08) is no pass either.
+    if (run / "mac").is_dir() and not (run / "mac" / "status").exists():
+        totals["tests"] += 1
+        totals["errors"] += 1
+        rows.append(("check", "results", "the Mac half left no status (see logs/mac-run.log)", "error", 0.0))
+    for status in (run / "status", run / "mac" / "status"):
+        if status.exists() and status.read_text().strip() not in ("", "0"):
+            totals["tests"] += 1
+            totals["errors"] += 1
+            errors = [e for e in ("build-errors.txt", "watch-build-errors.txt", "build-errors-beta.txt")
+                      if (status.parent / "logs" / e).exists() and (status.parent / "logs" / e).stat().st_size > 0]
+            why = "the Mac script ended with status " + status.read_text().strip()
+            if errors:
+                why += " (" + ", ".join(errors) + ")"
+            rows.append(("check", "results", why, "error", 0.0))
     for k, v in totals.items():
         suites.set(k, str(v))
     ET.ElementTree(suites).write(run / "results.xml", encoding="unicode", xml_declaration=True)

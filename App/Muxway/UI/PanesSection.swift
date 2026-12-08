@@ -15,6 +15,8 @@ struct PanesSection: View {
     @Environment(\.theme) private var theme
     @Environment(\.horizontalSizeClass) private var h
     @State private var columns: NavigationSplitViewVisibility = .all
+    /// Set while the sidebar is being put away again: one write per change of the split view's.
+    @State private var putting = false
 
     /// The list's width and the gap after it, in the row that `g` measures.
     private static func row(_ g: GeometryProxy) -> (list: CGFloat, gap: CGFloat) {
@@ -23,9 +25,32 @@ struct PanesSection: View {
         return (CGFloat(b.list), CGFloat(b.gap))
     }
 
+    /// The split view's columns. A swipe from the edge would bring the system's sidebar over the
+    /// pane: in regular width it is put away again. (Not taken as the way back from full screen:
+    /// the split view changes its columns by itself when the device is turned, and the list came
+    /// back over a split with it. The pane view's own edge strip is that way back.) The split
+    /// view's own write is taken where it is made, in this binding, and put right after the
+    /// split view's update, once: observed with an onChange and written back there, the split
+    /// view set its columns again in the same frame ("onChange(of: NavigationSplitViewVisibility)
+    /// action tried to update multiple times per frame", the owner's device, 2026-12-08; once
+    /// more on the open Duo with the write-back deferred, so nothing observes the value now).
+    private var visibility: Binding<NavigationSplitViewVisibility> {
+        Binding(
+            get: { columns },
+            set: { now in
+                if columns != now { columns = now }
+                guard h == .regular, now != .detailOnly, !putting else { return }
+                putting = true
+                Task { @MainActor in
+                    putting = false
+                    if h == .regular && columns != .detailOnly { columns = .detailOnly }
+                }
+            })
+    }
+
     var body: some View {
         @Bindable var model = model
-        NavigationSplitView(columnVisibility: $columns) {
+        NavigationSplitView(columnVisibility: visibility) {
             if h == .regular { Color.clear } else { PaneListView() }
         } detail: {
             // The pane view keeps its place in this row in both widths, so it stays the same
@@ -51,14 +76,8 @@ struct PanesSection: View {
         }
         .onChange(of: h, initial: true) { _, now in
             model.regularWidth = now == .regular
-            columns = now == .regular ? .detailOnly : .all
-        }
-        // A swipe from the edge would bring the system's sidebar over the pane: it stays away.
-        // (Not taken as the way back from full screen: the split view changes its columns by
-        // itself when the device is turned, and the list came back over a split with it. The
-        // pane view's own edge strip is that way back.)
-        .onChange(of: columns) { _, now in
-            if h == .regular && now != .detailOnly { columns = .detailOnly }
+            let want: NavigationSplitViewVisibility = now == .regular ? .detailOnly : .all
+            if columns != want { columns = want }
         }
     }
 }

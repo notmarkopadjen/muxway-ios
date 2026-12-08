@@ -17,7 +17,8 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     private var shown: [String: String] = [:]
     private var categories: [String: UNNotificationCategory] = [:]
     private var asked = false
-    private var grace: UIBackgroundTaskIdentifier = .invalid
+    /// The moment after the app is left, in which the hubs are still followed (`Grace`).
+    private lazy var grace = Grace(system: SystemGrace(), name: "muxway.follow") { [model] in model.stop() }
 
     static var refreshId: String { (Bundle.main.bundleIdentifier ?? "muxway") + ".refresh" }
 
@@ -98,24 +99,19 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
     // MARK: the app's phases
 
     func foreground() {
-        if grace != .invalid { UIApplication.shared.endBackgroundTask(grace); grace = .invalid }
+        grace.finish()
     }
 
     /// The app was left: the hubs are followed for as long as iOS grants, then nothing runs
-    /// until iOS wakes the app for a refresh or the owner comes back.
+    /// until iOS wakes the app for a refresh or the owner comes back. The grace is taken in a
+    /// test run too (the UI tests leave the app and come back); the refresh only in a live one.
     func background() {
-        guard live, model.settings.notify, model.hasToken else { model.stop(); return }
-        grace = UIApplication.shared.beginBackgroundTask(withName: "muxway.follow") { [weak self] in
-            Task { @MainActor in self?.endGrace() }
-        }
+        guard model.settings.notify, model.hasToken else { grace.finish(); model.stop(); return }
+        grace.begin()
+        guard live else { return }
         let request = BGAppRefreshTaskRequest(identifier: Notifier.refreshId)
         request.earliestBeginDate = Date(timeIntervalSinceNow: 15 * 60)
         BGTaskScheduler.shared.submitTaskRequest(request) { _ in }
-    }
-
-    private func endGrace() {
-        model.stop()
-        if grace != .invalid { UIApplication.shared.endBackgroundTask(grace); grace = .invalid }
     }
 
     /// iOS woke the app for a refresh: one listing of every hub, and the notifications it brings.
@@ -155,5 +151,19 @@ final class Notifier: NSObject, UNUserNotificationCenterDelegate {
         content.categoryIdentifier = Notices.plain
         content.userInfo = ["pane": key]
         try? await center.add(UNNotificationRequest(identifier: "told " + key, content: content, trigger: nil))
+    }
+}
+
+/// UIKit's background task, for `Grace`. The expiration handler is called on the main thread
+/// and `Grace` ends the task in it, before it returns.
+@MainActor
+private final class SystemGrace: GraceSystem {
+    func begin(name: String, expired: @escaping () -> Void) -> Int? {
+        let id = UIApplication.shared.beginBackgroundTask(withName: name) { expired() }
+        return id == .invalid ? nil : id.rawValue
+    }
+
+    func end(_ id: Int) {
+        UIApplication.shared.endBackgroundTask(UIBackgroundTaskIdentifier(rawValue: id))
     }
 }

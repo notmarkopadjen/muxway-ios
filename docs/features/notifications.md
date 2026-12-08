@@ -13,6 +13,34 @@ pane:
 - **when iOS wakes it for a background refresh**, which happens when
   the system chooses, often much later.
 
+The moment after the app is left is a background task named
+`muxway.follow` (`Notifier`, its bookkeeping in `Grace`). At most one is
+open: leaving the app again while one is open asks for nothing more.
+When iOS says the time is up, its expiration handler stops following
+the hubs and ends the task before it returns, on the main thread; coming
+back ends it and the hubs are followed on; every task begun is ended
+exactly once, and a late handler of a task already ended does nothing.
+The app does not wait for the handler: 25 s after it was left it stops
+following and ends the task itself, under the half minute iOS grants and
+under the 30 s after which UIKit warns that the task "was created over 30
+seconds ago … this creates a risk of termination" (seen in the first
+simulator run of this fix, where the handler never came: under XCUITest
+the simulator let the app run on).
+Before 2026-12-08 the handler only queued the work of ending it, and
+the owner's device said in Xcode's console "Background task still not
+ended after expiration handlers were called … This app will likely be
+terminated by the system".
+
+```mermaid
+stateDiagram-v2
+    [*] --> Front
+    Front --> Grace: left (begin muxway.follow)
+    Grace --> Grace: left again (nothing asked)
+    Grace --> Front: back (end the task, follow on)
+    Grace --> Away: 25 s, or the system's time is up (stop following, end the task)
+    Away --> Front: back (follow again)
+```
+
 A question asked while the phone has been in a pocket for a while is
 therefore **not heard** until the app is opened again. Settings says so
 in these words. Matching Android needs push through Apple's servers,
@@ -66,7 +94,16 @@ back. The mark is the host's, so every client sees it.
 Tests: `RulesTests` (one notice per waiting pane, none for a parked one,
 no text unless asked, no answers for a read-only pane, only what changed
 is posted), `ModelTests.testAnAnswerFromOutsideIsCheckedAgainstAFreshListing`,
-`testOutsideAnswersInOneRule`.
+`testOutsideAnswersInOneRule`. `GraceTests` (the background task: ended
+in its expiration handler before it returns, the work stopped; ended at
+its own limit, which coming back calls off; never two open; ended
+exactly once across leaving and coming back; a late handler leaves a
+newer task alone; a refused one stops the work), and the UI test
+`testLeavingTheAppForLongerThanItsGraceAndComingBackStillFollows`, which
+leaves the app for longer than the grace and comes back to an app that
+was not ended and follows again; the run's console check (s18, see
+[testing.md](../testing.md)) fails any configuration whose console says
+the task was open past 30 s or after its handler.
 
 Not verified on a device: the Lock Screen, the banner while another app
 is in front, the background refresh's timing. The simulator runs the

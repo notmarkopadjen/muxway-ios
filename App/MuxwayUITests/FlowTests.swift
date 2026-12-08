@@ -889,6 +889,52 @@ final class FlowTests: XCTestCase {
         shot("line-typing")
     }
 
+    /// The owner's device: "Background task still not ended after expiration handlers were
+    /// called … taskName = muxway.follow … This app will likely be terminated by the system"
+    /// (Xcode's console, 2026-12-08). The app is left for longer than the time iOS grants it (about
+    /// 30 s) and brought back: it is still the same process, follows its hubs again and types into
+    /// the pane. While it is away the app ends the task itself at its own limit (25 s); the run's
+    /// console check (s18) fails the configuration if UIKit said the task was open past 30 s or
+    /// still open after its expiration handler. (Under XCUITest the simulator never called the
+    /// expiration handler: the handler itself is proven by GraceTests.)
+    func testLeavingTheAppForLongerThanItsGraceAndComingBackStillFollows() {
+        launch(["-fixture", "demo", "-screen", "pane", "-debugRegions", "YES"])
+        _ = wait("pane.content")
+        XCTAssertTrue(waitValue("debug.follow", contains: "following"), "the app does not follow its hubs")
+        // Which process this is: an app that iOS ended while it was away comes back as another.
+        let process = (element("debug.follow").value as? String)?.components(separatedBy: ", ").last ?? ""
+        XCTAssertTrue(process.hasPrefix("process "), "debug.follow names no process")
+        // The home button leaves the app on the iPhone; on the iPhone Duo simulator it left the app
+        // in front (2026-12-08), so there another app is brought to the front instead.
+        XCUIDevice.shared.press(.home)
+        let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
+        if !waitState(5, { $0 != .runningForeground }) { settings.activate() }
+        XCTAssertTrue(waitState(20) { $0 != .runningForeground }, "the app did not leave the front (\(app.state.rawValue))")
+        addTeardownBlock { settings.terminate() }
+        // Longer than the grace: the expiration handler runs while the app is away.
+        pause(40)
+        app.activate()
+        XCTAssertTrue(waitState(20) { $0 == .runningForeground }, "the app did not come back to the front (\(app.state.rawValue))")
+        XCTAssertTrue(waitValue("debug.follow", contains: "following"), "the app does not follow its hubs after coming back")
+        XCTAssertTrue((element("debug.follow").value as? String)?.hasSuffix(process) == true, "the app was ended while it was away")
+        let line = wait("line")
+        line.tap()
+        line.typeText("echo back")
+        element("send").tap()
+        XCTAssertTrue(waitValue("pane.content", contains: "echo back"))
+        shot("back-after-grace")
+    }
+
+    /// The app's state asked once a second until `ok` holds: a predicate expectation on `state`
+    /// timed out on the folded Duo after the home button (2026-12-08).
+    private func waitState(_ seconds: Int, _ ok: (XCUIApplication.State) -> Bool) -> Bool {
+        for _ in 0..<seconds {
+            if ok(app.state) { return true }
+            pause(1)
+        }
+        return ok(app.state)
+    }
+
     // MARK: against a throwaway hub
 
     func testReadingAndTypingAgainstTheThrowawayHub() throws {

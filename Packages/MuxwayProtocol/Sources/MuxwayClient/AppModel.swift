@@ -184,7 +184,11 @@ public final class AppModel {
     /// Called after every listing with the panes that wait, for notifications and the watch.
     @ObservationIgnored public var onListed: (() -> Void)?
 
-    @ObservationIgnored var running = false
+    @ObservationIgnored var running = false {
+        didSet { if following != running { following = running } }
+    }
+    /// Whether the hubs are followed now: from `start` to `stop`. For the UI tests' debug element.
+    public private(set) var following = false
     @ObservationIgnored var pollTask: Task<Void, Never>?
     @ObservationIgnored var tickTask: Task<Void, Never>?
     @ObservationIgnored var deskTask: Task<Void, Never>?

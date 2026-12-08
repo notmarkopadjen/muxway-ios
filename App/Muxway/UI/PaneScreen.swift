@@ -373,7 +373,13 @@ struct TileView: View {
                                  model.touched(state.key)
                                  if pane?.mouse == true, pane?.writable == true, row >= 1 { model.click(state.key, x: col, y: row) }
                              })
-                    .background(GeometryReader { b in Color.clear.onChange(of: b.size.width, initial: true) { _, w in bodyWidth = w } })
+                    // Measured in whole points, down (a fit never asks for more than the tile has),
+                    // and only when that changes: read in a GeometryReader and written back with
+                    // an onChange, the width changed again with the layout it changed, "onChange(of:
+                    // CGFloat) action tried to update multiple times per frame" (2026-12-08).
+                    .onGeometryChange(for: CGFloat.self) { b in b.size.width.rounded(.down) } action: { w in
+                        if bodyWidth != w { bodyWidth = w }
+                    }
                     .opacity(warm || !model.settings.effects || reduceMotion ? 1 : 0.15)
                 if let error = state.error, !state.read {
                     Text(error).font(Term.ui(13)).foregroundStyle(theme.alert).padding(12)
