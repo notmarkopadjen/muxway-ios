@@ -899,7 +899,9 @@ final class FlowTests: XCTestCase {
         launch(["-fixture", "demo", "-screen", "pane", "-debugRegions", "YES"])
         _ = wait("pane.content")
         XCTAssertTrue(waitValue("debug.follow", contains: "following"), "the app does not follow its hubs")
-        let pid = app.processIdentifier
+        // Which process this is: an app that iOS ended while it was away comes back as another.
+        let process = (element("debug.follow").value as? String)?.components(separatedBy: ", ").last ?? ""
+        XCTAssertTrue(process.hasPrefix("process "), "debug.follow names no process")
         XCUIDevice.shared.press(.home)
         let left = NSPredicate(format: "state != %d", XCUIApplication.State.runningForeground.rawValue)
         XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: left, object: app)], timeout: 20), .completed,
@@ -910,8 +912,8 @@ final class FlowTests: XCTestCase {
         let back = NSPredicate(format: "state == %d", XCUIApplication.State.runningForeground.rawValue)
         XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: back, object: app)], timeout: 20), .completed,
                        "the app did not come back to the front")
-        XCTAssertEqual(app.processIdentifier, pid, "the app was ended while it was away")
         XCTAssertTrue(waitValue("debug.follow", contains: "following"), "the app does not follow its hubs after coming back")
+        XCTAssertTrue((element("debug.follow").value as? String)?.hasSuffix(process) == true, "the app was ended while it was away")
         let line = wait("line")
         line.tap()
         line.typeText("echo back")
