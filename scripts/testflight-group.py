@@ -143,7 +143,7 @@ def main() -> int:
     # (build 0.1.1 (12), 2026-12-09): the build is not addressable there at once. Ask again for a
     # few minutes before giving up, and say what the group is when it never takes the build.
     attrs = group.get("attributes") or {}
-    tries = int(os.environ.get("TESTFLIGHT_ADD_TRIES") or 10)
+    tries = int(os.environ.get("TESTFLIGHT_ADD_TRIES") or 40)
     for attempt in range(1, tries + 1):
         try:
             call(pem, "POST", f"betaGroups/{group['id']}/relationships/builds",

@@ -133,8 +133,8 @@ ticked (seen on 2026-12-08). So the job's last step,
 processed the build (up to forty minutes) and adds it to the internal
 group named by the repository variable `TESTFLIGHT_GROUP` (default
 `testers`, any case), through the App Store Connect API with the same
-key. App Store Connect may answer `404` to that request for a few minutes after the build
-turned valid (seen on 2026-12-09), so the step asks again every thirty seconds, ten times
+key. App Store Connect may answer `404` to that request for minutes (2 for build 15, more than 5 for build 18) after the build
+turned valid (seen on 2026-12-09), so the step asks again every thirty seconds, forty times
 (`TESTFLIGHT_ADD_TRIES`). It fails if there is no such group, the build does not process, or
 the group never takes it, and then names whether the group is internal.
 Neither the upload nor this step decides the run (the owner's decision of 2026-12-09, after
