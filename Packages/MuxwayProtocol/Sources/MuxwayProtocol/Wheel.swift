@@ -49,6 +49,34 @@ public final class WheelQueue {
     public func clear() { pending.removeAll() }
 }
 
+/// One drag on a pane's body as wheel notches: a notch per row of travel, the part of a row
+/// left over kept for the next move. The drag is told its whole travel so far at each move.
+/// It is decided once, when it has gone `Wheel.slop` points: mostly sideways, it is not the
+/// wheel's (a swipe to the next pane) and gives nothing to the end.
+public struct WheelDrag {
+    /// A row's height, in the same unit as the travel.
+    public let row: Double
+    private var vertical: Bool?
+    private var used = 0.0
+
+    public init(row: Double) { self.row = row }
+
+    /// The whole notches the travel `dx`, `dy` adds since the last call: above zero the wheel
+    /// goes up (the finger went down, older text comes into view), below zero down.
+    public mutating func moved(dx: Double, dy: Double) -> Int {
+        guard row > 0, dx.isFinite, dy.isFinite else { return 0 }
+        if vertical == nil {
+            guard max(abs(dx), abs(dy)) >= Wheel.slop else { return 0 }
+            vertical = abs(dy) >= abs(dx)
+        }
+        guard vertical == true else { return 0 }
+        let n = ((dy - used) / row).rounded(.towardZero)
+        guard abs(n) >= 1, abs(n) < 100_000 else { return 0 }
+        used += n * row
+        return Int(n)
+    }
+}
+
 /// The one call `Wheel.deliver` makes of a hub's client. `Api` is the one that reaches a hub;
 /// a test's recorder is another.
 public protocol MouseSender {
@@ -56,6 +84,17 @@ public protocol MouseSender {
 }
 
 public enum Wheel {
+    /// How far a finger travels before a drag on a pane's body is called vertical or sideways.
+    public static let slop = 10.0
+
+    /// Whether a vertical drag on the pane's body is the program's wheel: a pane this client
+    /// may write whose program asked for the mouse. Anywhere else the body scrolls itself,
+    /// through the history the hub sent, and nothing is sent.
+    public static func drags(_ pane: Pane?) -> Bool {
+        guard let pane else { return false }
+        return pane.writable && pane.mouse == true
+    }
+
     /// Sends the notches: one counted request where the hub takes a count, else one per notch.
     /// A hub from before the field answers bad_input to a count; then the notches go one by one
     /// and false comes back, so the rest of the session skips the count. A bad_input to a single

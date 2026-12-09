@@ -90,7 +90,8 @@ final class RowCache {
 }
 
 /// A pane's body: its rows in the terminal face, the bottom in sight, scrolling back through
-/// what was read. It reports the cells it has room for, and where a tap landed.
+/// what was read. It reports the cells it has room for, where a tap landed, and, in a pane whose
+/// program has the mouse, a vertical drag as wheel notches.
 struct TerminalView: View {
     let state: PaneState
     /// The size the rows are drawn at, and the size a fit is measured at.
@@ -100,10 +101,17 @@ struct TerminalView: View {
     let cols: Int
     let showCursor: Bool
     let measure: Bool
+    /// A vertical drag is the program's wheel (`Wheel.drags`): the body does not scroll itself.
+    var wheel = false
     var onMeasure: (Int, Int) -> Void = { _, _ in }
+    /// The cell a tap landed on, 1-based; a row below 1 is above the pane's screen (history, or
+    /// the blank above a short screen).
     var onTap: (Int, Int) -> Void = { _, _ in }
+    /// Wheel notches: up (the finger went down), how many, at the cell under the finger.
+    var onWheel: (Bool, Int, Int, Int) -> Void = { _, _, _, _ in }
     @Environment(\.theme) private var theme
     @State private var cache = RowCache()
+    @State private var drag: WheelDrag?
 
     var body: some View {
         GeometryReader { g in
@@ -114,6 +122,15 @@ struct TerminalView: View {
             let rows = cache.rows(state.content, cols: cols, size: drawSize, theme: theme, cursor: cursor, screenRows: screen)
             let cell = Term.cell(drawSize)
             let cursorIndex = cursor.map { rows.count - screen + $0.y - 1 }
+            // The rows stand at the bottom of a body at least as tall as the view, so the blank
+            // above a short screen is the body's too: a tap there is a tap on the pane (it puts
+            // the keyboard away), and a drag there turns the wheel.
+            let blank = max(0, g.size.height - CGFloat(rows.count) * cell.height)
+            // The cell at a point of the body: the last `screen` rows are the pane's own.
+            let cellAt = { (at: CGPoint) -> (col: Int, row: Int) in
+                let index = Int(((at.y - blank) / cell.height).rounded(.down))
+                return (Int(((at.x - TerminalView.inset) / cell.width).rounded(.down)) + 1, index - (rows.count - screen) + 1)
+            }
             ScrollView(.vertical) {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(rows.indices, id: \.self) { i in
@@ -128,15 +145,29 @@ struct TerminalView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, TerminalView.inset)
+                .frame(minHeight: g.size.height, alignment: .bottom)
                 .contentShape(Rectangle())
                 .onTapGesture(coordinateSpace: .local) { at in
-                    // The cell on the screen: the last `screen` rows are the pane's own.
-                    let row = Int(at.y / cell.height) - (rows.count - screen) + 1
-                    let col = Int((at.x - TerminalView.inset) / cell.width) + 1
-                    onTap(col, row)
+                    let c = cellAt(at)
+                    onTap(c.col, c.row)
                 }
+                // In a pane whose program has the mouse a vertical drag is its wheel, a notch per
+                // row of travel at the cell under the finger (`WheelDrag`); a sideways one is left
+                // to the swipe between panes. Elsewhere the gesture is off and the rows scroll.
+                .simultaneousGesture(DragGesture(minimumDistance: Wheel.slop, coordinateSpace: .local)
+                    .onChanged { d in
+                        var w = drag ?? WheelDrag(row: Double(cell.height))
+                        let n = w.moved(dx: Double(d.translation.width), dy: Double(d.translation.height))
+                        drag = w
+                        guard n != 0, let pane else { return }
+                        let c = cellAt(d.location)
+                        onWheel(n > 0, abs(n), min(max(c.col, 1), max(pane.width, 1)), min(max(c.row, 1), max(pane.height, 1)))
+                    }
+                    .onEnded { _ in drag = nil },
+                    including: wheel ? .all : .subviews)
             }
             .defaultScrollAnchor(.bottom)
+            .scrollDisabled(wheel)
             .scrollIndicators(.hidden)
             // Dragging the rows down takes the keyboard down with them.
             .scrollDismissesKeyboard(.interactively)

@@ -172,7 +172,7 @@ client's side of it.
 | reading a pane | `GET /v1/panes/{address}?lines=N&ansi=1` with `If-None-Match`; `304` when unchanged; colour kept, every other escape dropped; an answer whose `pane_id` is not the tile's is not drawn, and a `404` or such a stranger has the hub listed again (once per two seconds) | the pane view, the watch's tail |
 | typing | `POST /v1/panes/{address}/input` with `{"text"}` (control characters removed, 4096 bytes at most), with `?read=1&lines=N&ansi=1` so a `200` is the view's next frame at once | the line, the command row, the watch |
 | keys | the same with `{"key"}`; the grammar where the host says `keys: 2`, the plain names elsewhere | the key row, a hardware keyboard, the watch |
-| mouse | the same with `{"mouse": {button, x, y}}`, only when the pane reports the mouse on: a left click | a tap on a tile |
+| mouse | the same with `{"mouse": {button, x, y}}`, only to a writable pane whose listing says `mouse: true`: a left click, or wheel notches (`wheelup`, `wheeldown`) with a `count` of 2 to 50, one request in flight per pane and the notches behind it gathered (`WheelQueue`); a hub that answers `bad_input` to a `count` gets one notch per request for the rest of the session (`Wheel.deliver`) | a tap on a tile; a vertical drag on its body |
 | size | `POST /v1/panes/{address}/resize` with `{cols, rows}`, `scope: window` with `zoom` or with a `layout` naming the window's panes (`WindowLayout`); `{"fit": "auto"}` gives a window back on request; input and resizes carry `client`, the device's label (`Label`), and the listing's `sized_by` names who holds a window's size (`Held`) | tiles, *Give the size back* |
 | split, new session, close | `POST /v1/windows/{host}/{session}/{window}/panes`, `POST /v1/hosts/{host}/sessions`, `POST /v1/panes/{address}/close`, where the host allows them | the list, the add menu, the pane view |
 | naming a pane | `POST /v1/panes/{address}/alias` with `{"alias"}` (`[a-z0-9-]{0,32}`, empty clears) | the name sheet |
@@ -187,7 +187,7 @@ client's side of it.
 | admin | `GET /v1/me` once per hub, `GET /v1/admin/log?limit=200`, `GET /v1/admin/overview`, `DELETE /v1/admin/sessions/{id}` | the admin page |
 
 **Ported and tested, called by no screen yet**: `GET /v1/inbox` (the
-inbox is the listing's own), the wheel's notch counts, files other
+inbox is the listing's own), files other
 than sending one (`GET /v1/panes/{address}/files`, `…/files/{name}`;
 `POST …/files` is the deck's *Send a file*), previews
 (`…/preview?path=`), `…/dir`, git changes and diffs (`…/git`,

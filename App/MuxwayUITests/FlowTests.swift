@@ -1093,6 +1093,31 @@ final class FlowTests: XCTestCase {
         shot("hub-typed")
     }
 
+    /// A drag on the body of a pane whose program has the mouse turns its wheel (issue #12): the
+    /// throwaway hub's `x-wheel` pane runs `cat -v` with mouse reporting on, so the notches the
+    /// hub typed show on its screen. Down shows older text (`wheelup`, `^[[<64;…M`), up the other
+    /// way (`wheeldown`, 65).
+    func testADragOnAPaneWithTheMouseTurnsItsWheelAgainstTheThrowawayHub() throws {
+        let env = ProcessInfo.processInfo.environment
+        guard let hub = env["MUXWAY_HUB"], let token = env["MUXWAY_TOKEN"], !hub.isEmpty, !token.isEmpty else {
+            throw XCTSkip("no throwaway hub in reach of this run")
+        }
+        launch(["-uitestHub", hub, "-uitestToken", token])
+        wait("pane.alice-laptop/x-wheel/0.0", 30).tap()
+        let body = wait("pane.content")
+        XCTAssertTrue(waitValue("pane.content", contains: "wheel here", 30), "the mouse pane did not show")
+        pause(3) // the tile measures itself and the host sizes the pane
+        let high = body.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25))
+        let low = body.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75))
+        high.press(forDuration: 0.1, thenDragTo: low)
+        XCTAssertTrue(waitValue("pane.content", contains: "^[[<64;", 30), "a drag down sent no wheelup: \(body.value as? String ?? "")")
+        XCTAssertFalse((body.value as? String ?? "").contains("^[[<65;"), "a drag down sent a wheeldown")
+        shot("wheel-up")
+        low.press(forDuration: 0.1, thenDragTo: high)
+        XCTAssertTrue(waitValue("pane.content", contains: "^[[<65;", 30), "a drag up sent no wheeldown: \(body.value as? String ?? "")")
+        shot("wheel-down")
+    }
+
     /// Two tiles of real panes: one this client sizes, with a frame of box drawing drawn at the
     /// pane's width and then a question with fixed answers; one it may only read, 120 columns
     /// wide with a frame drawn at 110. For the eye (the screenshots) and for two rules: a frame

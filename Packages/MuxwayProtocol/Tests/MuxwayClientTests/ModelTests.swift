@@ -86,6 +86,9 @@ final class ModelTests: XCTestCase {
         XCTAssertFalse(model.type(k, text: "rm -rf x", enter: true))
         XCTAssertFalse(model.key(k, name: "Enter"))
         model.click(k, x: 1, y: 1)
+        hub.setMouse(readOnly, true)
+        await model.listAll()
+        model.wheel(k, up: true, x: 1, y: 1, count: 5)
         model.answer(k, choice: "yes")
         model.later(k, on: true)
         model.closePane(k)
@@ -495,5 +498,81 @@ final class ModelTests: XCTestCase {
         XCTAssertFalse(empty)
         XCTAssertFalse(hub.seen.contains { $0.hasSuffix("/files") })
         XCTAssertEqual(model.line, "")
+    }
+
+    // MARK: the wheel
+
+    /// The shell pane, opened, its program said to have the mouse.
+    private func mousePane() async -> (AppModel, FixtureHub, String) {
+        let (model, hub, _) = make()
+        hub.setMouse(shell, true)
+        await model.listAll()
+        let k = key(model, shell)
+        model.openPane(k)
+        await wait("the first frame") { model.state(k).read }
+        await wait("the read done") { !model.state(k).busy }
+        return (model, hub, k)
+    }
+
+    func testADragsNotchesGoGatheredInRequestsOfFiftyAtMost() async {
+        let (model, hub, k) = await mousePane()
+        // A fast drag: three moves before the first request leaves.
+        model.wheel(k, up: true, x: 5, y: 3, count: 30)
+        model.wheel(k, up: true, x: 6, y: 4, count: 30)
+        model.wheel(k, up: true, x: 7, y: 5, count: 30)
+        await wait("the wheel") { hub.mouse.count == 2 && !model.state(k).busy }
+        XCTAssertEqual(hub.mouse, ["wheelup 6,4 50", "wheelup 7,5 40"], "each request at the cell its last notch was turned at")
+        // Then the other way, at the cell under the finger.
+        model.wheel(k, up: false, x: 2, y: 9, count: 3)
+        await wait("the wheel down") { hub.mouse.count == 3 && !model.state(k).busy }
+        XCTAssertEqual(hub.mouse.last, "wheeldown 2,9 3")
+        XCTAssertNil(model.sendError)
+    }
+
+    func testAHugeDragIsCappedAndNothingAboveFiftyLeaves() async {
+        let (model, hub, k) = await mousePane()
+        model.wheel(k, up: false, x: 1, y: 1, count: 10_000)
+        await wait("the wheel") { !hub.mouse.isEmpty && !model.state(k).busy && model.state(k).wheelTask == nil }
+        let counts = hub.mouse.compactMap { Int($0.split(separator: " ").last ?? "") }
+        XCTAssertTrue(counts.allSatisfy { (1...50).contains($0) }, "\(hub.mouse)")
+        XCTAssertLessThanOrEqual(counts.reduce(0, +), 200, "the queue keeps four entries at most")
+    }
+
+    func testAnOlderHubGetsTheNotchesOneByOneFromThenOn() async {
+        let (model, hub, k) = await mousePane()
+        hub.refuseWheelCounts()
+        model.wheel(k, up: true, x: 5, y: 3, count: 3)
+        await wait("the wheel") { hub.mouse.count == 3 && !model.state(k).busy }
+        let inputs = hub.seen.filter { $0 == "POST /v1/panes/alice-laptop/work/1.1/input" }.count
+        model.wheel(k, up: true, x: 5, y: 3, count: 2)
+        await wait("the wheel again") { hub.mouse.count == 5 && !model.state(k).busy }
+        XCTAssertEqual(hub.mouse, Array(repeating: "wheelup 5,3 1", count: 5))
+        // The counted request is not tried again: two notches, two requests.
+        XCTAssertEqual(hub.seen.filter { $0 == "POST /v1/panes/alice-laptop/work/1.1/input" }.count, inputs + 2)
+        XCTAssertNil(model.sendError)
+    }
+
+    func testAPaneWithoutTheMouseGetsNoWheel() async {
+        let (model, hub, _) = make()
+        await model.listAll()
+        let k = key(model, shell)
+        model.openPane(k)
+        await wait("the first frame") { model.state(k).read }
+        let before = hub.seen.filter { $0.hasPrefix("POST") }.count
+        model.wheel(k, up: true, x: 5, y: 3, count: 4)
+        model.wheel(k, up: true, x: 0, y: 3, count: 4)
+        try? await Task.sleep(nanoseconds: 50_000_000)
+        XCTAssertEqual(hub.seen.filter { $0.hasPrefix("POST") }.count, before)
+        XCTAssertTrue(hub.mouse.isEmpty)
+    }
+
+    func testAWheelOutsideThePaneOrOfNoNotchNeverLeaves() async {
+        let (model, hub, k) = await mousePane()
+        model.wheel(k, up: true, x: 0, y: 3, count: 4)
+        model.wheel(k, up: true, x: 5, y: 0, count: 4)
+        model.wheel(k, up: true, x: 5, y: 3, count: 0)
+        model.wheel(k, up: true, x: 5, y: 3, count: -3)
+        try? await Task.sleep(nanoseconds: 50_000_000)
+        XCTAssertTrue(hub.mouse.isEmpty)
     }
 }

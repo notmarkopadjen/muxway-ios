@@ -399,7 +399,7 @@ struct TileView: View {
             ZStack {
                 TerminalView(state: state, drawSize: CGFloat(drawn.draw), cellSize: CGFloat(drawn.cell),
                              cols: drawn.paneCols ? 0 : max(Int((bodyWidth - 2 * TerminalView.inset) / Term.cell(CGFloat(drawn.draw)).width), 1),
-                             showCursor: focused, measure: !keyboardUp && pane != nil,
+                             showCursor: focused, measure: !keyboardUp && pane != nil, wheel: Wheel.drags(pane),
                              onMeasure: { cols, rows in model.measured(state.key, cols: cols, rows: rows) },
                              onTap: { col, row in
                                  model.focus(state.key)
@@ -414,6 +414,11 @@ struct TileView: View {
                                      SoftKeyboard.dismiss()
                                      chrome.direct = false
                                  }
+                             },
+                             onWheel: { up, count, x, y in
+                                 model.focus(state.key)
+                                 model.touched(state.key)
+                                 model.wheel(state.key, up: up, x: x, y: y, count: count)
                              })
                     // Measured in whole points, down (a fit never asks for more than the tile has),
                     // and only when that changes: read in a GeometryReader and written back with
