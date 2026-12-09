@@ -59,6 +59,10 @@ the application context after every listing, so the watch and its
 complications have it without asking when the phone was recently used.
 A widget reloads when a board arrives.
 
+The summary and its words (`?2`, *2 waiting of 5*) are `Glance`, shared
+with the iPhone's widget ([widget.md](widget.md)), and the Lock Screen
+widgets of the phone are the complications' own views.
+
 ## Complications and the Smart Stack
 
 - **Summary** (circular, corner, inline): `?2` while panes wait, `⟳1`

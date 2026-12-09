@@ -235,7 +235,7 @@ Phases are those of section 8.
 | 54 | Following panes while the app is closed | **Not possible the same way.** See 2.5 | — | Q5 |
 | 55 | Notification text off by default | The same setting; previews also obey the system's own setting | — | 5 |
 | 56 | Later: the fourth state everywhere | The same | — | 5 |
-| 57 | The ear (in flight on Android) | See 2.5 | — | 7d / Q12 |
+| 57 | The ear (in flight on Android) | See 2.5; asking through Siri and the iPhone's widget are `docs/plans/2026-12-09-standby-widget-and-siri.md` | — | 7d / Q12 |
 | 58 | Admin section: the log tail, clients with *end* | *Settings → Admin*, for an admin token | `List`, swipe action *End*, `refreshable` | 7d |
 | 59 | Help sheet: every gesture and key | *Settings → Help*; the hardware keys also in the system's own overlay | `List` | 7d |
 | 60 | Status cards (missing on Android, #125) | With the guideline, when decided | — | 7d |

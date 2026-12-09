@@ -270,3 +270,6 @@ where the column is made. See
 - `scripts/mac-shots.sh` also saves `duo-innersize-standin-*`
   screenshots of a resizable scene of the inner display's size. They
   are a stand-in, not the open pose, and are never reported as one.
+- **StandBy in the tent and the book pose**, where the phone's widget
+  ([widget.md](widget.md)) is meant to stand. The Duo simulator has no
+  StandBy; nobody on this side has seen it.

@@ -28,11 +28,12 @@ One iOS app with everything inside it:
 | Bundle | Identifier | Where in the archive |
 |---|---|---|
 | the iPhone app | `<your identifier>` | `Muxway.app` |
+| the iPhone's widgets | `<your identifier>.widgets` | `Muxway.app/PlugIns/MuxwayWidgets.appex` |
 | the watch app | `<your identifier>.watch` | `Muxway.app/Watch/MuxwayWatch.app` |
 | the watch app's widgets | `<your identifier>.watch.widgets` | `…/MuxwayWatch.app/PlugIns/MuxwayWatchWidgets.appex` |
 
-The packages are linked into the three binaries; there is no framework to
-sign. All three take their version (`MARKETING_VERSION`, 0.1.1) and build
+The packages are linked into the four binaries; there is no framework to
+sign. All four take their version (`MARKETING_VERSION`, 0.1.1) and build
 number (`CURRENT_PROJECT_VERSION`) from `Config/Base.xcconfig`, so they are
 always equal, as App Store Connect requires.
 
@@ -55,20 +56,23 @@ always equal, as App Store Connect requires.
    (My Apps, +, New App, iOS). The watch app and its widgets need no record of
    their own.
 3. **`scripts/xcodegen.sh`**, then open `Muxway.xcodeproj`.
-4. **Capabilities.** With automatic signing Xcode registers the three
+4. **Capabilities.** With automatic signing Xcode registers the four
    identifiers. One capability is needed, and it is the thing to look at first
    if signing fails:
 
    | Identifier | Capability | Value |
    |---|---|---|
-   | `<your identifier>` | none beyond the defaults | |
+   | `<your identifier>` | App Groups | `group.<your identifier>` |
+| `<your identifier>.widgets` | App Groups | `group.<your identifier>` |
    | `<your identifier>.watch` | App Groups | `group.<your identifier>` |
    | `<your identifier>.watch.widgets` | App Groups | `group.<your identifier>` |
 
-   The group is how the watch app hands its board to its widgets. If Xcode
+   The group is how each app hands its board to its widgets (the iPhone's
+since the plan of 2026-12-09: a fourth identifier and the capability on
+the iPhone app, which the first signed build after it has to register). If Xcode
    does not register the group by itself, create `group.<your identifier>` in
    the developer account (Identifiers, App Groups) and enable App Groups with
-   it on the two watch identifiers; then let Xcode fetch the profiles again.
+   it on the identifiers of the table; then let Xcode fetch the profiles again.
 5. **Archive:** scheme *Muxway*, destination *Any iOS Device (arm64)*,
    Product, Archive.
 6. **Validate, then upload:** in the Organizer, *Validate App*, then
@@ -100,7 +104,7 @@ sequenceDiagram
     G->>S: secrets as variables, build number
     S->>S: key to a private temporary directory, Local.xcconfig
     S->>X: archive, automatic signing, API key
-    X->>A: profiles for the three identifiers
+    X->>A: profiles for the four identifiers
     S->>X: exportArchive, destination upload
     X->>A: the signed build
     S->>S: key, keychain and Local.xcconfig deleted
@@ -169,7 +173,7 @@ needs `SIGNING_CERT_P12` is the first thing that run will tell.
 | Background refresh | the list is refreshed now and then | `UIBackgroundModes` `fetch`, `BGTaskSchedulerPermittedIdentifiers` |
 | The Keychain | a hub's token, this device only, not synchronised | the app's default access group; no entitlement |
 | The `muxway://` scheme | a connect code opened as a link | `CFBundleURLTypes` |
-| Preferences (`UserDefaults`) | settings; the watch app's board for its widgets | `PrivacyInfo.xcprivacy` in each bundle: reason `CA92.1` (the app's own) and `1C8F.1` (the app group) |
+| Preferences (`UserDefaults`) | settings; each app's board for its widgets | `PrivacyInfo.xcprivacy` in each bundle: reason `CA92.1` (the app's own) and `1C8F.1` (the app group) |
 
 There is no push (`aps-environment`), no associated domain, no iCloud, no
 Sign in with Apple, no HealthKit, no Face ID and no tracking. Each privacy

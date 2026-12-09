@@ -14,11 +14,11 @@ flowchart LR
             L[Lens, ClaudeLens, Board, Inbox, Feed, MailRows, Groups, Colours]
             T[Tiles, WindowLayout, TileLayout, Follow, Desk, Beside, AddMenu, Chords]
             I[Input, Keyboard, Ansi, Links, Names, Complete, Files, Shares]
-            G[WatchGate, Wire, Speech, ThemeTokens]
+            G[WatchGate, WriteLimit, Wire, Speech, Glance, ThemeTokens]
         end
         subgraph MC[MuxwayClient]
             M[AppModel, PaneState, Conn]
-            R[TileFit, Arrangement, Notices, Outside, SettingsStore]
+            R[TileFit, Arrangement, Notices, Outside, Asked, SettingsStore]
             F[FixtureHub]
         end
         MC --> MP
@@ -30,6 +30,11 @@ flowchart LR
         UI[BarsRoot, sections, PaneScreen, Deck, sheets]
         N[Notifier]
         WB[WatchBridge]
+        GB[WidgetBridge]
+        SI[Intents: Siri and Shortcuts]
+    end
+    subgraph PW["MuxwayWidgets: the iPhone's widgets"]
+        PV[Home Screen, Lock Screen, StandBy]
     end
     subgraph W["MuxwayWatch + MuxwayWatchWidgets"]
         WM[WatchModel, board list, pane, reply menu]
@@ -38,6 +43,8 @@ flowchart LR
     APP --> MC
     APP --> S
     W --> MP
+    PW --> MP
+    GB -- "app group: the board, no token" --> PV
     WM -- "WatchConnectivity: asks, answers" --> WB
     MP -- "HTTPS, Authorization: Bearer" --> H[(hub)]
     V --> K[(Keychain)]
@@ -60,7 +67,13 @@ flowchart LR
 - **The app** is SwiftUI over the model: the bars it draws itself
   ([look.md](features/look.md)), four sections, the pane view. `Notifier`
   turns the model's waiting panes into local notifications; `WatchBridge`
-  answers the watch.
+  answers the watch; `WidgetBridge` saves the board for the widgets
+  ([widget.md](features/widget.md)); `Intents` are the four actions Siri
+  and Shortcuts may call ([siri.md](features/siri.md)).
+- **The iPhone's widgets** are an extension that links the protocol
+  package alone, holds no token and makes no request. `App/Shared` holds
+  what it shares with the app and the watch's widgets: the board store
+  and the glanceable views.
 - **The watch app** holds no token ([watch.md](features/watch.md)).
 - **The Xcode project** is generated from `project.yml` by XcodeGen and
   never committed. Bundle identifiers are placeholders
