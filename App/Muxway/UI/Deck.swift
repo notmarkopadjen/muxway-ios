@@ -297,8 +297,13 @@ struct LineField: UIViewRepresentable {
         v.textColor = ink
         v.tintColor = ink
         v.keyboardAppearance = dark ? .dark : .light
-        // Asked for from outside the text (a press on the box around it).
-        if editing && !v.isFirstResponder { DispatchQueue.main.async { v.becomeFirstResponder() } }
+        // Asked for from outside the text (a press on the box around it): only when `editing`
+        // turns on. Asked again on every update while it was still on, the line took the
+        // keyboard back from a tap on the pane that had just put it away, before its own end of
+        // editing had turned `editing` off (the folded Duo, 2026-12-09: refocus, end, begin).
+        let turnedOn = editing && !context.coordinator.wasEditing
+        context.coordinator.wasEditing = editing
+        if turnedOn && !v.isFirstResponder { DispatchQueue.main.async { v.becomeFirstResponder() } }
     }
 
     func sizeThatFits(_ proposal: ProposedViewSize, uiView v: UITextView, context: Context) -> CGSize? {
@@ -311,6 +316,8 @@ struct LineField: UIViewRepresentable {
 
     final class Coordinator: NSObject, UITextViewDelegate {
         var parent: LineField
+        /// `editing` as the last update saw it, so focus is asked for only when it turns on.
+        var wasEditing = false
         init(_ parent: LineField) { self.parent = parent }
 
         func textViewDidChange(_ v: UITextView) {
@@ -324,7 +331,7 @@ struct LineField: UIViewRepresentable {
             return true
         }
 
-        func textViewDidBeginEditing(_ v: UITextView) { parent.editing = true }
-        func textViewDidEndEditing(_ v: UITextView) { parent.editing = false }
+        func textViewDidBeginEditing(_ v: UITextView) { wasEditing = true; parent.editing = true }
+        func textViewDidEndEditing(_ v: UITextView) { wasEditing = false; parent.editing = false }
     }
 }
