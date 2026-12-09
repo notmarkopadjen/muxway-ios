@@ -407,9 +407,14 @@ struct BarsRoot<Content: View>: View {
         .overlay {
             // For the UI tests alone (`-debugRegions YES`, a debug build): the window's edges as
             // the system reports them, so a test can check that nothing lies under a corner.
+            // One point in the corner, not the window: an element over the whole window stood
+            // over every other one, and XCUITest found no point of a row or a button that was
+            // the element's own to tap ("Computed hit point {-1, -1}", not hittable on the
+            // part-folded Duo, 2026-12-09). The value says it all; the frame is not read.
             if DebugRegions.on {
                 GeometryReader { g in
                     Color.clear
+                        .frame(width: 1, height: 1)
                         .allowsHitTesting(false)
                         .accessibilityElement()
                         .accessibilityIdentifier("debug.edges")

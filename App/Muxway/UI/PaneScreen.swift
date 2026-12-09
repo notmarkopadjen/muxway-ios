@@ -267,9 +267,10 @@ private struct TilesArea: View {
                 }
             }
             .frame(width: g.size.width, height: g.size.height, alignment: .topLeading)
-            .overlay {
+            .background {
                 // For the UI tests alone (`-debugRegions YES`, a debug build): what the system
                 // reports for this view, so a test can check the fold's place against the screen.
+                // Behind the tiles, not over them, so a tile's own elements stay hittable.
                 if DebugRegions.on {
                     Color.clear
                         .allowsHitTesting(false)
@@ -437,6 +438,12 @@ struct TileView: View {
                 pinch = 1
             })
         }
+        // A tile shorter than its header and its question (the part-folded Duo with the keyboard
+        // up left one 71 pt) keeps them in sight from its top and gives up the body's rows; never
+        // centred over its edges, where the header stood above the tile and the body under the
+        // question's row (2026-12-09).
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .clipped()
         .background(theme.bg)
         .overlay(Rectangle().stroke(hot ? theme.bright : (focused && !alone ? theme.ink : theme.rule), lineWidth: focused && !alone ? 2 : 1))
         .padding(alone ? 0 : 2)
@@ -552,6 +559,10 @@ struct ChoiceRow: View {
             }
         }
         .clipped()
+        // Its own height, whatever the tile has: the horizontal scroll view of the narrow form
+        // takes any height offered, and in a tile shorter than its rows it took the body's place
+        // and lay over its text (the part-folded Duo, 2026-12-09).
+        .fixedSize(horizontal: false, vertical: true)
         .background(theme.panel)
         // The row as one place a test can ask about: it stands above the body, never over it.
         .accessibilityElement(children: .contain)

@@ -27,6 +27,11 @@ mkdir -p "$out/logs" "$out/screens" "$out/xunit"
 status=0
 
 note() { printf '%s\n' "$*" >> "$out/environment-mac.txt"; }
+# Where a run's time goes, one line per step with the clock and the seconds since the start, in
+# timings.txt: the hosted runner gives the step 40 minutes, and its log says nothing until the end.
+started=$(date +%s)
+stamp() { printf '%s %5ss %s\n' "$(date -u +%H:%M:%S)" "$(( $(date +%s) - started ))" "$*" >> "$out/timings.txt"; }
+stamp "start"
 { sw_vers -productName; sw_vers -productVersion; xcodebuild -version | tr '\n' ' '; echo; swift --version 2>&1 | head -1; uname -m; } > "$out/environment-mac.txt" 2>&1
 
 # The run's hub, if one is in reach: read from a file so the token is on no command line.
@@ -43,12 +48,14 @@ done
 want() { case ",$configs," in *",$1,"*) return 0 ;; esac; return 1; }
 
 scripts/xcodegen.sh > "$out/logs/xcodegen.log" 2>&1 || { echo "xcodegen failed" >> "$out/logs/xcodegen.log"; status=1; }
+stamp "xcodegen"
 
 # 1. The package on macOS: Apple's URLSession is another implementation than Linux's.
 if want package && [ "${MUXWAY_ONLY:-}" != hub ] && [ "${MUXWAY_ONLY:-}" != open ]; then
     (cd Packages/MuxwayProtocol && swift test) > "$out/logs/swift-macos.log" 2>&1 || status=1
     # This toolchain's --xunit-output leaves XCTest out: the results are read from the log.
     python3 scripts/xctest-log-junit.py macos "$out/logs/swift-macos.log" "$out/xunit/package-macos.xml" || status=1
+    stamp "package tests on macOS"
 fi
 
 # 2. Simulators of this run's own.
@@ -105,13 +112,14 @@ build() {
         "${placeholders[@]}" CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- > "$out/logs/xcodebuild-build.log" 2>&1
 }
 build || { status=1; grep -E "error:|BUILD" "$out/logs/xcodebuild-build.log" | sort -u | head -60 > "$out/logs/build-errors.txt"; }
+stamp "app built for testing"
 
 # The watch app and its widgets are built for the watch simulator's SDK; they run only where a
 # watchOS 27 runtime is installed.
 want watch && { xcodebuild build -project Muxway.xcodeproj -scheme MuxwayWatch -configuration Debug \
     -destination "generic/platform=watchOS Simulator" -derivedDataPath "$derived" \
     "${placeholders[@]}" CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- > "$out/logs/xcodebuild-watch.log" 2>&1 \
-    || { status=1; grep -E "error:|BUILD" "$out/logs/xcodebuild-watch.log" | sort -u | head -60 > "$out/logs/watch-build-errors.txt"; }; }
+    || { status=1; grep -E "error:|BUILD" "$out/logs/xcodebuild-watch.log" | sort -u | head -60 > "$out/logs/watch-build-errors.txt"; }; stamp "watch app built"; }
 
 # s18: the app's console, kept from the moment the configuration's tests began, holds no fault
 # that the owner's device showed in Xcode's console on 2026-12-08: a layout feedback loop
@@ -166,6 +174,7 @@ run_tests() { # <name> <device id> <extra xcodebuild arguments...>
     # all), and a test runner started into it gives up waiting for the accessibility service.
     xcrun simctl boot "$device" >/dev/null 2>&1
     xcrun simctl bootstatus "$device" -b >> "$out/logs/simctl.log" 2>&1
+    stamp "$name: booted"
     sleep 20
     if [ "${MUXWAY_WARM:-}" = 1 ]; then
         # A slow machine (a hosted runner): the simulator's first boot does its one-time work,
@@ -180,12 +189,14 @@ run_tests() { # <name> <device id> <extra xcodebuild arguments...>
         xcrun simctl launch "$device" "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$warm/Info.plist")" -fixture demo >> "$out/logs/simctl.log" 2>&1
         sleep 45
         xcrun simctl terminate "$device" "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$warm/Info.plist")" >/dev/null 2>&1
+        stamp "$name: booted again and the app launched once"
     fi
     local began; began=$(date "+%Y-%m-%d %H:%M:%S")
     TEST_RUNNER_MUXWAY_SHOTS="$out/screens/$name" TEST_RUNNER_MUXWAY_HUB="$hub" TEST_RUNNER_MUXWAY_TOKEN="$token" TEST_RUNNER_MUXWAY_CONFIG="$name" \
     xcodebuild test-without-building -project Muxway.xcodeproj -scheme Muxway -configuration Debug \
         -destination "platform=iOS Simulator,id=$device" -derivedDataPath "$derived" -resultBundlePath "$result" \
         -parallel-testing-enabled NO "${placeholders[@]}" "$@" ${only_tests[@]+"${only_tests[@]}"} > "$out/logs/xcodebuild-test-$name.log" 2>&1 || status=1
+    stamp "$name: tests"
     # The result as JUnit XML, for the run's one results.xml.
     xcrun xcresulttool get test-results tests --path "$result" > "$out/logs/$name-tests.json" 2>/dev/null \
         && python3 scripts/xcresult-junit.py "$name" "$out/logs/$name-tests.json" "$out/xunit/$name.xml" || status=1
@@ -266,6 +277,7 @@ else
                 xcodebuild test-without-building -project Muxway.xcodeproj -scheme Muxway -configuration Debug \
                     -destination "platform=iOS Simulator,id=$device" -derivedDataPath "$derived3" -resultBundlePath "$result" \
                     -parallel-testing-enabled NO "${placeholders[@]}" "$@" ${only_tests[@]+"${only_tests[@]}"} > "$out/logs/xcodebuild-test-$name.log" 2>&1 || status=1
+                stamp "$name: tests"
                 DEVELOPER_DIR="$beta_dev" xcrun xcresulttool get test-results tests --path "$result" > "$out/logs/$name-tests.json" 2>/dev/null \
                     && python3 scripts/xcresult-junit.py "$name" "$out/logs/$name-tests.json" "$out/xunit/$name.xml" || status=1
                 DEVELOPER_DIR="$beta_dev" xcrun simctl spawn "$device" log show --start "$began" --predicate 'process == "Muxway"' --style compact > "$out/logs/console-$name.log" 2>/dev/null

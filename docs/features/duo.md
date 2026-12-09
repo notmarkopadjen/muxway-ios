@@ -179,6 +179,15 @@ part (tests / failed / skipped):
   keyboards 1 (0,560,669,338)`).
 - The throwaway hub now reaches every configuration, the poses
   included, and that test opens two real panes in two tiles on it.
+- **Part-folded with the keyboard up, the tiles have 71 pt (2026-12-09,
+  issue #13).** Upright, the deck and the section bar above the keyboard
+  leave the two tiles a strip of 71 pt, less than a tile's header and a
+  question's row. The tile was laid out at its own height and centred
+  over its frame, and the question's row, whose narrow form is a
+  horizontal scroll view that takes any height offered, ran down over
+  the body ("the question's bar lies over the pane's text"). A tile now
+  keeps its header and question from its top and clips what does not
+  fit, and the row takes its own height.
 - u3 passed in `duo-open`: folded, a line half typed, opened (the line
   and the pane kept, the list beside the pane), closed again (kept).
 - The first pose run (`pose1`, at `d6c3ed5`) had 23 tests in each pose

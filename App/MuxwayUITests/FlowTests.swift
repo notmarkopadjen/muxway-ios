@@ -1044,7 +1044,14 @@ final class FlowTests: XCTestCase {
         // in front (2026-12-08), so there another app is brought to the front instead.
         XCUIDevice.shared.press(.home)
         let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
-        if !waitState(5, { $0 != .runningForeground }) { once("activate Settings") { settings.activate() } }
+        // Settings once was launched and never took the front of the folded Duo's outer display
+        // (hosted run 48201591152: SpringBoard's cover switcher got the events, the app stayed
+        // running-active for the 20 s), so it is asked for again, three times at most, each
+        // time written to the run directory.
+        for attempt in 1...3 where !waitState(attempt == 1 ? 5 : 10, { $0 != .runningForeground }) {
+            if attempt > 1 { note("retry-leaving-\(attempt)", "Settings did not take the front; asked again (app state \(app.state.rawValue))") }
+            once("activate Settings") { settings.activate() }
+        }
         XCTAssertTrue(waitState(20) { $0 != .runningForeground }, "the app did not leave the front (\(app.state.rawValue))")
         addTeardownBlock { [self] in once("terminate Settings") { settings.terminate() } }
         // Longer than the grace: the expiration handler runs while the app is away.

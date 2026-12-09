@@ -104,6 +104,7 @@ Every run writes `test-runs/<timestamp>-<commit>/` (ignored by git):
 | `logs/<test>/hub.log`, `agent.log`, `relay.log` | one directory per end-to-end test |
 | `logs/ui/hub.log`, `agent.log` | the UI run's throwaway hub |
 | `mac/logs/` | `xcodegen`, `swift-macos`, `xcodebuild-*` and each simulator's console log of the app |
+| `mac/timings.txt` | where the Mac half's time went: one line per step (xcodegen, the packages, the build, each simulator booted, warmed and tested), with the clock and the seconds since the start; the summary shows it |
 | `mac/xcuitest.txt` | per configuration: the waits for the app to idle that ran out, and the steps done again after XCUITest gave up (see *What XCUITest itself spent and redid* below) |
 | `mac/logs/console-check-<configuration>.txt` | s18, per configuration: how many layout feedback loops ("tried to update multiple times per frame") and background tasks left open ("Background task still not ended") the app's console holds, by kind (see *The app's console* below) |
 | `mac/screens/<simulator>/<step>.png` | a screenshot per step of the UI tests |

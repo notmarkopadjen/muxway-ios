@@ -120,6 +120,10 @@ def main():
     for runner in (run / "xcuitest.txt", run / "mac" / "xcuitest.txt"):
         if runner.exists():
             out += ["XCUITest's own waits and retries:", ""] + [f"- {line}" for line in runner.read_text().splitlines() if line.strip()] + [""]
+    # Where the Mac half's time went, step by step (scripts/mac-tests.sh, timings.txt).
+    for timings in (run / "timings.txt", run / "mac" / "timings.txt"):
+        if timings.exists():
+            out += ["Where the Mac's time went (UTC, seconds since the start):", "", "```"] + timings.read_text().splitlines() + ["```", ""]
     for label, name in (("Secrets", "secrets-check.txt"), ("Privacy", "privacy-check.txt")):
         check = run / name
         if check.exists():
