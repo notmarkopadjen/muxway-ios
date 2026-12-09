@@ -202,6 +202,8 @@ public final class AppModel {
     @ObservationIgnored var focusedAt: [String: Int64] = [:]
     /// The gate every request of the watch passes; made when the watch first asks.
     @ObservationIgnored var gate: WatchGate?
+    /// The limit on answers given by voice (`voiceRefusal`).
+    @ObservationIgnored var voiceLimit = WriteLimit()
 
     /// - Parameters:
     ///   - debug: a debug build, which may reach a hub on this device's loopback in the clear.
@@ -278,8 +280,13 @@ public final class AppModel {
     public func saveSettings(_ s: Settings) {
         var kept = s
         kept.hubs = settings.hubs
+        // Answering by voice is a part of reading by voice, never a state of its own.
+        if !kept.siriRead { kept.siriAnswer = false }
+        let outside = kept.theme != settings.theme || kept.siriRead != settings.siriRead || kept.notifyText != settings.notifyText
         settings = kept
         store.save(kept)
+        // What is shown outside the app follows the theme, the text setting and what Siri may know.
+        if outside { onListed?() }
     }
 
     public func hasToken(for id: String) -> Bool { tokens.has(hub: id) }
@@ -353,6 +360,8 @@ public final class AppModel {
         settings.hubs.removeAll { $0.id == id }
         store.save(settings)
         rebuildConns()
+        // What is shown outside the app (notifications, the watch, the widget) loses the hub's panes now.
+        onListed?()
     }
 
     /// Everything the app held of a hub goes with it: its tiles, their states, its marks.
@@ -432,6 +441,9 @@ public final class AppModel {
     /// The app came to the front: list every hub, follow its events, read the open panes.
     public func start() {
         guard !running else { return }
+        // An app that iOS started while the phone was locked could read no token then (`Vault`):
+        // the hubs it could not reach get their connection now.
+        if conns.count < settings.hubs.count { rebuildConns() }
         running = true
         for c in conns { startFollowing(c) }
         refreshList()
