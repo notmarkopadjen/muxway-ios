@@ -104,7 +104,7 @@ Every run writes `test-runs/<timestamp>-<commit>/` (ignored by git):
 | `logs/<test>/hub.log`, `agent.log`, `relay.log` | one directory per end-to-end test |
 | `logs/ui/hub.log`, `agent.log` | the UI run's throwaway hub |
 | `mac/logs/` | `xcodegen`, `swift-macos`, `xcodebuild-*` and each simulator's console log of the app |
-| `mac/runner.txt` | per configuration: the waits for the app to idle that ran out, and the steps done again after the runner gave up (see *What XCUITest itself spent and redid* below) |
+| `mac/xcuitest.txt` | per configuration: the waits for the app to idle that ran out, and the steps done again after XCUITest gave up (see *What XCUITest itself spent and redid* below) |
 | `mac/logs/console-check-<configuration>.txt` | s18, per configuration: how many layout feedback loops ("tried to update multiple times per frame") and background tasks left open ("Background task still not ended") the app's console holds, by kind (see *The app's console* below) |
 | `mac/screens/<simulator>/<step>.png` | a screenshot per step of the UI tests |
 | `secrets-check.txt` | s14: the run's tokens and keys searched in every file of the run |
@@ -228,10 +228,10 @@ is in the console of every simulator run and is expected: no watch is
 paired with the simulator.
 
 **What XCUITest itself spent and redid.** Each configuration's line in
-`runner.txt`, which the summary shows, counts two things that fail no
+`xcuitest.txt`, which the summary shows, counts two things that fail no
 test and that stay in sight. The waits for the app to idle that ran
 out ("App animations complete notification not received", 60 s each;
-issue #6). And the steps done again after the runner gave up on
+issue #6). And the steps done again after XCUITest gave up on
 starting, bringing back or ending an app (issue #5): on the hosted Duo
 of run 48092289533 SpringBoard had the app in front half a second after
 `activate()`, testmanagerd never passed that on, and XCUITest failed

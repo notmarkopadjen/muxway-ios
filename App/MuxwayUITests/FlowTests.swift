@@ -58,7 +58,7 @@ final class FlowTests: XCTestCase {
         ["Failed to launch", "Failed to activate", "Failed to terminate"].contains { said.contains($0) }
     }
 
-    /// `step`, and once more after `again` when the runner gave up on it the first time.
+    /// `step`, and once more after `again` when XCUITest gave up on it the first time.
     private func once(_ what: String, again: () -> Void = {}, _ step: () -> Void) {
         retrying = what
         setAside = []
@@ -66,7 +66,7 @@ final class FlowTests: XCTestCase {
         retrying = nil
         guard let said = setAside.first else { return }
         let test = name.components(separatedBy: " ").last?.trimmingCharacters(in: CharacterSet(charactersIn: "]")) ?? name
-        note("retry-\(test)", "\(what): the runner gave up once, the step was done again\n\(said)")
+        note("retry-\(test)", "\(what): XCUITest gave up once, the step was done again\n\(said)")
         again()
         step()
     }

@@ -147,7 +147,7 @@ console_check() { # <configuration name>
     } > "$out/xunit/console-$name.xml"
 }
 
-# What XCUITest itself spent and redid in a configuration, one line each in runner.txt, which the
+# What XCUITest itself spent and redid in a configuration, one line each in xcuitest.txt, which the
 # summary shows: the waits for the app to idle that ran out (60 s each: "App animations complete
 # notification not received", issue #6) and the steps the tests did again after the runner gave
 # up on launching, bringing back or ending an app (issue #5; the tests write retry-*.txt).
@@ -155,7 +155,7 @@ runner_check() { # <configuration name>
     local name=$1 waits retries
     waits=$(grep -c "App animations complete notification not received" "$out/logs/xcodebuild-test-$name.log" 2>/dev/null)
     retries=$(find "$out/screens/$name" -name 'retry-*.txt' 2>/dev/null | wc -l | tr -d ' ')
-    echo "$name: ${waits:-0} waits for the app to idle ran out (60 s each), $retries steps done again after the runner gave up" >> "$out/runner.txt"
+    echo "$name: ${waits:-0} waits for the app to idle ran out (60 s each), $retries steps done again after XCUITest gave up" >> "$out/xcuitest.txt"
 }
 
 run_tests() { # <name> <device id> <extra xcodebuild arguments...>

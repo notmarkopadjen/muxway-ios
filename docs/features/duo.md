@@ -136,6 +136,20 @@ part (tests / failed / skipped):
   minute each time. Whether it is the app (something redrawn without
   end in that layout) or the simulator is not established. The open
   and the folded Duo never showed it.
+  **Since (issue #6, 2026-12-08 and 09):** it outlived the layout
+  loops. With 0 loops in the console, five part-folded runs of the
+  app as on `main` had 6, 2, 0, 15 and 13 waits that ran out, the open Duo
+  1 in one run, the iPhone and the folded Duo none; a run's summary
+  now counts them per configuration (`xcuitest.txt`). A probe in a
+  debug build, not kept, logged every 2 s every animation on every
+  layer of the app's windows, the run loop's mode and any scroll view
+  that was dragged, decelerating or pulled past its top. Through each
+  wait that ran out the main thread answered every 2 s in the default
+  mode, nothing was being scrolled, and the layers held the same two
+  animations as at the times XCUITest did find the app idle: the
+  list's pull-to-refresh spinner, paused, and the hidden system tab
+  bar's lens. So nothing the app draws keeps moving there. What XCUITest
+  waits for is not on the app's layers; what it is stays open.
 - The run `20261207-164226` at `fd741b3` was the first of
   `scripts/e2e.sh` with the Mac answering. Every test passed with these
   same counts, and the run failed on its own two checks: the

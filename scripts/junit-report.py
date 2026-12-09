@@ -115,9 +115,9 @@ def main():
             out += [f"The Mac half: {ui.read_text().strip()}", ""]
         if poses.exists():
             out += [f"iPhone Duo in a pose: {poses.read_text().strip()}", ""]
-    # What XCUITest itself spent and redid per configuration (scripts/mac-tests.sh, runner.txt):
+    # What XCUITest itself spent and redid per configuration (scripts/mac-tests.sh, xcuitest.txt):
     # neither fails a run, and both stay in sight.
-    for runner in (run / "runner.txt", run / "mac" / "runner.txt"):
+    for runner in (run / "xcuitest.txt", run / "mac" / "xcuitest.txt"):
         if runner.exists():
             out += ["XCUITest's own waits and retries:", ""] + [f"- {line}" for line in runner.read_text().splitlines() if line.strip()] + [""]
     for label, name in (("Secrets", "secrets-check.txt"), ("Privacy", "privacy-check.txt")):
