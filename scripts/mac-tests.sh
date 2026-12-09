@@ -28,7 +28,7 @@ status=0
 
 note() { printf '%s\n' "$*" >> "$out/environment-mac.txt"; }
 # Where a run's time goes, one line per step with the clock and the seconds since the start, in
-# timings.txt: the hosted runner gives the step 40 minutes, and its log says nothing until the end.
+# timings.txt: the hosted step has a time limit, and its log says nothing until the end.
 started=$(date +%s)
 stamp() { printf '%s %5ss %s\n' "$(date -u +%H:%M:%S)" "$(( $(date +%s) - started ))" "$*" >> "$out/timings.txt"; }
 stamp "start"
@@ -111,7 +111,20 @@ build() {
         -destination "generic/platform=iOS Simulator" -derivedDataPath "$derived" \
         "${placeholders[@]}" CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- > "$out/logs/xcodebuild-build.log" 2>&1
 }
-build || { status=1; grep -E "error:|BUILD" "$out/logs/xcodebuild-build.log" | sort -u | head -60 > "$out/logs/build-errors.txt"; }
+# Once, a hosted Duo job's build failed before any code of ours was compiled: clang found the
+# watch simulator SDK's own headers "modified since it was first processed" (run 48269947534,
+# 2026-12-09), the image's SDK touched while its modules were being built. Such a build, and only
+# such a build, is done once more with a fresh module cache; the summary's environment says so.
+if ! build; then
+    if grep -q "modified since it was first processed" "$out/logs/xcodebuild-build.log"; then
+        note "build: the SDK's headers changed under the module cache; built once more with a fresh one"
+        cp "$out/logs/xcodebuild-build.log" "$out/logs/xcodebuild-build-first.log"
+        rm -rf "${derived:?}/ModuleCache.noindex" "${derived:?}/SDKStatCaches.noindex"
+        build || { status=1; grep -E "error:|BUILD" "$out/logs/xcodebuild-build.log" | sort -u | head -60 > "$out/logs/build-errors.txt"; }
+    else
+        status=1; grep -E "error:|BUILD" "$out/logs/xcodebuild-build.log" | sort -u | head -60 > "$out/logs/build-errors.txt"
+    fi
+fi
 stamp "app built for testing"
 
 # The watch app and its widgets are built for the watch simulator's SDK; they run only where a

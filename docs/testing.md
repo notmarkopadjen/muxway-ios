@@ -194,8 +194,12 @@ As one job the two simulators took 52 minutes (2026-12-07, at
 `97e08c9`): XcodeGen from source 3 when its cache missed, the packages'
 tests and the build 3, the iPhone's two boots and warm-up 11 and its
 tests 9, the Duo's 15 and 8.5. As two jobs that is about 26 and 29
-minutes side by side; each job's build-and-test step has 40 minutes
-and the job 50. The warm-up is as long as it was. A step that runs into its limit
+minutes side by side. On 2026-12-09 (run 48269947534, read from the
+run's `timings.txt`) the iPhone's step took 36 minutes: the packages
+and the builds 4.5, the two boots and the warm-up 10.5, the UI tests
+19.5, as the suite has grown; one run before ran into the step's 40.
+Each job's build-and-test step has 55 minutes and the job 65. The
+warm-up is as long as it was. A step that runs into its limit
 leaves no artifact: the run directory is scrubbed of the runner's paths
 only when the script ends, and an unscrubbed one is not kept.
 

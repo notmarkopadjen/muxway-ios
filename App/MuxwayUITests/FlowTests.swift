@@ -330,7 +330,9 @@ final class FlowTests: XCTestCase {
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "no keyboard")
         settleKeyboard()
         app.typeText("ls -la")
-        XCTAssertTrue(waitValue("pane.content", contains: "ls -la"))
+        let typed = waitValue("pane.content", contains: "ls -la")
+        if !typed { shot("direct-typing-missing") }
+        XCTAssertTrue(typed, "the typed text did not reach the pane: direct \(element("direct").exists), keyboards \(app.keyboards.count); \(element("pane.content").value as? String ?? "")")
         shot("direct-typing")
         app.windows.firstMatch.swipeDown()
         XCTAssertTrue(waitGone("direct"), "a swipe down did not end direct typing")
@@ -375,7 +377,10 @@ final class FlowTests: XCTestCase {
         launch()
         wait(shell).tap()
         _ = wait("pane.content")
-        try XCTSkipIf(element(shell).isHittable, "regular width: the list is beside the pane, there is nothing to go back to")
+        // Regular width by the window, as the other tests tell it: asking whether the list's row,
+        // pushed off the screen, is hittable failed on the hosted iPhone ("Failed to determine
+        // hittability … Activation point invalid", run 48269947534).
+        try XCTSkipIf(app.windows.firstMatch.frame.width > 600, "regular width: the list is beside the pane, there is nothing to go back to")
         let window = app.windows.firstMatch
         window.coordinate(withNormalizedOffset: CGVector(dx: 0.0, dy: 0.5)).withOffset(CGVector(dx: 2, dy: 0))
             .press(forDuration: 0.1, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5)),
