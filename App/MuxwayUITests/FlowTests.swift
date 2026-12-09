@@ -302,7 +302,10 @@ final class FlowTests: XCTestCase {
         launch()
         wait(shell).tap()
         _ = wait("pane.content")
-        try XCTSkipIf(element(shell).isHittable, "regular width: the deck is out by default beside the list")
+        // Regular width by the window, as the other tests tell it: asking whether the list's row,
+        // pushed off the screen, is hittable failed on the hosted folded Duo ("Failed to determine
+        // hittability … Activation point invalid", run 48305048659).
+        try XCTSkipIf(app.windows.firstMatch.frame.width > 600, "regular width: the deck is out by default beside the list")
         let cell = wait("bar.Input and keys")
         XCTAssertEqual(cell.value as? String, "off")
         XCTAssertFalse(element("line").exists, "the deck is out before it was asked for")
