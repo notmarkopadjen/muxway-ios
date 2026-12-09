@@ -12,14 +12,18 @@ name: mac
 # plans (docs.github.com, "Actions limits": 5 concurrent macOS jobs for standard runners):
 #
 #   build ──────────── products ──┐ (uploaded as soon as they are built)
-#   iphone 1/2 ─ boot ─ wait ─────┴─ tests ─┐
-#   iphone 2/2 ─ boot ─ wait ──────── tests ─┤
-#   duo 1/2 ──── boot ─ wait ──────── tests ─┼─ report (Linux: one summary per configuration)
-#   duo 2/2 ──── boot ─ wait ──────── tests ─┘
+#   iphone 1/1 ─ boot ─ wait ─────┴─ tests ─┐
+#   duo 1/3 ──── boot ─ wait ──────── tests ─┤
+#   duo 2/3 ──── boot ─ wait ──────── tests ─┼─ report (Linux: one summary per configuration)
+#   duo 3/3 ──── boot ─ wait ──────── tests ─┘
 #
 # A shard boots its simulator while the app is being built (two boots and a warm-up took 10.5 of
 # the 14 minutes before the first UI test, run 48269947534), then takes the build job's products
-# and runs its half of the tests (scripts/ui-shards.py, balanced by scripts/ui-durations.txt).
+# and runs its share of the tests (scripts/ui-shards.py, balanced by scripts/ui-durations.txt).
+# The Duo is split three ways and the iPhone not at all (the owner's ask of 2026-12-09): each job
+# spends 12 to 16 minutes booting before its first test, the iPhone's tests take about 13
+# minutes and the Duo's about 17, so the longest job is about 27 minutes instead of the 38 of
+# duo 2/2 in run 48344759431.
 # A sixth job would wait for a free machine with no say in which: it could hold back the build
 # that every shard waits for. The build job also runs the packages' tests on macOS, after
 # uploading the products.
@@ -139,16 +143,19 @@ jobs:
 
   test:
     # The UI tests, a shard each: the iPhone's half with the app's unit tests, and so on.
-    name: mac (${{ matrix.config }} ${{ matrix.shard }}/2)
+    name: mac (${{ matrix.config }} ${{ matrix.shard }}/${{ matrix.of }})
     runs-on: xcode-27
-    # A shard: its boots and warm-up about 10 minutes, its tests about 9 (half of run
-    # 48269947534's 19.5), the products' wait within the boots.
+    # A shard: its boots and warm-up 12 to 16 minutes, its tests up to about 13, the products'
+    # wait within the boots. Five jobs with the build, the free plan's macOS limit.
     timeout-minutes: 50
     strategy:
       fail-fast: false
       matrix:
-        config: [iphone, duo]
-        shard: [1, 2]
+        include:
+          - { config: iphone, shard: 1, of: 1 }
+          - { config: duo, shard: 1, of: 3 }
+          - { config: duo, shard: 2, of: 3 }
+          - { config: duo, shard: 3, of: 3 }
     env:
       RUN_NAME: ${{ matrix.config }}-${{ matrix.shard }}
     steps:
@@ -199,7 +206,7 @@ jobs:
         timeout-minutes: 40
         env:
           MUXWAY_CONFIGS: ${{ matrix.config }}
-          MUXWAY_SHARD: ${{ matrix.shard }}/2
+          MUXWAY_SHARD: ${{ matrix.shard }}/${{ matrix.of }}
         run: |
           # MUXWAY_SYSLOG keeps what the simulator's system said about starting and ending the
           # app: a launch that fails with "Failed to terminate" says nothing in the app's own log.

@@ -106,6 +106,18 @@ else
     note "simulators: $phone_type ($runtime), $duo_type ($duo_runtime)"
 fi
 
+# The keyboard's introduction cards ("Speed up your typing by sliding your finger…", with a
+# Continue button over the keys) marked as seen, in the simulator's own preferences: the card
+# came up at the first keystroke of a test on a hosted runner and swallowed what was typed
+# (run 48344759431, duo 2/2: "the typed text did not reach the pane"), later than the tests' own
+# wait for it. The keys are the ones Appium sets for the same card. Nothing of the Mac changes.
+quiet_keyboard() { # <device id>
+    local k
+    for k in DidShowContinuousPathIntroduction KeyboardDidShowProductivityTutorial DidShowGestureKeyboardIntroduction; do
+        xcrun simctl spawn "$1" defaults write com.apple.keyboard.preferences "$k" -bool true >/dev/null 2>&1 || true
+    done
+}
+
 # A simulator booted and settled, the boots a hosted runner needs (MUXWAY_WARM) included; the
 # app is installed afterwards, in run_tests. The first simulator the run tests is prepared while
 # the packages are tested and the app is built, in the background: on the hosted runner its boots
@@ -116,6 +128,7 @@ prep_sim() { # <name> <device id>
     # all), and a test runner started into it gives up waiting for the accessibility service.
     xcrun simctl boot "$device" >/dev/null 2>&1
     xcrun simctl bootstatus "$device" -b >> "$out/logs/simctl-$name.log" 2>&1
+    quiet_keyboard "$device"
     stamp "$name: booted"
     sleep 20
     if [ "${MUXWAY_WARM:-}" = 1 ]; then
@@ -347,6 +360,7 @@ else
                 beta_devs="$beta_devs $device"
                 xcrun simctl boot "$device" >/dev/null 2>&1
                 xcrun simctl bootstatus "$device" -b >> "$out/logs/simctl.log" 2>&1
+                DEVELOPER_DIR="$beta_dev" quiet_keyboard "$device"
                 sleep 20
                 began=$(date "+%Y-%m-%d %H:%M:%S")
                 DEVELOPER_DIR="$beta_dev" TEST_RUNNER_MUXWAY_SHOTS="$out/screens/$name" TEST_RUNNER_MUXWAY_CONFIG="$name" \

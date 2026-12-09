@@ -173,18 +173,20 @@ time limit.
   sources, each file given its last commit's time by
   `scripts/restore-mtimes.py`), hands the products to the shards as an
   artifact, then runs the packages' tests on macOS; four shards,
-  `mac (iphone 1/2)`, `mac (iphone 2/2)`, `mac (duo 1/2)` and
-  `mac (duo 2/2)`, each boot their simulator while the build runs
+  `mac (iphone 1/1)`, `mac (duo 1/3)`, `mac (duo 2/3)` and
+  `mac (duo 3/3)` (the Duo is the slower simulator, split three ways
+  since 2026-12-09, at the owner's ask: the longest job about 27 minutes
+  instead of 38), each boot their simulator while the build runs
   (`MUXWAY_ONLY=boot`), take the products as soon as they are uploaded
-  (`MUXWAY_PREBUILT=1`) and run their half of the UI tests
-  (`MUXWAY_SHARD=k/2`: `scripts/ui-shards.py` deals the tests longest
+  (`MUXWAY_PREBUILT=1`) and run their share of the UI tests
+  (`MUXWAY_SHARD=k/n`: `scripts/ui-shards.py` deals the tests longest
   first by `scripts/ui-durations.txt`, so every test is in exactly one
   shard; the app's unit tests go with the iPhone's first). A sixth
   job would wait for a machine with no say in which, and could hold
   back the build the shards wait for. In each job
   `scripts/check-run.py` searches the run directory, and only a clean
   one is kept as an artifact (`mac-run-<run>-build`,
-  `mac-run-<run>-iphone-1` … `-duo-2`: results, logs, screenshots) for
+  `mac-run-<run>-iphone-1`, `-duo-1` … `-duo-3`: results, logs, screenshots) for
   30 days; the `mac summary` job merges them (`scripts/merge-shards.py`)
   into one run, `mac-run-<run>`, whose summary has every configuration
   in one table and each job's `timings.txt`. A newer push cancels a run
