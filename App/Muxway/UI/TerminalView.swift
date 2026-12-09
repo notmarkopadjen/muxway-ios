@@ -131,6 +131,12 @@ struct TerminalView: View {
                 let index = Int(((at.y - blank) / cell.height).rounded(.down))
                 return (Int(((at.x - TerminalView.inset) / cell.width).rounded(.down)) + 1, index - (rows.count - screen) + 1)
             }
+            // The cell at a point of the view itself, counted from its bottom, where the last row
+            // stands: what a drag reads, in the view's own space, which does not move with the rows.
+            let cellInView = { (at: CGPoint) -> (col: Int, row: Int) in
+                let fromBottom = Int(((g.size.height - at.y) / cell.height).rounded(.down))
+                return (Int(((at.x - TerminalView.inset) / cell.width).rounded(.down)) + 1, screen - fromBottom)
+            }
             ScrollView(.vertical) {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(rows.indices, id: \.self) { i in
@@ -154,13 +160,13 @@ struct TerminalView: View {
                 // In a pane whose program has the mouse a vertical drag is its wheel, a notch per
                 // row of travel at the cell under the finger (`WheelDrag`); a sideways one is left
                 // to the swipe between panes. Elsewhere the gesture is off and the rows scroll.
-                .simultaneousGesture(DragGesture(minimumDistance: Wheel.slop, coordinateSpace: .local)
+                .simultaneousGesture(DragGesture(minimumDistance: Wheel.slop, coordinateSpace: .named(TerminalView.space))
                     .onChanged { d in
                         var w = drag ?? WheelDrag(row: Double(cell.height))
                         let n = w.moved(dx: Double(d.translation.width), dy: Double(d.translation.height))
                         drag = w
                         guard n != 0, let pane else { return }
-                        let c = cellAt(d.location)
+                        let c = cellInView(d.location)
                         onWheel(n > 0, abs(n), min(max(c.col, 1), max(pane.width, 1)), min(max(c.row, 1), max(pane.height, 1)))
                     }
                     .onEnded { _ in drag = nil },
@@ -168,6 +174,7 @@ struct TerminalView: View {
             }
             .defaultScrollAnchor(.bottom)
             .scrollDisabled(wheel)
+            .coordinateSpace(.named(TerminalView.space))
             .scrollIndicators(.hidden)
             // Dragging the rows down takes the keyboard down with them.
             .scrollDismissesKeyboard(.interactively)
@@ -202,6 +209,8 @@ struct TerminalView: View {
     }
 
     static let inset: CGFloat = 4
+    /// The view's own space, for a drag: the rows' space would move under the finger if they did.
+    private static let space = "terminal.view"
 
     private struct Measuring: Equatable {
         var cell: CGFloat

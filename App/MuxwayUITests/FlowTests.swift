@@ -149,6 +149,18 @@ final class FlowTests: XCTestCase {
         return e
     }
 
+    /// The keyboard's first showing on a fresh simulator carries the system's own card ("Speed up
+    /// your typing by sliding your finger…", seen on the folded Duo, 2026-12-09) until its
+    /// *Continue* is pressed; like an alert, it is the system's and is put away before the test
+    /// goes on. Nothing of the app's is pressed here.
+    private func settleKeyboard() {
+        let card = app.keyboards.buttons["Continue"]
+        if card.waitForExistence(timeout: 2) {
+            note("keyboard-card", "the keyboard's introduction card was put away")
+            card.tap()
+        }
+    }
+
     /// Compact width puts the deck away until the bar's keyboard cell brings it; regular width
     /// always shows it. Brings it where it is away, and returns at once where it is not.
     private func openDeck() {
@@ -316,6 +328,7 @@ final class FlowTests: XCTestCase {
         wait("debug.cursorRow").tap()
         XCTAssertTrue(wait("direct", 10).exists, "direct typing did not start")
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "no keyboard")
+        settleKeyboard()
         app.typeText("ls -la")
         XCTAssertTrue(waitValue("pane.content", contains: "ls -la"))
         shot("direct-typing")
@@ -332,8 +345,12 @@ final class FlowTests: XCTestCase {
         let line = deckLine()
         line.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "no keyboard")
+        settleKeyboard()
         let body = element("pane.content")
         body.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.05)).tap()
+        // What was on screen, kept with the run: the body, the cursor's row and the keyboard.
+        note("tap-outside", "body \(body.frame); cursor row \(element("debug.cursorRow").frame); keyboards \(app.keyboards.count) \(app.keyboards.count > 0 ? "\(app.keyboards.element(boundBy: 0).frame)" : "")")
+        shot("tap-outside")
         let gone = NSPredicate(format: "exists == false")
         XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: gone, object: app.keyboards.firstMatch)], timeout: 10), .completed,
                        "a tap on the pane left the keyboard up")
@@ -1118,7 +1135,7 @@ final class FlowTests: XCTestCase {
         let low = body.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75))
         high.press(forDuration: 0.1, thenDragTo: low)
         XCTAssertTrue(waitValue("pane.content", contains: "^[[<64;", 30), "a drag down sent no wheelup: \(body.value as? String ?? "")")
-        XCTAssertFalse((body.value as? String ?? "").contains("^[[<65;"), "a drag down sent a wheeldown")
+        XCTAssertFalse((body.value as? String ?? "").contains("^[[<65;"), "a drag down sent a wheeldown: \(body.value as? String ?? "")")
         shot("wheel-up")
         low.press(forDuration: 0.1, thenDragTo: high)
         XCTAssertTrue(waitValue("pane.content", contains: "^[[<65;", 30), "a drag up sent no wheeldown: \(body.value as? String ?? "")")
