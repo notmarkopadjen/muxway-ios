@@ -6,13 +6,18 @@
 s14: every secret the run made (tokens of the throwaway hubs, their keys: the end-to-end suite
 writes them to <run>/secrets/, the test hub to <run>/hub-state/secrets) appears in no file of
 the run directory. s16: nothing from the local deny-list (.denylist: the owner's hosts, names,
-the Mac's account) and no home path of a Mac appears there either, and no workflow names a
-self-hosted runner or the pull_request_target trigger. Writes secrets-check.txt and
+the Mac's account) and no home path of a Mac appears there either, and no workflow names the
+pull_request_target trigger or a self-hosted runner but the owner's Mac's one job: exactly one
+`runs-on: [self-hosted, muxway-mac]`, in mac.yml (the owner's decision of 2026-12-09, AGENTS.md
+section 6; which runs reach it is ci.yml's `where` job's to decide). Writes secrets-check.txt and
 privacy-check.txt and results as JUnit XML; exits 1 when anything was found.
 """
 import pathlib
 import re
 import sys
+
+# The one self-hosted runner a workflow may name, in mac.yml alone.
+OWNER_MAC_RUNNER = "runs-on: [self-hosted, muxway-mac]"
 import xml.etree.ElementTree as ET
 
 
@@ -51,7 +56,9 @@ def main():
     workflows = []
     for wf in pathlib.Path(".github/workflows").glob("*.y*ml"):
         text = wf.read_text()
-        if "self-hosted" in text or "pull_request_target" in text:
+        allowed = OWNER_MAC_RUNNER if wf.name == "mac.yml" else ""
+        rest = text.replace(allowed, "", 1) if allowed and text.count(allowed) == 1 else text
+        if "self-hosted" in rest or "pull_request_target" in text:
             workflows.append(str(wf))
     (run / "secrets-check.txt").write_text(
         f"{len(secrets)} secrets searched in {len(files)} files: {'none found' if not leaked else 'FOUND in ' + ', '.join(leaked)}\n")
