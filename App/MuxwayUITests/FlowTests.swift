@@ -363,6 +363,29 @@ final class FlowTests: XCTestCase {
         shot("settings-paper")
     }
 
+    /// Siri is off until the owner switches it on, and answering by voice cannot be switched on before it.
+    func testSiriIsOffUntilSwitchedOnAndAnsweringNeedsReading() {
+        launch()
+        _ = wait(claude)
+        element("bar.Settings").tap()
+        let read = wait("siri.read")
+        let answer = element("siri.answer")
+        XCTAssertEqual(read.value as? String, "off")
+        XCTAssertEqual(answer.value as? String, "off")
+        XCTAssertFalse(answer.isEnabled, "answering by voice was offered while Siri may not even read")
+        read.tap()
+        XCTAssertTrue(waitValue("siri.read", contains: "on"))
+        XCTAssertTrue(answer.isEnabled)
+        answer.tap()
+        XCTAssertTrue(waitValue("siri.answer", contains: "on"))
+        XCTAssertTrue(element("widget.note").exists)
+        shot("settings-siri")
+        // Reading switched off takes answering with it.
+        read.tap()
+        XCTAssertTrue(waitValue("siri.read", contains: "off"))
+        XCTAssertTrue(waitValue("siri.answer", contains: "off"))
+    }
+
     // MARK: u4
 
     func testTheInboxAnswersAQuestionAndParksAPane() {
