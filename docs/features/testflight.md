@@ -127,7 +127,10 @@ ticked (seen on 2026-12-08). So the job's last step,
 processed the build (up to forty minutes) and adds it to the internal
 group named by the repository variable `TESTFLIGHT_GROUP` (default
 `testers`, any case), through the App Store Connect API with the same
-key. It fails if there is no such group or the build does not process.
+key. App Store Connect may answer `404` to that request for a few minutes after the build
+turned valid (seen on 2026-12-09), so the step asks again every thirty seconds, ten times
+(`TESTFLIGHT_ADD_TRIES`). It fails if there is no such group, the build does not process, or
+the group never takes it, and then names whether the group is internal.
 It uses only Python's standard library and the system's `openssl` (the
 token is an ES256 JWT), writes the key to a private temporary file only
 while it signs, and prints no secret.
