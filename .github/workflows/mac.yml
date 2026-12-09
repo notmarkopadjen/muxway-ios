@@ -30,8 +30,20 @@ name: mac
 #
 # Started by .github/workflows/ci.yml, which skips it when a change touches documents alone
 # and uploads to TestFlight only after every job here passed; by hand as well.
+#
+# The owner's Mac (the owner's decision of 2026-12-09, docs/features/mac.md, *The owner's Mac as
+# a runner*): when ci.yml's `where` job finds the owner's own run (a push to main, or a pull
+# request the owner opened from a branch of this repository and pushed to) and the runner
+# `muxway-mac` online, the hosted jobs are skipped and one job on that Mac runs every
+# configuration in a row. Anything else, a fork's or another person's pull request above all,
+# never reaches it.
 on:
   workflow_call:
+    inputs:
+      owner_mac:
+        description: "Run on the owner's Mac (the runner muxway-mac) instead of GitHub's"
+        type: boolean
+        default: false
   workflow_dispatch:
 
 permissions:
@@ -52,6 +64,7 @@ jobs:
   build:
     name: build
     # The image with Xcode 27: arm64, the iOS 27.2 runtimes (iPhone Duo's included) and watchOS 27.2.
+    if: ${{ !inputs.owner_mac }}
     runs-on: xcode-27
     timeout-minutes: 40
     steps:
@@ -144,6 +157,7 @@ jobs:
   test:
     # The UI tests, a shard each: the iPhone's half with the app's unit tests, and so on.
     name: mac (${{ matrix.config }} ${{ matrix.shard }}/${{ matrix.of }})
+    if: ${{ !inputs.owner_mac }}
     runs-on: xcode-27
     # A shard: its boots and warm-up 12 to 16 minutes, its tests up to about 13, the products'
     # wait within the boots. Five jobs with the build, the free plan's macOS limit.
@@ -235,9 +249,61 @@ jobs:
   # The shards' results as one run: one summary with every configuration's tests, the timings of
   # each job, kept as one artifact. On Linux, from the shards' artifacts, which were searched
   # before they were kept; it fails nothing (the jobs above do).
+  # Every configuration in one job, on the owner's Mac: the packages on macOS, the watch app's
+  # build, the iPhone and the folded Duo, one after the other (one machine, one simulator at a
+  # time). Its clone and build/DerivedData stay between runs, so the build is incremental.
+  owner-mac:
+    name: mac (owner's Mac)
+    if: ${{ inputs.owner_mac }}
+    runs-on: [self-hosted, muxway-mac]
+    timeout-minutes: 90
+    env:
+      DEVELOPER_DIR: /Applications/Xcode.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        timeout-minutes: 5
+        with:
+          persist-credentials: false
+          clean: true
+
+      - name: XcodeGen, from the cache
+        timeout-minutes: 5
+        uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: tools/XcodeGen
+          key: xcodegen-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/xcodegen.sh') }}
+
+      - name: Every configuration
+        id: run
+        timeout-minutes: 80
+        run: |
+          rm -rf test-runs
+          MUXWAY_SYSLOG=1 scripts/mac-tests.sh "ci-${GITHUB_RUN_ID}-owner-mac"
+
+      - name: Search the run directory
+        id: check
+        if: always()
+        timeout-minutes: 5
+        run: |
+          run="test-runs/ci-${GITHUB_RUN_ID}-owner-mac"
+          mkdir -p "$run/xunit"
+          python3 scripts/check-run.py "$run"
+          echo "clean=yes" >> "$GITHUB_OUTPUT"
+          python3 scripts/junit-report.py "$run" "$run/xunit" || true
+          cat "$run/summary.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Keep results, logs and screenshots
+        if: always() && steps.check.outputs.clean == 'yes'
+        timeout-minutes: 10
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: mac-run-${{ github.run_id }}-owner-mac
+          path: test-runs/
+          retention-days: 30
+
   report:
     name: mac summary
-    needs: [build, test]
+    needs: [build, test, owner-mac]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -252,7 +318,9 @@ jobs:
           pattern: mac-run-${{ github.run_id }}-*
           path: shards
       - name: One summary
-        run: python3 -I scripts/merge-shards.py shards "test-runs/ci-${GITHUB_RUN_ID}-mac" >> "$GITHUB_STEP_SUMMARY"
+        env:
+          JOBS: ${{ inputs.owner_mac && 'owner-mac' || '' }}
+        run: python3 -I scripts/merge-shards.py shards "test-runs/ci-${GITHUB_RUN_ID}-mac" "$JOBS" >> "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         timeout-minutes: 10
         with:

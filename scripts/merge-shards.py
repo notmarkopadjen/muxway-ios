@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Merges the hosted Mac jobs' run directories into one run, and prints its summary.
 
-    scripts/merge-shards.py <downloaded artifacts> <merged run directory>
+    scripts/merge-shards.py <downloaded artifacts> <merged run directory> [<job>,<job>...]
+
+The jobs to expect are the workflow's to say (the hosted layout by default; `owner-mac` alone
+when the owner's Mac ran the tests); one that left no run directory is a failed row.
 
 The build job and each shard of .github/workflows/mac.yml keep a run directory of their own
 (already searched for secrets and the machine's paths before they were kept). Here their JUnit
@@ -15,11 +18,12 @@ import subprocess
 import sys
 import xml.etree.ElementTree as ET
 
-EXPECTED = ["build", "iphone-1", "iphone-2", "duo-1", "duo-2"]
+HOSTED = ["build", "iphone-1", "duo-1", "duo-2", "duo-3"]
 
 
 def main() -> None:
     src, run = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
+    expected = [j for j in sys.argv[3].split(",") if j] if len(sys.argv) > 3 and sys.argv[3] else HOSTED
     xunit = run / "xunit"
     xunit.mkdir(parents=True, exist_ok=True)
     timings, runner, missing, statuses = [], [], [], []
@@ -27,7 +31,7 @@ def main() -> None:
     for d in sorted(src.glob("*/ci-*")):
         job = d.name.split("-", 2)[-1]  # ci-<run id>-<job>
         found[job] = d
-    for job in EXPECTED:
+    for job in expected:
         d = found.get(job)
         if d is None:
             missing.append(job)

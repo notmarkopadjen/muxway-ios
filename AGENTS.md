@@ -214,13 +214,23 @@ limits; and that no secret appears in any response or log.
   warns, says what was skipped, and GitHub's hosted runners carry the
   Mac half. A round whose Mac half fails or never reports is a failed
   round.
-- **The Mac is reached over SSH, never through GitHub.** Builds and
-  simulator tests are started there by the owner's agent, in a clone
-  under the account's `~/sources`, one run at a time. A run installs
-  nothing, downloads nothing and changes no setting on the Mac, and
-  creates only simulators of its own and deletes them. No self-hosted
-  runner is ever registered for this repository: it is public and the
-  Mac is personal.
+- **The Mac is reached over SSH, and through GitHub for the owner's
+  own runs only.** Builds and simulator tests are started there by the
+  owner's agent, in a clone under the account's `~/sources`, one run
+  at a time. A run installs nothing, downloads nothing and changes no
+  setting on the Mac, and creates only simulators of its own and
+  deletes them. One self-hosted runner, `muxway-mac`, is registered
+  for this repository (the owner's decision of 2026-12-09, when
+  GitHub's free macOS runners stopped taking jobs; it reverses the
+  earlier rule that none ever would be): it runs as the separate,
+  non-admin macOS user `ci-runner`, never as the owner's account, and
+  takes the Mac tests of the owner's own runs alone: a push to `main`
+  by the owner, or a pull request the owner opened from a branch of
+  this repository and pushed to. A fork's pull request, another
+  person's, or another person's push to the owner's pull request runs
+  on GitHub's hosted runners, approved or not. It is never given a
+  secret, and the TestFlight upload never runs on it. See
+  `docs/features/mac.md`, *The owner's Mac as a runner*.
 - **A test run never touches a signing identity.** It builds for the
   simulator with the repository's placeholders on every `xcodebuild`
   command line (`com.example.muxway`, team `ABCDE12345`, manual

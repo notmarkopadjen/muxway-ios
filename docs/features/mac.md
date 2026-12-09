@@ -122,6 +122,43 @@ how many values were searched and whether any was found. The script
 reads the file and never prints, logs or copies it, and never changes
 it.
 
+## The owner's Mac as a runner
+
+The owner's decision of 2026-12-09, when GitHub's free macOS runners stopped taking the Mac
+jobs ("The job was not acquired by Runner of type hosted even after multiple attempts", every
+Mac job of a run, twice in an afternoon): the Mac also takes the Mac tests of the owner's own
+runs from GitHub, through a self-hosted runner.
+
+- **Who it serves.** `ci.yml`'s `where` job sends the Mac tests to it for the owner's own run
+  only: a push to `main` by the owner; a pull request the owner opened from a branch of this
+  repository, whose run the owner's own push started (`github.actor` and
+  `github.triggering_actor` are both the owner); a run by hand that the owner started.
+  Everything else, a fork's pull request and another person's above all, runs on GitHub's
+  hosted runners, approved or not. The runner is told apart by its label, `muxway-mac`; the job
+  asks for `[self-hosted, muxway-mac]`.
+- **Online or not.** The `where` job asks GitHub whether a runner labelled `muxway-mac` is
+  online, with a fine-grained token that reads this repository's administration and nothing
+  else (the secret `RUNNER_STATUS_TOKEN`; a fork's run gets no secret and so goes to GitHub).
+  When it is offline, or the token is missing, the hosted jobs run as before.
+- **Who it runs as.** The macOS user `ci-runner`: a standard user, not an administrator, in
+  the `_developer` group (the simulators and UI tests need it). It cannot read the owner's home,
+  keychain, signing identity or `Config/Local.xcconfig`. The runner is that user's launch agent
+  (`~/actions-runner`, `./svc.sh`), so it runs while `ci-runner` has a login session; the
+  owner keeps one open with fast user switching, and logs it in again after a restart.
+- **What it runs.** One job, `mac (owner's Mac)`: `scripts/mac-tests.sh` with every
+  configuration (the packages on macOS, the watch app's build, the iPhone and the folded Duo),
+  one after the other, with the Mac's own Xcode 27.2. Its workspace stays between runs, so the
+  build is incremental. The run directory is searched and kept as an artifact as a hosted
+  job's is, and the summary job merges it the same way.
+- **What it never runs.** The TestFlight upload, or any job with a secret: they stay on GitHub's
+  hosted runners.
+- **Installing it.** The owner, as an administrator, adds `ci-runner` to `_developer` and turns on
+  developer mode (`sudo dseditgroup -o edit -a ci-runner -t user _developer`,
+  `sudo DevToolsSecurity -enable`); then, logged in as `ci-runner`, downloads the runner from
+  `actions/runner`'s release, checks its SHA-256, registers it with a registration token (an
+  hour's), and starts it with `./svc.sh install` and `./svc.sh start`. To remove it:
+  `./svc.sh uninstall`, `./config.sh remove`, and the runner gone from the repository's settings.
+
 ## What the owner does by hand
 
 Signing, with the owner's own Apple account in Xcode; installing on the
