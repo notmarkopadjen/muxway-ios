@@ -894,13 +894,15 @@ final class E2ETests: XCTestCase {
         XCTAssertTrue(core.layout().contains("["), core.layout())
     }
 
+    /// Since the core's #481 (2026-12-08) a writer is told the pane's directory wherever it lies;
+    /// listing it still needs the preview roots, and is refused outside them.
     func testS26_theDirectoryIsListedForWritersOnHostsWithRootsAndOnlyUnderThemWithNoNameAShellCannotTake() async throws {
         let (root, repo) = try repoUnderRoot()
         try writeFile(repo, "bad\u{07}name", "x\n")
         let (api, _) = try setup(preview: root)
         let address = "\(testHost)/work/0.0"
         try core.cdTo("work:0.0", repo)
-        try await waitFor("cwd listed") { try await api.panes().single().cwd != nil }
+        try await waitFor("cwd listed") { try await api.panes().single().cwd.map(canonical) == canonical(repo.path) }
         // A reader has no cwd and is refused; so is a writer of a read-only pane.
         let reader = client(try core.token(write: nil))
         let hidden = try await reader.panes().single().cwd
@@ -919,17 +921,20 @@ final class E2ETests: XCTestCase {
         let names = try XCTUnwrap(got).listing.entries.map { $0.name }
         XCTAssertFalse(names.contains { $0.hasPrefix("bad") }, "\(names)")
         XCTAssertFalse(names.contains(".git"), "\(names)")
-        // Outside the roots there is no cwd and one refusal; without roots the same, and no dir flag.
-        try core.cdTo("work:0.0", root.deletingLastPathComponent().appendingPathComponent("elsewhere/repo"))
-        try await waitFor("cwd gone") { try await api.panes().must { $0.address == address }.cwd == nil }
+        // Outside the roots the writer is still told where the pane stands, and the listing is
+        // refused; without roots the same, and no dir flag. A reader is told nothing either way.
+        let elsewhere = root.deletingLastPathComponent().appendingPathComponent("elsewhere/repo")
+        try core.cdTo("work:0.0", elsewhere)
+        try await waitFor("cwd outside the roots") { try await api.panes().must { $0.address == address }.cwd.map(canonical) == canonical(elsewhere.path) }
         refused = await code(try await api.dir(address, etag: nil))
         XCTAssertEqual("not_found", refused)
+        let stillHidden = try await reader.panes().must { $0.address == address }.cwd
+        XCTAssertNil(stillHidden)
         core.stop("agent")
         try core.startAgent()
         try await waitFor("no roots listed") { try await !api.hosts().single().dir }
         try core.cdTo("work:0.0", repo)
-        let none = try await api.panes().must { $0.address == address }.cwd
-        XCTAssertNil(none)
+        try await waitFor("cwd without roots") { try await api.panes().must { $0.address == address }.cwd.map(canonical) == canonical(repo.path) }
         refused = await code(try await api.dir(address, etag: nil))
         XCTAssertEqual("not_found", refused)
     }
@@ -941,7 +946,8 @@ final class E2ETests: XCTestCase {
         let lists = try await api.hosts().single().dir
         XCTAssertTrue(lists)
         try core.cdTo("work:0.0", repo)
-        try await waitFor("cwd listed") { try await api.panes().single().cwd != nil }
+        // The pane had a directory before the cd (a writer is told it wherever it lies, the core's #481).
+        try await waitFor("cwd listed") { try await api.panes().single().cwd.map(canonical) == canonical(repo.path) }
         let cwd = try await api.panes().single().cwd
         XCTAssertEqual(canonical(repo.path), canonical(try XCTUnwrap(cwd)))
         let got = try await api.dir(address, etag: nil)
