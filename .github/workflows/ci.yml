@@ -126,8 +126,13 @@ jobs:
           path: tools/XcodeGen
           key: xcodegen-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/xcodegen.sh') }}
 
+      # The upload and the hand-over do not decide the run (the owner's decision of 2026-12-09):
+      # Apple's side fails on its own at times, and the tests' verdict is what a pull request
+      # waits for. A failure here is a warning in the run's summary, and the run stays green.
       - name: Archive, sign and upload
+        id: upload
         if: steps.ready.outputs.ok == 'yes'
+        continue-on-error: true
         timeout-minutes: 35
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
@@ -150,7 +155,9 @@ jobs:
       # the build is handed to the group here, once Apple has processed it (the repository
       # variable TESTFLIGHT_GROUP names the group; testers by default).
       - name: Hand the build to the TestFlight group
-        if: steps.ready.outputs.ok == 'yes'
+        id: group
+        if: steps.ready.outputs.ok == 'yes' && steps.upload.outcome == 'success'
+        continue-on-error: true
         timeout-minutes: 45
         env:
           ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
@@ -164,3 +171,13 @@ jobs:
           export MARKETING_VERSION=$(sed -En 's/^MARKETING_VERSION = (.*)$/\1/p' Config/Base.xcconfig)
           python3 -I scripts/testflight-group.py
           echo "Build $MARKETING_VERSION ($BUILD_NUMBER) is in the TestFlight group $TESTFLIGHT_GROUP." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Warn when TestFlight did not take the build
+        if: steps.upload.outcome == 'failure' || steps.group.outcome == 'failure'
+        env:
+          UPLOAD: ${{ steps.upload.outcome }}
+          GROUP: ${{ steps.group.outcome }}
+        run: |
+          msg="TestFlight did not take this build (upload: $UPLOAD, group: ${GROUP:-skipped}); the tests passed, see the steps above."
+          echo "::warning::$msg"
+          echo "**Warning:** $msg" >> "$GITHUB_STEP_SUMMARY"

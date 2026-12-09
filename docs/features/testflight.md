@@ -137,6 +137,11 @@ key. App Store Connect may answer `404` to that request for a few minutes after 
 turned valid (seen on 2026-12-09), so the step asks again every thirty seconds, ten times
 (`TESTFLIGHT_ADD_TRIES`). It fails if there is no such group, the build does not process, or
 the group never takes it, and then names whether the group is internal.
+Neither the upload nor this step decides the run (the owner's decision of 2026-12-09, after
+build 18 was uploaded and processed but the group answered `404` all ten times): each is
+`continue-on-error`, so the job and the pull request stay green once the tests passed, and a
+last step puts a warning in the run's summary saying which of the two failed. A build that
+processed but missed its group can be added to it by hand in App Store Connect.
 It uses only Python's standard library and the system's `openssl` (the
 token is an ES256 JWT), writes the key to a private temporary file only
 while it signs, and prints no secret.
