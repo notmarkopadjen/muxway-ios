@@ -3,8 +3,8 @@ name: ci
 # Every push to main and every pull request: the tests, then the upload to TestFlight, only when
 # every test passed (the owner's decision of 2026-12-08).
 #
-#   changes ─┬─ e2e (Linux: packages, model, end to end) ─┐
-#            └─ mac (macOS: the app built, UI tests)  ────┴─ testflight (signed, uploaded)
+#   changes ─┬─ e2e (Linux: packages, model, end to end) ───────────────┐
+#            └─ mac (macOS: one build, four shards of UI tests, summary) ┴─ testflight (signed, uploaded)
 #
 # e2e.yml and mac.yml are called, never given a secret: they hold none, as before. The upload
 # is the only job with secrets (docs/features/testflight.md). A change to documents alone runs
@@ -67,6 +67,10 @@ jobs:
     needs: changes
     if: needs.changes.outputs.code == 'true'
     uses: ./.github/workflows/mac.yml
+    # actions: read lets a shard fetch the build job's products while the run goes on.
+    permissions:
+      contents: read
+      actions: read
 
   testflight:
     name: testflight upload

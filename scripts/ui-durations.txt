@@ -1,0 +1,37 @@
+# Seconds a UI test took on GitHub's hosted runner, the smaller of the iPhone's (run 48269947534)
+# and the folded Duo's (run 48201591152): what scripts/ui-shards.py balances the shards by.
+# A test not listed counts as 30 s. Refresh it from a run's summary.md when the split drifts.
+testADragOnAPaneWithTheMouseTurnsItsWheelAgainstTheThrowawayHub 2
+testAQuestionsRowStandsAboveThePanesBodyNotOverIt 20
+testAReadOnlyPaneHasNoLine 23
+testARefusedTokenIsForgottenAndSaidSo 13
+testASecondPaneBesideAndZoom 18
+testASplitPutsTheListAwayAndTheToggleBringsItBack 20
+testATapOnTheCursorRowTypesStraightIntoThePane 39
+testATapOnThePaneOutsideTheLinePutsTheKeyboardAway 28
+testCompactWidthPutsTheDeckAwayUntilTheKeyboardCellBringsIt 24
+testConnectingByTheForm 22
+testEveryBarCellIsLabelledAndLargeEnough 19
+testFoldingAndUnfoldingKeepsThePaneAndTheHalfTypedLine 0
+testHalfNoTileLiesInTheFold 0
+testHingeStep 0
+testLeavingTheAppForLongerThanItsGraceAndComingBackStillFollows 66
+testNothingMeaningfulLiesUnderACornerOrOutsideTheSafeArea 158
+testOpenBesideIsOfferedOnlyWhereTwoTilesFit 22
+testOpenTheBarsStandWhereTheSystemStandsItsOwn 0
+testOpenTheFoldIsReportedInTheViewsOwnCoordinates 0
+testOpenTheListStandsBesideThePaneAndThereIsNothingToGoBackTo 0
+testOpenTwoTilesStandSideBySide 0
+testOpeningAPaneTypingAndGoingBack 30
+testPoseScreens 0
+testReadingAndTypingAgainstTheThrowawayHub 0
+testTheBarsBackCellGoesBack 16
+testTheEdgeSwipeGoesBackToTheList 15
+testTheFormRefusesAHubInTheClear 21
+testTheInboxAnswersAQuestionAndParksAPane 20
+testTheInputLineIsABoxThatSaysWhereToType 67
+testTheLargestTextSizeCutsNothingThatCarriesMeaning 16
+testTheListAndThePaneViewPassTheAccessibilityAudit 22
+testTheListShowsEveryHostAndPane 16
+testTheSectionsSwitch 21
+testTwoTilesAgainstTheThrowawayHub 0

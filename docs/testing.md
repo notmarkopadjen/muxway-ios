@@ -164,15 +164,31 @@ time limit.
   on the pin), the app, the watch app and the widgets built unsigned
   for the simulator, the packages' tests on macOS, and the UI tests on
   an iPhone and a folded iPhone Duo simulator the run creates and
-  deletes. The two simulators are two jobs side by side, `mac (iphone)`
-  and `mac (duo)`, each on a runner of its own
-  (`MUXWAY_CONFIGS=package,watch,iphone` and `MUXWAY_CONFIGS=duo`): the
-  packages' tests and the watch app's build run once, in the iPhone's
-  job, and each job builds the app for itself. In each,
+  deletes. Since 2026-12-09 it is five jobs at once, the most GitHub
+  runs of an account's macOS jobs on the free, Pro and Team plans
+  ("Actions limits": 5 concurrent macOS jobs), on free hosted runners
+  only (the owner's decision): `build` builds the app and the watch app
+  once (`build-for-testing`, incremental from the build of an earlier
+  run: `build/DerivedData` cached, keyed on the image, the Xcode and the
+  sources, each file given its last commit's time by
+  `scripts/restore-mtimes.py`), hands the products to the shards as an
+  artifact, then runs the packages' tests on macOS; four shards,
+  `mac (iphone 1/2)`, `mac (iphone 2/2)`, `mac (duo 1/2)` and
+  `mac (duo 2/2)`, each boot their simulator while the build runs
+  (`MUXWAY_ONLY=boot`), take the products as soon as they are uploaded
+  (`MUXWAY_PREBUILT=1`) and run their half of the UI tests
+  (`MUXWAY_SHARD=k/2`: `scripts/ui-shards.py` deals the tests longest
+  first by `scripts/ui-durations.txt`, so every test is in exactly one
+  shard; the app's unit tests go with the iPhone's first). A sixth
+  job would wait for a machine with no say in which, and could hold
+  back the build the shards wait for. In each job
   `scripts/check-run.py` searches the run directory, and only a clean
-  one is kept as an artifact (`mac-run-<run>-iphone`, `mac-run-<run>-duo`:
-  results, logs, screenshots) for 30 days. A newer push cancels a run
-  it supersedes; the two jobs of one run never cancel each other.
+  one is kept as an artifact (`mac-run-<run>-build`,
+  `mac-run-<run>-iphone-1` … `-duo-2`: results, logs, screenshots) for
+  30 days; the `mac summary` job merges them (`scripts/merge-shards.py`)
+  into one run, `mac-run-<run>`, whose summary has every configuration
+  in one table and each job's `timings.txt`. A newer push cancels a run
+  it supersedes; the jobs of one run never cancel each other.
 
 **A change to documents alone skips `mac` and the upload**: `ci`'s
 first job, *what changed*, compares the pull request with its base (a
@@ -197,9 +213,11 @@ tests 9, the Duo's 15 and 8.5. As two jobs that is about 26 and 29
 minutes side by side. On 2026-12-09 (run 48269947534, read from the
 run's `timings.txt`) the iPhone's step took 36 minutes: the packages
 and the builds 4.5, the two boots and the warm-up 10.5, the UI tests
-19.5, as the suite has grown; one run before ran into the step's 40.
-Each job's build-and-test step has 55 minutes and the job 65. The
-warm-up is as long as it was. A step that runs into its limit
+19.5, as the suite has grown; one run before ran into the step's 40,
+and with the Duo's job waiting for it (`max-parallel: 1`) a round took
+about 70 minutes. Sharded, a shard's boots overlap the build, and its
+tests are half a simulator's: a shard's job has 50 minutes, its test
+step 40, the build job 40. The warm-up is as long as it was. A step that runs into its limit
 leaves no artifact: the run directory is scrubbed of the runner's paths
 only when the script ends, and an unscrubbed one is not kept.
 

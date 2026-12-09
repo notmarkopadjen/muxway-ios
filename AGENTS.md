@@ -233,8 +233,10 @@ limits; and that no secret appears in any response or log.
   pull request and every push to `main`: a Linux job for the packages
   and the end-to-end suite, and the hosted macOS one that builds the
   app for the simulator and runs the simulator tests (added on
-  2026-12-07, see the plan's 2.8), as two jobs, `mac (iphone)` and
-  `mac (duo)`, one after the other. A change that touches only
+  2026-12-07, see the plan's 2.8), as five jobs at once, the free
+  plan's macOS limit (the owner's decision of 2026-12-09: free hosted
+  runners only): one builds the app once, four run the UI tests in
+  shards, two per simulator, booting while the build runs. A change that touches only
   `docs/**`, `**/*.md` or `LICENSE` runs the Linux job alone. These
   hold no secret. The last job, on a hosted macOS runner too, archives
   the app signed and uploads it to TestFlight with the owner's secrets,
