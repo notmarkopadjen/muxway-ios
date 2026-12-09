@@ -298,9 +298,12 @@ struct LineField: UIViewRepresentable {
         v.tintColor = ink
         v.keyboardAppearance = dark ? .dark : .light
         // Asked for from outside the text (a press on the box around it): only when `editing`
-        // turns on. Asked again on every update while it was still on, the line took the
-        // keyboard back from a tap on the pane that had just put it away, before its own end of
-        // editing had turned `editing` off (the folded Duo, 2026-12-09: refocus, end, begin).
+        // turns on, as the updates see it. Asked again on every update while it was still on,
+        // the line took the keyboard back from a tap on the pane that had just put it away
+        // (the folded Duo, 2026-12-09: refocus, end, begin). And `wasEditing` is the updates'
+        // own memory, never the delegate's: an update can still carry `editing` on just after
+        // the end of editing turned it off, and read against a memory the end had reset, that
+        // stale value looked like a press on the box (logged: end, turned on, begin).
         let turnedOn = editing && !context.coordinator.wasEditing
         context.coordinator.wasEditing = editing
         if turnedOn && !v.isFirstResponder { DispatchQueue.main.async { v.becomeFirstResponder() } }
@@ -317,6 +320,7 @@ struct LineField: UIViewRepresentable {
     final class Coordinator: NSObject, UITextViewDelegate {
         var parent: LineField
         /// `editing` as the last update saw it, so focus is asked for only when it turns on.
+        /// Written by `updateUIView` alone.
         var wasEditing = false
         init(_ parent: LineField) { self.parent = parent }
 
@@ -331,7 +335,7 @@ struct LineField: UIViewRepresentable {
             return true
         }
 
-        func textViewDidBeginEditing(_ v: UITextView) { wasEditing = true; parent.editing = true }
-        func textViewDidEndEditing(_ v: UITextView) { wasEditing = false; parent.editing = false }
+        func textViewDidBeginEditing(_ v: UITextView) { parent.editing = true }
+        func textViewDidEndEditing(_ v: UITextView) { parent.editing = false }
     }
 }
