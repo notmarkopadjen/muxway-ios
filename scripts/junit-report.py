@@ -115,6 +115,15 @@ def main():
             out += [f"The Mac half: {ui.read_text().strip()}", ""]
         if poses.exists():
             out += [f"iPhone Duo in a pose: {poses.read_text().strip()}", ""]
+    # What XCUITest itself spent and redid per configuration (scripts/mac-tests.sh, xcuitest.txt):
+    # neither fails a run, and both stay in sight.
+    for runner in (run / "xcuitest.txt", run / "mac" / "xcuitest.txt"):
+        if runner.exists():
+            out += ["XCUITest's own waits and retries:", ""] + [f"- {line}" for line in runner.read_text().splitlines() if line.strip()] + [""]
+    # Where the Mac half's time went, step by step (scripts/mac-tests.sh, timings.txt).
+    for timings in (run / "timings.txt", run / "mac" / "timings.txt"):
+        if timings.exists():
+            out += ["Where the Mac's time went (UTC, seconds since the start):", "", "```"] + timings.read_text().splitlines() + ["```", ""]
     for label, name in (("Secrets", "secrets-check.txt"), ("Privacy", "privacy-check.txt")):
         check = run / name
         if check.exists():

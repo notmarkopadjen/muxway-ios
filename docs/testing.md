@@ -13,7 +13,7 @@ mechanics.
 | `MuxwayClient`: the app's model | Linux and macOS | `swift test` against `FixtureHub`, a synthetic hub behind the same `Transport` |
 | The app, the watch app, the widgets | a Mac (the owner's, and GitHub's hosted macOS runner) | `xcodebuild`, unsigned, for the simulator |
 | The app's unit tests (the Keychain item) | the Mac, an iPhone simulator | XCTest hosted in the app |
-| UI tests | GitHub's hosted macOS runner and the owner's Mac, an iPhone 18 Pro and a folded iPhone Duo simulator | XCUITest (`FlowTests`): against the fixture hub everywhere, and on the owner's Mac two tests against the run's throwaway hub through a forwarded loopback port (one pane read and typed into; two real panes in two tiles), in every configuration of the round |
+| UI tests | GitHub's hosted macOS runner and the owner's Mac, an iPhone 18 Pro and a folded iPhone Duo simulator | XCUITest (`FlowTests`): against the fixture hub everywhere, and on the owner's Mac three tests against the run's throwaway hub through a forwarded loopback port (one pane read and typed into; two real panes in two tiles; a drag on a pane whose program has the mouse, `cat -v` showing the wheel's bytes), in every configuration of the round |
 | iPhone Duo open and part-folded | the owner's Mac only (in every round that reaches it), with Xcode 27.3 beta | the same `FlowTests` in the `duo-open` and `duo-half` configurations: the test sets the hinge itself (`XCUIDevice.shared.hinge`) |
 | What only a device has | the owner's iPhone Duo and Apple Watch | by hand: see *Not covered by any run* |
 
@@ -21,11 +21,11 @@ mechanics.
 
 | Suite | Where | What |
 |---|---|---|
-| unit | Linux and macOS | `Packages/MuxwayProtocol/Tests/MuxwayProtocolTests`: one class per rule, the Android client's cases ported: `Input`, `HubUrl`, `Setup` and `ConnectQr` (the connect code), `Hubs`, `Keys`, `Json` (hostile answers), `Api` against a server that misbehaves (`TinyServer`: no redirect followed, bodies capped, the token in the header only), `Ansi`, `Lens`, `ClaudeLens`, `Board`, `Inbox`, `Feed`, `MailRows`, `Groups`, `Colours`, `Shares`, `Desk`, `Tiles`, `WindowLayout`, `TileLayout` (the fold), `Follow`, `Beside`, `AddMenu`, `Chords`, `Keyboard`, `Commands`, `WatchGate`, `Wire`, `Theme` (every pair of text and background at 4.5:1), and the rules no screen calls yet (`Names`, `Suggest`, `Complete`, `Files`, `Links`, `Markdown`, `Code`, `Changes`, `Wheel`, `Clip`, `Speech`) |
+| unit | Linux and macOS | `Packages/MuxwayProtocol/Tests/MuxwayProtocolTests`: one class per rule, the Android client's cases ported: `Input`, `HubUrl`, `Setup` and `ConnectQr` (the connect code), `Hubs`, `Keys`, `Json` (hostile answers), `Api` against a server that misbehaves (`TinyServer`: no redirect followed, bodies capped, the token in the header only), `Ansi`, `Lens`, `ClaudeLens`, `Board`, `Inbox`, `Feed`, `MailRows`, `Groups`, `Colours`, `Shares`, `Desk`, `Tiles`, `WindowLayout`, `TileLayout` (the fold), `Follow`, `Beside`, `AddMenu`, `Chords`, `Keyboard`, `Commands`, `WatchGate`, `Wire`, `Theme` (every pair of text and background at 4.5:1), and the rules no screen calls yet (`Names`, `Suggest`, `Complete`, `Files`, `Links`, `Markdown`, `Code`, `Changes`, `Clip`, `Speech`), and `Wheel` (the queue, the count and its fallback, a drag's rows to notches, which panes take the drag) |
 | model | Linux and macOS | `MuxwayClientTests`: `ModelTests` (the app's model against `FixtureHub`: listing, opening, typing, tiles, the fit, answers from outside, the token never in the preferences), `RulesTests` (notices, the inbox, choices), `GraceTests` (the background task after the app is left) |
 | end-to-end | Linux, in the container | `E2ETests`: the protocol layer against a real hub, agent and tmux; the security tests (`testS…`) first, the features (`testF…`) after, and `testZ99_noSecretInAnyLogOfTheRun` last |
 | app unit | the Mac, an iPhone simulator | `VaultTests`: the Keychain item's attributes (this device only, never synchronised) |
-| UI | the Mac, simulators | `FlowTests`: connect, list, open, type, back, the sections, the inbox and a question's answers, a read-only pane, tiles and zoom, full screen, the compact deck and direct typing, the bars' labels and sizes, the accessibility audit, the largest text size, the safe area, the grace after leaving, iPhone Duo's poses, two tests against the throwaway hub; a screenshot per step |
+| UI | the Mac, simulators | `FlowTests`: connect, list, open, type, back, the sections, the inbox and a question's answers, a read-only pane, tiles and zoom, full screen, the compact deck and direct typing, the bars' labels and sizes, the accessibility audit, the largest text size, the safe area, the grace after leaving, iPhone Duo's poses, three tests against the throwaway hub (the wheel among them); a screenshot per step |
 
 ## The gate, and the Mac
 
@@ -104,6 +104,8 @@ Every run writes `test-runs/<timestamp>-<commit>/` (ignored by git):
 | `logs/<test>/hub.log`, `agent.log`, `relay.log` | one directory per end-to-end test |
 | `logs/ui/hub.log`, `agent.log` | the UI run's throwaway hub |
 | `mac/logs/` | `xcodegen`, `swift-macos`, `xcodebuild-*` and each simulator's console log of the app |
+| `mac/timings.txt` | where the Mac half's time went: one line per step (xcodegen, the packages, the build, each simulator booted, warmed and tested), with the clock and the seconds since the start; the summary shows it |
+| `mac/xcuitest.txt` | per configuration: the waits for the app to idle that ran out, and the steps done again after XCUITest gave up (see *What XCUITest itself spent and redid* below) |
 | `mac/logs/console-check-<configuration>.txt` | s18, per configuration: how many layout feedback loops ("tried to update multiple times per frame") and background tasks left open ("Background task still not ended") the app's console holds, by kind (see *The app's console* below) |
 | `mac/screens/<simulator>/<step>.png` | a screenshot per step of the UI tests |
 | `secrets-check.txt` | s14: the run's tokens and keys searched in every file of the run |
@@ -162,15 +164,33 @@ time limit.
   on the pin), the app, the watch app and the widgets built unsigned
   for the simulator, the packages' tests on macOS, and the UI tests on
   an iPhone and a folded iPhone Duo simulator the run creates and
-  deletes. The two simulators are two jobs side by side, `mac (iphone)`
-  and `mac (duo)`, each on a runner of its own
-  (`MUXWAY_CONFIGS=package,watch,iphone` and `MUXWAY_CONFIGS=duo`): the
-  packages' tests and the watch app's build run once, in the iPhone's
-  job, and each job builds the app for itself. In each,
+  deletes. Since 2026-12-09 it is five jobs at once, the most GitHub
+  runs of an account's macOS jobs on the free, Pro and Team plans
+  ("Actions limits": 5 concurrent macOS jobs), on free hosted runners
+  only (the owner's decision): `build` builds the app and the watch app
+  once (`build-for-testing`, incremental from the build of an earlier
+  run: `build/DerivedData` cached, keyed on the image, the Xcode and the
+  sources, each file given its last commit's time by
+  `scripts/restore-mtimes.py`), hands the products to the shards as an
+  artifact, then runs the packages' tests on macOS; four shards,
+  `mac (iphone 1/1)`, `mac (duo 1/3)`, `mac (duo 2/3)` and
+  `mac (duo 3/3)` (the Duo is the slower simulator, split three ways
+  since 2026-12-09, at the owner's ask: the longest job about 27 minutes
+  instead of 38), each boot their simulator while the build runs
+  (`MUXWAY_ONLY=boot`), take the products as soon as they are uploaded
+  (`MUXWAY_PREBUILT=1`) and run their share of the UI tests
+  (`MUXWAY_SHARD=k/n`: `scripts/ui-shards.py` deals the tests longest
+  first by `scripts/ui-durations.txt`, so every test is in exactly one
+  shard; the app's unit tests go with the iPhone's first). A sixth
+  job would wait for a machine with no say in which, and could hold
+  back the build the shards wait for. In each job
   `scripts/check-run.py` searches the run directory, and only a clean
-  one is kept as an artifact (`mac-run-<run>-iphone`, `mac-run-<run>-duo`:
-  results, logs, screenshots) for 30 days. A newer push cancels a run
-  it supersedes; the two jobs of one run never cancel each other.
+  one is kept as an artifact (`mac-run-<run>-build`,
+  `mac-run-<run>-iphone-1`, `-duo-1` … `-duo-3`: results, logs, screenshots) for
+  30 days; the `mac summary` job merges them (`scripts/merge-shards.py`)
+  into one run, `mac-run-<run>`, whose summary has every configuration
+  in one table and each job's `timings.txt`. A newer push cancels a run
+  it supersedes; the jobs of one run never cancel each other.
 
 **A change to documents alone skips `mac` and the upload**: `ci`'s
 first job, *what changed*, compares the pull request with its base (a
@@ -192,8 +212,14 @@ As one job the two simulators took 52 minutes (2026-12-07, at
 `97e08c9`): XcodeGen from source 3 when its cache missed, the packages'
 tests and the build 3, the iPhone's two boots and warm-up 11 and its
 tests 9, the Duo's 15 and 8.5. As two jobs that is about 26 and 29
-minutes side by side; each job's build-and-test step has 40 minutes
-and the job 50. The warm-up is as long as it was. A step that runs into its limit
+minutes side by side. On 2026-12-09 (run 48269947534, read from the
+run's `timings.txt`) the iPhone's step took 36 minutes: the packages
+and the builds 4.5, the two boots and the warm-up 10.5, the UI tests
+19.5, as the suite has grown; one run before ran into the step's 40,
+and with the Duo's job waiting for it (`max-parallel: 1`) a round took
+about 70 minutes. Sharded, a shard's boots overlap the build, and its
+tests are half a simulator's: a shard's job has 50 minutes, its test
+step 40, the build job 40. The warm-up is as long as it was. A step that runs into its limit
 leaves no artifact: the run directory is scrubbed of the runner's paths
 only when the script ends, and an unscrubbed one is not kept.
 
@@ -225,6 +251,21 @@ Either one, or a console that was not captured, fails the configuration's check
 the type each was watching. "WCSession counterpart app not installed"
 is in the console of every simulator run and is expected: no watch is
 paired with the simulator.
+
+**What XCUITest itself spent and redid.** Each configuration's line in
+`xcuitest.txt`, which the summary shows, counts two things that fail no
+test and that stay in sight. The waits for the app to idle that ran
+out ("App animations complete notification not received", 60 s each;
+issue #6). And the steps done again after XCUITest gave up on
+starting, bringing back or ending an app (issue #5): on the hosted Duo
+of run 48092289533 SpringBoard had the app in front half a second after
+`activate()`, testmanagerd never passed that on, and XCUITest failed
+after 72 s with "Failed to activate … (current state: Running
+Background)". `FlowTests` sets such a failure of the runner aside once
+(`Failed to launch`, `Failed to activate`, `Failed to terminate`, and
+nothing else), does the step again with a fresh `XCUIApplication`, and
+writes `retry-<test>.txt` beside the screenshots; a second failure
+fails the test as before.
 
 **What the macOS job does not do.** The two UI tests that work on
 real panes need a throwaway hub, an agent and tmux; the hosted image has

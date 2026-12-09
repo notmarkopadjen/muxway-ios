@@ -83,8 +83,9 @@ the place only.
   before the request leaves the phone; the hub and the agent check it
   again. Refusals are shown in fixed words, never echoed as the hub sent
   them.
-- `cwd` is a path on the host, sent only to a writer under a preview
-  root. The phone shows its last segment, derives nothing but the
+- `cwd` is a path on the host, sent only to a writer, wherever it lies
+  (an agent from before the core's #481, 2026-12-08, sent it only under
+  a preview root); listing it still needs a root. The phone shows its last segment, derives nothing but the
   colour, and never logs it; the listing drops a `cwd` with control
   characters or over the length the protocol allows. A name from a hub
   is shown as text and cannot carry a control character.

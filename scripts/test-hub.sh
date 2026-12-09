@@ -42,6 +42,11 @@ BOX
     tmux -L "$sock" select-pane -t work:0.0 -T test-pane
     tmux -L "$sock" new-session -d -s wide -n frame -x 120 -y 30 "cat '$dir/wide.txt'; exec $shell"
     tmux -L "$sock" select-pane -t wide:0.0 -T wide-pane
+    # A program that has the mouse: `cat -v` after turning mouse reporting on (SGR), so each wheel
+    # notch the client turns shows on the screen as the bytes the program got (`^[[<64;x;yM` up,
+    # 65 down). Its session sorts after the others, so the first two panes stay `work` and `wide`.
+    tmux -L "$sock" new-session -d -s x-wheel -n mouse -x 80 -y 24 "printf 'wheel here\\n\\033[?1000h\\033[?1006h'; exec cat -v"
+    tmux -L "$sock" select-pane -t x-wheel:0.0 -T wheel-pane
     "$bin" hub serve --dir "$dir/hub" --listen "127.0.0.1:$port" --public-url "$url" >> "$run/logs/ui/hub.log" 2>&1 &
     echo $! > "$state/hub.pid"
     for _ in $(seq 100); do [ -S "$dir/hub/admin.sock" ] && break; sleep 0.1; done
@@ -53,6 +58,7 @@ BOX
     for _ in $(seq 100); do "$bin" hub agents --dir "$dir/hub" | grep -q "alice-laptop.*online" && break; sleep 0.1; done
     "$bin" expose --tmux-name "$sock" -t work:0.0 --write >/dev/null
     "$bin" expose --tmux-name "$sock" -t wide:0.0 >/dev/null
+    "$bin" expose --tmux-name "$sock" -t x-wheel:0.0 --write >/dev/null
     token=$("$bin" hub token create --dir "$dir/hub" --name phone --read 'alice-laptop/*' --write 'alice-laptop/*')
     # The token is the run's secret: it is searched for in every log afterwards.
     umask 077

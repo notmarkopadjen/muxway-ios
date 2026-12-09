@@ -19,6 +19,12 @@
 # duo-27-3) to a run that has the poses: off by default, since two rounds showed no difference.
 # MUXWAY_SYSLOG=1 keeps the simulators' system log about the app (logs/system-<name>.log),
 # in a run without a hub only.
+# The hosted workflow splits a run over several jobs (.github/workflows/mac.yml):
+# MUXWAY_ONLY=boot creates the simulators of MUXWAY_CONFIGS, starts booting them in the
+# background and ends at once, leaving them for the same run id's next call (sims.env); the app
+# built elsewhere is meanwhile put in place. MUXWAY_PREBUILT=1 builds nothing and uses the products
+# under build/DerivedData. MUXWAY_SHARD=<k>/<n> runs shard k of n of the UI tests
+# (scripts/ui-shards.py), the app's unit tests with shard 1.
 set -uo pipefail
 cd "$(git rev-parse --show-toplevel)"
 id=${1:?run id}
@@ -27,6 +33,11 @@ mkdir -p "$out/logs" "$out/screens" "$out/xunit"
 status=0
 
 note() { printf '%s\n' "$*" >> "$out/environment-mac.txt"; }
+# Where a run's time goes, one line per step with the clock and the seconds since the start, in
+# timings.txt: the hosted step has a time limit, and its log says nothing until the end.
+started=$(date +%s)
+stamp() { printf '%s %5ss %s\n' "$(date -u +%H:%M:%S)" "$(( $(date +%s) - started ))" "$*" >> "$out/timings.txt"; }
+stamp "start"
 { sw_vers -productName; sw_vers -productVersion; xcodebuild -version | tr '\n' ' '; echo; swift --version 2>&1 | head -1; uname -m; } > "$out/environment-mac.txt" 2>&1
 
 # The run's hub, if one is in reach: read from a file so the token is on no command line.
@@ -41,14 +52,24 @@ for c in ${configs//,/ }; do
     case "$c" in package|watch|iphone|duo) ;; *) echo "not a configuration: $c (package, watch, iphone, duo)" >&2; exit 1 ;; esac
 done
 want() { case ",$configs," in *",$1,"*) return 0 ;; esac; return 1; }
+boot_only=""; [ "${MUXWAY_ONLY:-}" = boot ] && boot_only=1
+shard_tag=""
+if [ -n "${MUXWAY_SHARD:-}" ]; then
+    case "$MUXWAY_SHARD" in [1-9]/[1-9]) ;; *) echo "not a shard: $MUXWAY_SHARD (k/n)" >&2; exit 1 ;; esac
+    shard_tag="-shard${MUXWAY_SHARD%/*}"
+fi
 
-scripts/xcodegen.sh > "$out/logs/xcodegen.log" 2>&1 || { echo "xcodegen failed" >> "$out/logs/xcodegen.log"; status=1; }
+if [ -z "$boot_only" ]; then
+    scripts/xcodegen.sh > "$out/logs/xcodegen.log" 2>&1 || { echo "xcodegen failed" >> "$out/logs/xcodegen.log"; status=1; }
+    stamp "xcodegen"
+fi
 
 # 1. The package on macOS: Apple's URLSession is another implementation than Linux's.
-if want package && [ "${MUXWAY_ONLY:-}" != hub ] && [ "${MUXWAY_ONLY:-}" != open ]; then
+if want package && [ -z "$boot_only" ] && [ "${MUXWAY_ONLY:-}" != hub ] && [ "${MUXWAY_ONLY:-}" != open ]; then
     (cd Packages/MuxwayProtocol && swift test) > "$out/logs/swift-macos.log" 2>&1 || status=1
     # This toolchain's --xunit-output leaves XCTest out: the results are read from the log.
     python3 scripts/xctest-log-junit.py macos "$out/logs/swift-macos.log" "$out/xunit/package-macos.xml" || status=1
+    stamp "package tests on macOS"
 fi
 
 # 2. Simulators of this run's own.
@@ -65,17 +86,77 @@ duo_runtime=$(xcrun simctl list runtimes | sed -n 's/.* - \(com\.apple\.CoreSimu
 [ -n "$duo_runtime" ] || duo_runtime=$runtime
 phone=""; duo=""
 cleanup() {
+    # A simulator still being prepared (the build failed meanwhile) is let finish, then deleted.
+    [ -n "${early_pid:-}" ] && wait "$early_pid" 2>/dev/null
     for d in "$phone" "$duo"; do
         [ -n "$d" ] && { xcrun simctl shutdown "$d" >/dev/null 2>&1; xcrun simctl delete "$d" >/dev/null 2>&1; }
     done
 }
 trap cleanup EXIT
-if [ -z "$runtime" ]; then
+if [ -f "$out/sims.env" ]; then
+    # Made by this run id's MUXWAY_ONLY=boot call, and booting since.
+    phone=$(sed -n 's/^phone=//p' "$out/sims.env"); duo=$(sed -n 's/^duo=//p' "$out/sims.env")
+    rm -f "$out/sims.env"; booting=1
+    note "simulators: made and booted ahead of the tests ($phone_type, $duo_type)"
+elif [ -z "$runtime" ]; then
     echo "skipped: no iOS 27 simulator runtime on this Mac" > "$out/ui-skipped.txt"
 else
     want iphone && phone=$(xcrun simctl create "muxway-$id-phone" "com.apple.CoreSimulator.SimDeviceType.$phone_type" "$runtime" 2>>"$out/logs/simctl.log")
     want duo && duo=$(xcrun simctl create "muxway-$id-duo" "com.apple.CoreSimulator.SimDeviceType.$duo_type" "$duo_runtime" 2>>"$out/logs/simctl.log")
     note "simulators: $phone_type ($runtime), $duo_type ($duo_runtime)"
+fi
+
+# The keyboard's introduction cards ("Speed up your typing by sliding your finger…", with a
+# Continue button over the keys) marked as seen, in the simulator's own preferences: the card
+# came up at the first keystroke of a test on a hosted runner and swallowed what was typed
+# (run 48344759431, duo 2/2: "the typed text did not reach the pane"), later than the tests' own
+# wait for it. The keys are the ones Appium sets for the same card. Nothing of the Mac changes.
+quiet_keyboard() { # <device id>
+    local k
+    for k in DidShowContinuousPathIntroduction KeyboardDidShowProductivityTutorial DidShowGestureKeyboardIntroduction; do
+        xcrun simctl spawn "$1" defaults write com.apple.keyboard.preferences "$k" -bool true >/dev/null 2>&1 || true
+    done
+}
+
+# A simulator booted and settled, the boots a hosted runner needs (MUXWAY_WARM) included; the
+# app is installed afterwards, in run_tests. The first simulator the run tests is prepared while
+# the packages are tested and the app is built, in the background: on the hosted runner its boots
+# took 10.5 of the 14 minutes before the first UI test (run 48269947534, timings.txt).
+prep_sim() { # <name> <device id>
+    local name=$1 device=$2
+    # Booted and settled first: a simulator's first boot takes minutes (iPhone Duo's most of
+    # all), and a test runner started into it gives up waiting for the accessibility service.
+    xcrun simctl boot "$device" >/dev/null 2>&1
+    xcrun simctl bootstatus "$device" -b >> "$out/logs/simctl-$name.log" 2>&1
+    quiet_keyboard "$device"
+    stamp "$name: booted"
+    sleep 20
+    if [ "${MUXWAY_WARM:-}" = 1 ]; then
+        # A slow machine (a hosted runner): the simulator's first boot does its one-time work,
+        # so it is booted a second time before a test runner asks the accessibility service.
+        xcrun simctl shutdown "$device" >/dev/null 2>&1
+        xcrun simctl boot "$device" >/dev/null 2>&1
+        xcrun simctl bootstatus "$device" -b >> "$out/logs/simctl-$name.log" 2>&1
+        sleep 30
+        stamp "$name: booted again"
+    fi
+    touch "$out/ready-$name"
+}
+early=""; early_pid=""; booting=${booting:-}
+if [ -n "$boot_only" ]; then
+    # Booted in the background, past this script's end; the next call of the same run id takes
+    # them over (and deletes them when it ends).
+    for pair in "iphone:$phone" "duo:$duo"; do
+        [ -n "${pair#*:}" ] && { prep_sim "${pair%%:*}" "${pair#*:}" </dev/null >/dev/null 2>&1 & disown; }
+    done
+    printf 'phone=%s\nduo=%s\n' "$phone" "$duo" > "$out/sims.env"
+    trap - EXIT
+    exit "$status"
+fi
+if [ -z "$booting" ] && [ "${MUXWAY_ONLY:-}" != build ] && [ "${MUXWAY_ONLY:-}" != open ]; then
+    if [ -n "$phone" ]; then early=$phone; prep_sim iphone "$phone" & early_pid=$!
+    elif [ -n "$duo" ]; then early=$duo; prep_sim duo "$duo" & early_pid=$!
+    fi
 fi
 
 only_tests=()
@@ -85,6 +166,10 @@ if [ -n "${MUXWAY_TESTS:-}" ]; then
         case "$t" in *[!A-Za-z0-9_]*|"") echo "not a test name: $t" >&2; exit 1 ;; esac
         only_tests+=("-only-testing:MuxwayUITests/FlowTests/$t")
     done
+elif [ -n "$shard_tag" ]; then
+    while read -r t; do only_tests+=("-only-testing:MuxwayUITests/FlowTests/$t"); done < <(python3 -I scripts/ui-shards.py "${MUXWAY_SHARD%/*}" "${MUXWAY_SHARD#*/}")
+    [ "${MUXWAY_SHARD%/*}" = 1 ] && only_tests+=("-only-testing:MuxwayTests")
+    note "shard $MUXWAY_SHARD: $(python3 -I scripts/ui-shards.py "${MUXWAY_SHARD%/*}" "${MUXWAY_SHARD#*/}" | wc -l | tr -d ' ') UI tests (scripts/ui-shards.py)"
 fi
 
 # The repository's placeholders, on every xcodebuild command line, where they override an
@@ -104,14 +189,32 @@ build() {
         -destination "generic/platform=iOS Simulator" -derivedDataPath "$derived" \
         "${placeholders[@]}" CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- > "$out/logs/xcodebuild-build.log" 2>&1
 }
-build || { status=1; grep -E "error:|BUILD" "$out/logs/xcodebuild-build.log" | sort -u | head -60 > "$out/logs/build-errors.txt"; }
+# Once, a hosted Duo job's build failed before any code of ours was compiled: clang found the
+# watch simulator SDK's own headers "modified since it was first processed" (run 48269947534,
+# 2026-12-09), the image's SDK touched while its modules were being built. Such a build, and only
+# such a build, is done once more with a fresh module cache; the summary's environment says so.
+if [ "${MUXWAY_PREBUILT:-}" = 1 ]; then
+    # Built by another job of the run and put in place: nothing is built here.
+    ls "$derived"/Build/Products/*.xctestrun >/dev/null 2>&1 || { status=1; echo "MUXWAY_PREBUILT: no .xctestrun under $derived" > "$out/logs/build-errors.txt"; }
+    stamp "the app built elsewhere, in place"
+elif ! build; then
+    if grep -q "modified since it was first processed" "$out/logs/xcodebuild-build.log"; then
+        note "build: the SDK's headers changed under the module cache; built once more with a fresh one"
+        cp "$out/logs/xcodebuild-build.log" "$out/logs/xcodebuild-build-first.log"
+        rm -rf "${derived:?}/ModuleCache.noindex" "${derived:?}/SDKStatCaches.noindex"
+        build || { status=1; grep -E "error:|BUILD" "$out/logs/xcodebuild-build.log" | sort -u | head -60 > "$out/logs/build-errors.txt"; }
+    else
+        status=1; grep -E "error:|BUILD" "$out/logs/xcodebuild-build.log" | sort -u | head -60 > "$out/logs/build-errors.txt"
+    fi
+fi
+stamp "app built for testing"
 
 # The watch app and its widgets are built for the watch simulator's SDK; they run only where a
 # watchOS 27 runtime is installed.
-want watch && { xcodebuild build -project Muxway.xcodeproj -scheme MuxwayWatch -configuration Debug \
+want watch && [ "${MUXWAY_PREBUILT:-}" != 1 ] && { xcodebuild build -project Muxway.xcodeproj -scheme MuxwayWatch -configuration Debug \
     -destination "generic/platform=watchOS Simulator" -derivedDataPath "$derived" \
     "${placeholders[@]}" CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- > "$out/logs/xcodebuild-watch.log" 2>&1 \
-    || { status=1; grep -E "error:|BUILD" "$out/logs/xcodebuild-watch.log" | sort -u | head -60 > "$out/logs/watch-build-errors.txt"; }; }
+    || { status=1; grep -E "error:|BUILD" "$out/logs/xcodebuild-watch.log" | sort -u | head -60 > "$out/logs/watch-build-errors.txt"; }; stamp "watch app built"; }
 
 # s18: the app's console, kept from the moment the configuration's tests began, holds no fault
 # that the owner's device showed in Xcode's console on 2026-12-08: a layout feedback loop
@@ -139,47 +242,57 @@ console_check() { # <configuration name>
     [ -n "$why" ] && status=1
     {
         echo '<?xml version="1.0" encoding="UTF-8"?>'
-        echo "<testsuite name=\"console-$name\" tests=\"1\" failures=\"$([ -n "$why" ] && echo 1 || echo 0)\">"
-        echo "  <testcase classname=\"mac.RunChecks\" name=\"s18_noLayoutLoopOrOpenBackgroundTaskInTheConsole_$name\" time=\"0\">"
+        echo "<testsuite name=\"console-$name$shard_tag\" tests=\"1\" failures=\"$([ -n "$why" ] && echo 1 || echo 0)\">"
+        echo "  <testcase classname=\"mac.RunChecks\" name=\"s18_noLayoutLoopOrOpenBackgroundTaskInTheConsole_$name$shard_tag\" time=\"0\">"
         [ -n "$why" ] && echo "    <failure message=\"$name: $why; see logs/console-check-$name.txt\"/>"
         echo '  </testcase>'
         echo '</testsuite>'
-    } > "$out/xunit/console-$name.xml"
+    } > "$out/xunit/console-$name$shard_tag.xml"
+}
+
+# What XCUITest itself spent and redid in a configuration, one line each in xcuitest.txt, which the
+# summary shows: the waits for the app to idle that ran out (60 s each: "App animations complete
+# notification not received", issue #6) and the steps the tests did again after the runner gave
+# up on launching, bringing back or ending an app (issue #5; the tests write retry-*.txt).
+runner_check() { # <configuration name>
+    local name=$1 waits retries
+    waits=$(grep -c "App animations complete notification not received" "$out/logs/xcodebuild-test-$name.log" 2>/dev/null)
+    retries=$(find "$out/screens/$name" -name 'retry-*.txt' 2>/dev/null | wc -l | tr -d ' ')
+    echo "$name$shard_tag: ${waits:-0} waits for the app to idle ran out (60 s each), $retries steps done again after XCUITest gave up" >> "$out/xcuitest.txt"
 }
 
 run_tests() { # <name> <device id> <extra xcodebuild arguments...>
     local name=$1 device=$2; shift 2
     [ -n "$device" ] || return 0
     local result="$out/$name.xcresult"
-    # Booted and settled first: a simulator's first boot takes minutes (iPhone Duo's most of
-    # all), and a test runner started into it gives up waiting for the accessibility service.
-    xcrun simctl boot "$device" >/dev/null 2>&1
-    xcrun simctl bootstatus "$device" -b >> "$out/logs/simctl.log" 2>&1
-    sleep 20
+    if [ -n "$booting" ]; then
+        # Booting since the boot call; 30 minutes at most.
+        local waited=0
+        until [ -f "$out/ready-$name" ] || [ "$waited" -ge 1800 ]; do sleep 5; waited=$((waited + 5)); done
+    elif [ "$device" = "$early" ] && [ -n "$early_pid" ]; then wait "$early_pid"; early_pid=""
+    else prep_sim "$name" "$device"; fi
+    cat "$out/logs/simctl-$name.log" >> "$out/logs/simctl.log" 2>/dev/null; rm -f "$out/logs/simctl-$name.log"
     if [ "${MUXWAY_WARM:-}" = 1 ]; then
-        # A slow machine (a hosted runner): the simulator's first boot does its one-time work,
-        # so it is booted a second time, and the app is launched once before a test runner asks
-        # the accessibility service about it.
-        xcrun simctl shutdown "$device" >/dev/null 2>&1
-        xcrun simctl boot "$device" >/dev/null 2>&1
-        xcrun simctl bootstatus "$device" -b >> "$out/logs/simctl.log" 2>&1
-        sleep 30
+        # And the app is launched once before a test runner asks the accessibility service about it.
         warm="$derived/Build/Products/Debug-iphonesimulator/Muxway.app"
         xcrun simctl install "$device" "$warm" >> "$out/logs/simctl.log" 2>&1
         xcrun simctl launch "$device" "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$warm/Info.plist")" -fixture demo >> "$out/logs/simctl.log" 2>&1
         sleep 45
         xcrun simctl terminate "$device" "$(/usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' "$warm/Info.plist")" >/dev/null 2>&1
+        stamp "$name: the app launched once"
     fi
     local began; began=$(date "+%Y-%m-%d %H:%M:%S")
     TEST_RUNNER_MUXWAY_SHOTS="$out/screens/$name" TEST_RUNNER_MUXWAY_HUB="$hub" TEST_RUNNER_MUXWAY_TOKEN="$token" TEST_RUNNER_MUXWAY_CONFIG="$name" \
     xcodebuild test-without-building -project Muxway.xcodeproj -scheme Muxway -configuration Debug \
         -destination "platform=iOS Simulator,id=$device" -derivedDataPath "$derived" -resultBundlePath "$result" \
         -parallel-testing-enabled NO "${placeholders[@]}" "$@" ${only_tests[@]+"${only_tests[@]}"} > "$out/logs/xcodebuild-test-$name.log" 2>&1 || status=1
+    stamp "$name: tests"
     # The result as JUnit XML, for the run's one results.xml.
     xcrun xcresulttool get test-results tests --path "$result" > "$out/logs/$name-tests.json" 2>/dev/null \
-        && python3 scripts/xcresult-junit.py "$name" "$out/logs/$name-tests.json" "$out/xunit/$name.xml" || status=1
+        && python3 scripts/xcresult-junit.py "$name" "$out/logs/$name-tests.json" "$out/xunit/$name$shard_tag.xml" || status=1
     xcrun simctl spawn "$device" log show --start "$began" --predicate 'process == "Muxway"' --style compact > "$out/logs/console-$name.log" 2>/dev/null
     console_check "$name"
+    runner_check "$name"
     # MUXWAY_SYSLOG=1 (the hosted runner sets it): what the simulator's own system said about
     # the app while the tests ran, for a launch or a terminate that failed outside the app's
     # log: what the processes that start and end an app said about it or about ending one.
@@ -247,6 +360,7 @@ else
                 beta_devs="$beta_devs $device"
                 xcrun simctl boot "$device" >/dev/null 2>&1
                 xcrun simctl bootstatus "$device" -b >> "$out/logs/simctl.log" 2>&1
+                DEVELOPER_DIR="$beta_dev" quiet_keyboard "$device"
                 sleep 20
                 began=$(date "+%Y-%m-%d %H:%M:%S")
                 DEVELOPER_DIR="$beta_dev" TEST_RUNNER_MUXWAY_SHOTS="$out/screens/$name" TEST_RUNNER_MUXWAY_CONFIG="$name" \
@@ -254,10 +368,12 @@ else
                 xcodebuild test-without-building -project Muxway.xcodeproj -scheme Muxway -configuration Debug \
                     -destination "platform=iOS Simulator,id=$device" -derivedDataPath "$derived3" -resultBundlePath "$result" \
                     -parallel-testing-enabled NO "${placeholders[@]}" "$@" ${only_tests[@]+"${only_tests[@]}"} > "$out/logs/xcodebuild-test-$name.log" 2>&1 || status=1
+                stamp "$name: tests"
                 DEVELOPER_DIR="$beta_dev" xcrun xcresulttool get test-results tests --path "$result" > "$out/logs/$name-tests.json" 2>/dev/null \
                     && python3 scripts/xcresult-junit.py "$name" "$out/logs/$name-tests.json" "$out/xunit/$name.xml" || status=1
                 DEVELOPER_DIR="$beta_dev" xcrun simctl spawn "$device" log show --start "$began" --predicate 'process == "Muxway"' --style compact > "$out/logs/console-$name.log" 2>/dev/null
                 console_check "$name"
+                runner_check "$name"
                 # What the displays say when the configuration's tests are over, from outside the tests.
                 { xcrun devicectl device info displays --device "$device" 2>/dev/null || true; } | grep -E "[0-9]: LCD" > "$out/logs/$name-displays.txt"
                 xcrun simctl shutdown "$device" >/dev/null 2>&1
