@@ -222,9 +222,10 @@ limits; and that no secret appears in any response or log.
   deletes them. One self-hosted runner, `muxway-mac`, is registered
   for this repository (the owner's decision of 2026-12-09, when
   GitHub's free macOS runners stopped taking jobs; it reverses the
-  earlier rule that none ever would be): it runs as the separate,
-  non-admin macOS user `ci-runner`, never as the owner's account, and
-  takes the Mac tests of the owner's own runs alone: a push to `main`
+  earlier rule that none ever would be): it runs as the owner's own
+  account, as the Mac rounds over SSH already do (a separate user's
+  background session left the folded Duo's taps on the section bar
+  unanswered), and takes the Mac tests of the owner's own runs alone: a push to `main`
   by the owner, or a pull request the owner opened from a branch of
   this repository and pushed to. A fork's pull request, another
   person's, or another person's push to the owner's pull request runs
