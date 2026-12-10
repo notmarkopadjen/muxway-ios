@@ -206,8 +206,10 @@ build() {
 # clone) once failed on a name a package had gained since: "cannot find 'Glance' in scope" in the
 # watch's widgets on the Mac (2026-12-10) and in the app's on a hosted runner (run 48623255868),
 # the package's module built anew and its users compiled against the old one. The next build
-# over the same products passed. So a build that fails on such a name over products that were
-# there before it is done once more, and says so; code that is wrong fails twice.
+# over the same products passed on the Mac and failed again on the hosted runner, one error
+# fewer (run 48627402159). So a build that fails on such a name over products that were there
+# before it is done once more without them, from nothing, and says so; code that is wrong
+# fails twice.
 had_products=""; [ -d "$derived/Build/Products" ] && had_products=1
 if [ "${MUXWAY_PREBUILT:-}" = 1 ]; then
     # Built by another job of the run and put in place: nothing is built here.
@@ -220,8 +222,9 @@ elif ! build; then
         rm -rf "${derived:?}/ModuleCache.noindex" "${derived:?}/SDKStatCaches.noindex"
         build || { status=1; grep -E "error:|BUILD" "$out/logs/xcodebuild-build.log" | sort -u | head -60 > "$out/logs/build-errors.txt"; }
     elif [ -n "$had_products" ] && grep -q "error: cannot find .* in scope" "$out/logs/xcodebuild-build.log"; then
-        note "build: a name was not found over an earlier build's products; built once more"
+        note "build: a name was not found over an earlier build's products; built once more without them"
         cp "$out/logs/xcodebuild-build.log" "$out/logs/xcodebuild-build-first.log"
+        rm -rf "${derived:?}/Build"; had_products=""
         build || { status=1; grep -E "error:|BUILD" "$out/logs/xcodebuild-build.log" | sort -u | head -60 > "$out/logs/build-errors.txt"; }
     else
         status=1; grep -E "error:|BUILD" "$out/logs/xcodebuild-build.log" | sort -u | head -60 > "$out/logs/build-errors.txt"
@@ -238,10 +241,13 @@ build_watch() {
 }
 if want watch && [ "${MUXWAY_PREBUILT:-}" != 1 ]; then
     if ! build_watch; then
-        # Once more over an earlier build's products, as the app's build above.
+        # Once more without an earlier build's products, as the app's build above: the app's
+        # products go with them and are built again first (the tests need them).
         if [ -n "$had_products" ] && grep -q "error: cannot find .* in scope" "$out/logs/xcodebuild-watch.log"; then
-            note "watch build: a name was not found over an earlier build's products; built once more"
+            note "watch build: a name was not found over an earlier build's products; all built once more without them"
             cp "$out/logs/xcodebuild-watch.log" "$out/logs/xcodebuild-watch-first.log"
+            rm -rf "${derived:?}/Build"
+            build || { status=1; grep -E "error:|BUILD" "$out/logs/xcodebuild-build.log" | sort -u | head -60 > "$out/logs/build-errors.txt"; }
             build_watch || { status=1; grep -E "error:|BUILD" "$out/logs/xcodebuild-watch.log" | sort -u | head -60 > "$out/logs/watch-build-errors.txt"; }
         else
             status=1; grep -E "error:|BUILD" "$out/logs/xcodebuild-watch.log" | sort -u | head -60 > "$out/logs/watch-build-errors.txt"
