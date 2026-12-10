@@ -33,8 +33,14 @@ The owner's rule, decided 2026-12-07:
 
 - **GitHub's hosted runners are the gate on every pull request**: the
   Linux suite (`e2e`) and, on hosted macOS (`mac`), the build, the
-  packages' tests, and the UI tests on iPhone 18 Pro and on the folded
-  iPhone Duo.
+  packages' tests, and the smoke subset of the UI tests on iPhone 18
+  Pro and on the folded iPhone Duo (the owner's decision of
+  2026-12-10; *CI* below). Every UI test runs every night.
+- **A feature's own end-to-end tests run before it is pushed**, on the
+  Mac, in a local round: `scripts/e2e.sh` with the Mac in reach, or
+  `MUXWAY_TESTS=<test>,<test>` to run that feature's UI tests in every
+  configuration. The pull request names the round and what it ran; the
+  smoke subset in CI is not a stand-in for it.
 - **A test round (`scripts/e2e.sh`) always includes the owner's Mac
   when it is reachable**, with iPhone Duo open and part-folded. No
   approval is asked per run.
@@ -137,9 +143,31 @@ Mac's output is never posted unread.
 
 ## CI
 
-One workflow, `.github/workflows/ci.yml`, for every push to `main` and
-every pull request, on GitHub's own runners. It calls the two test
-workflows side by side and uploads to TestFlight only when both passed:
+One workflow, `.github/workflows/ci.yml`, for every push to `main`,
+every pull request and every night, on GitHub's own runners only. It
+calls the two test workflows side by side and uploads to TestFlight
+only when both passed.
+
+**Smoke on a pull request, everything at night** (the owner's decision
+of 2026-12-10, so that a pull request is quick and depends on no
+machine of the owner's):
+
+| Run | Linux (`e2e`) | Mac UI tests | TestFlight |
+|---|---|---|---|
+| a pull request | all | the smoke subset, iPhone and folded Duo | from a branch of this repository |
+| a push to `main` | all | the smoke subset | yes |
+| every night, 02:00 UTC, on `main` | all | every test, four shards | no |
+| by hand | all | every test (or the smoke subset, `smoke`) | yes |
+
+The smoke subset is `scripts/ui-smoke.txt` (connecting, the list, a pane
+read and typed into, the bars, the form's two refusals) with the app's
+unit tests: `MUXWAY_SMOKE=1` in `scripts/mac-tests.sh`, which fails the
+run when the list names a test `FlowTests` does not have. The build and
+the packages' tests on macOS run in full every time. A feature's own UI
+tests are run on the Mac before its pull request is pushed (*The gate*
+above); a test that fails at night is fixed in a pull request of its
+own. GitHub e-mails the owner when the nightly run fails, and its
+Linux half is recorded as a test-run issue like a push's.
 
 ```mermaid
 flowchart LR
@@ -172,7 +200,8 @@ time limit.
   run: `build/DerivedData` cached, keyed on the image, the Xcode and the
   sources, each file given its last commit's time by
   `scripts/restore-mtimes.py`), hands the products to the shards as an
-  artifact, then runs the packages' tests on macOS; four shards,
+  artifact, then runs the packages' tests on macOS; at night and by
+  hand, four shards,
   `mac (iphone 1/1)`, `mac (duo 1/3)`, `mac (duo 2/3)` and
   `mac (duo 3/3)` (the Duo is the slower simulator, split three ways
   since 2026-12-09, at the owner's ask: the longest job about 27 minutes
@@ -181,7 +210,9 @@ time limit.
   (`MUXWAY_PREBUILT=1`) and run their share of the UI tests
   (`MUXWAY_SHARD=k/n`: `scripts/ui-shards.py` deals the tests longest
   first by `scripts/ui-durations.txt`, so every test is in exactly one
-  shard; the app's unit tests go with the iPhone's first). A sixth
+  shard; the app's unit tests go with the iPhone's first); on a pull
+  request and a push to `main`, two, `mac (iphone smoke)` and
+  `mac (duo smoke)`, the same way with the smoke subset. A sixth
   job would wait for a machine with no say in which, and could hold
   back the build the shards wait for. In each job
   `scripts/check-run.py` searches the run directory, and only a clean
@@ -190,7 +221,8 @@ time limit.
   30 days; the `mac summary` job merges them (`scripts/merge-shards.py`)
   into one run, `mac-run-<run>`, whose summary has every configuration
   in one table and each job's `timings.txt`. A newer push cancels a run
-  it supersedes; the jobs of one run never cancel each other.
+  it supersedes (a push never cancels the nightly run, nor the night a
+  push's); the jobs of one run never cancel each other.
 
 **A change to documents alone skips `mac` and the upload**: `ci`'s
 first job, *what changed*, compares the pull request with its base (a
@@ -356,7 +388,9 @@ secret and privacy checks of every file of the run, and a Mac half that
 is skipped with a warning, never silently.
 
 Considered and not used: a self-hosted runner on the owner's Mac (the
-repository is public and the Mac is personal: AGENTS.md section 6), an
+repository is public and the Mac is personal: AGENTS.md section 6; one
+ran the owner's own runs from 2026-12-09 to 2026-12-10, and was removed
+at the owner's ask so that no pull request waits on the Mac), an
 Allure report on GitHub Pages, and committing runs to the repository
 (logs and screenshots would risk leaking private data into permanent
 history).
