@@ -18,6 +18,20 @@ for label in test-run "run:passed" "run:failed"; do
     gh label create "$label" --force >/dev/null 2>&1 || true
 done
 
+# The summary as the issue takes it. GitHub refuses a body over 65536 characters, and a full
+# round with the Mac half is over 100 kB of rows: then the rows that are ok or skipped are left
+# out of the results table and counted under it, per kind. Every row is in the run directory.
+summary() {
+    if [ "$(wc -c < "$dir/summary.md")" -le 60000 ]; then cat "$dir/summary.md"; return; fi
+    local row='/^## Results/ { table = 1 }
+        { quiet = 0 }
+        table && NF >= 6 { kind = $2; result = $5; gsub(/ /, "", kind); gsub(/ /, "", result)
+                           quiet = (result == "ok" || result == "skipped") }'
+    awk -F'|' "$row !quiet { print }" "$dir/summary.md"
+    printf '\nRows that are ok or skipped are left out here (the issue would be too long); all are in the run directory:\n\n'
+    awk -F'|' "$row quiet { n[kind \" \" result]++ } END { for (k in n) print \"- \" k \": \" n[k] }" "$dir/summary.md" | sort
+}
+
 if [ -n "${RUN_URL:-}" ]; then
     where="[workflow run]($RUN_URL); logs, screenshots and traces are its artifacts"
 else
@@ -30,7 +44,7 @@ body="| | |
 | Tests | ${tests:-0} total, $bad failed, ${skipped:-0} skipped |
 | Run | $where |
 
-$(cat "$dir/summary.md")"
+$(summary)"
 url=$(gh issue create --title "Run $id: $result @ $commit" --label test-run --label "run:$result" --body "$body")
 [ "$result" = passed ] && gh issue close "$url" --reason completed >/dev/null
 echo "$url"

@@ -151,7 +151,10 @@ Every run on `main`, and each feature's final run, is recorded as a
 - Title: `Run <run id>: <passed|failed> @ <commit>`, labels `test-run`
   and `run:passed` or `run:failed`.
 - Body: result, commit, totals, where the logs are, then the run's
-  `summary.md`.
+  `summary.md`. A summary too long for an issue (a full round with the
+  Mac half is over 100 kB, GitHub takes 65536 characters) is posted
+  without its rows that are ok or skipped, which are counted per kind
+  under the table; every row stays in the run directory.
 - A green run is closed at once; a red one stays open until the fix
   lands and links back to it.
 
