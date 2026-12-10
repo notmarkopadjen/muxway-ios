@@ -220,7 +220,10 @@ time limit.
   once (`build-for-testing`, incremental from the build of an earlier
   run: `build/DerivedData` cached, keyed on the image, the Xcode and the
   sources, each file given its last commit's time by
-  `scripts/restore-mtimes.py`), hands the products to the shards as an
+  `scripts/restore-mtimes.py`; a build over an earlier build's products
+  that fails on a name not found, a package's module built anew and its
+  users compiled against the old one, is done once more and the
+  summary's environment says so), hands the products to the shards as an
   artifact, then runs the packages' tests on macOS; at night and by
   hand, four shards,
   `mac (iphone 1/1)`, `mac (duo 1/3)`, `mac (duo 2/3)` and
