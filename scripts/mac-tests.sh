@@ -202,6 +202,15 @@ build() {
 # watch simulator SDK's own headers "modified since it was first processed" (run 48269947534,
 # 2026-12-09), the image's SDK touched while its modules were being built. Such a build, and only
 # such a build, is done once more with a fresh module cache; the summary's environment says so.
+# And a build over an earlier build's products (the hosted cache of another commit, the Mac's
+# clone) once failed on a name a package had gained since: "cannot find 'Glance' in scope" in the
+# watch's widgets on the Mac (2026-12-10) and in the app's on a hosted runner (run 48623255868),
+# the package's module built anew and its users compiled against the old one. The next build
+# over the same products passed on the Mac and failed again on the hosted runner, one error
+# fewer (run 48627402159). So a build that fails on such a name over products that were there
+# before it is done once more without them, from nothing, and says so; code that is wrong
+# fails twice.
+had_products=""; [ -d "$derived/Build/Products" ] && had_products=1
 if [ "${MUXWAY_PREBUILT:-}" = 1 ]; then
     # Built by another job of the run and put in place: nothing is built here.
     ls "$derived"/Build/Products/*.xctestrun >/dev/null 2>&1 || { status=1; echo "MUXWAY_PREBUILT: no .xctestrun under $derived" > "$out/logs/build-errors.txt"; }
@@ -212,6 +221,11 @@ elif ! build; then
         cp "$out/logs/xcodebuild-build.log" "$out/logs/xcodebuild-build-first.log"
         rm -rf "${derived:?}/ModuleCache.noindex" "${derived:?}/SDKStatCaches.noindex"
         build || { status=1; grep -E "error:|BUILD" "$out/logs/xcodebuild-build.log" | sort -u | head -60 > "$out/logs/build-errors.txt"; }
+    elif [ -n "$had_products" ] && grep -q "error: cannot find .* in scope" "$out/logs/xcodebuild-build.log"; then
+        note "build: a name was not found over an earlier build's products; built once more without them"
+        cp "$out/logs/xcodebuild-build.log" "$out/logs/xcodebuild-build-first.log"
+        rm -rf "${derived:?}/Build"; had_products=""
+        build || { status=1; grep -E "error:|BUILD" "$out/logs/xcodebuild-build.log" | sort -u | head -60 > "$out/logs/build-errors.txt"; }
     else
         status=1; grep -E "error:|BUILD" "$out/logs/xcodebuild-build.log" | sort -u | head -60 > "$out/logs/build-errors.txt"
     fi
@@ -220,10 +234,27 @@ stamp "app built for testing"
 
 # The watch app and its widgets are built for the watch simulator's SDK; they run only where a
 # watchOS 27 runtime is installed.
-want watch && [ "${MUXWAY_PREBUILT:-}" != 1 ] && { xcodebuild build -project Muxway.xcodeproj -scheme MuxwayWatch -configuration Debug \
-    -destination "generic/platform=watchOS Simulator" -derivedDataPath "$derived" \
-    "${placeholders[@]}" CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- > "$out/logs/xcodebuild-watch.log" 2>&1 \
-    || { status=1; grep -E "error:|BUILD" "$out/logs/xcodebuild-watch.log" | sort -u | head -60 > "$out/logs/watch-build-errors.txt"; }; stamp "watch app built"; }
+build_watch() {
+    xcodebuild build -project Muxway.xcodeproj -scheme MuxwayWatch -configuration Debug \
+        -destination "generic/platform=watchOS Simulator" -derivedDataPath "$derived" \
+        "${placeholders[@]}" CODE_SIGNING_ALLOWED=YES CODE_SIGN_IDENTITY=- > "$out/logs/xcodebuild-watch.log" 2>&1
+}
+if want watch && [ "${MUXWAY_PREBUILT:-}" != 1 ]; then
+    if ! build_watch; then
+        # Once more without an earlier build's products, as the app's build above: the app's
+        # products go with them and are built again first (the tests need them).
+        if [ -n "$had_products" ] && grep -q "error: cannot find .* in scope" "$out/logs/xcodebuild-watch.log"; then
+            note "watch build: a name was not found over an earlier build's products; all built once more without them"
+            cp "$out/logs/xcodebuild-watch.log" "$out/logs/xcodebuild-watch-first.log"
+            rm -rf "${derived:?}/Build"
+            build || { status=1; grep -E "error:|BUILD" "$out/logs/xcodebuild-build.log" | sort -u | head -60 > "$out/logs/build-errors.txt"; }
+            build_watch || { status=1; grep -E "error:|BUILD" "$out/logs/xcodebuild-watch.log" | sort -u | head -60 > "$out/logs/watch-build-errors.txt"; }
+        else
+            status=1; grep -E "error:|BUILD" "$out/logs/xcodebuild-watch.log" | sort -u | head -60 > "$out/logs/watch-build-errors.txt"
+        fi
+    fi
+    stamp "watch app built"
+fi
 
 # s18: the app's console, kept from the moment the configuration's tests began, holds no fault
 # that the owner's device showed in Xcode's console on 2026-12-08: a layout feedback loop

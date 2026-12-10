@@ -191,16 +191,29 @@ struct BarProbe: View {
     private var key: String { "\(name) \(instance)" }
 
     var body: some View {
+        // The edge is reported from here, where the environment's change brings this body again,
+        // and after the update, not inside it. Nothing observes the value: an onChange of the
+        // edge ran twice in one frame while the open Duo turned ("onChange(of: Optional<
+        // HorizontalEdge>) action tried to update multiple times per frame", 2026-12-08), and a
+        // `task(id:)` is an onChange underneath and said the same (the open Duo, 2026-12-10,
+        // issue #19). `ChromeState.probe` takes the same edge twice as nothing.
+        let _ = report(edge)
         Color.clear
             .onGeometryChange(for: CGRect.self) { p in ChromeState.whole(p.frame(in: .global)) } action: { f in
                 chrome.probe(key, frame: f)
             }
-            // After the update that changed it, not inside it: an onChange of the edge ran twice in
-            // one frame while the open Duo turned ("onChange(of: Optional<HorizontalEdge>) action
-            // tried to update multiple times per frame", 2026-12-08). A task per value runs once
-            // the update is over, and a newer value cancels an older one not yet run.
-            .task(id: edge) { if !Task.isCancelled { chrome.probe(key, edge: edge) } }
-            .onDisappear { chrome.gone(key) }
+            .onDisappear { shown.on = false; chrome.gone(key) }
+            .onAppear { shown.on = true; report(edge) }
+    }
+
+    /// Whether this copy is on the screen. Not a view's state: written without asking for another
+    /// update. A copy that is not shown reports nothing, so none is left behind by one that went.
+    @MainActor private final class Shown { var on = false }
+    @State private var shown = Shown()
+
+    private func report(_ edge: HorizontalEdge?) {
+        let key = key, chrome = chrome, shown = shown
+        Task { @MainActor in if shown.on { chrome.probe(key, edge: edge) } }
     }
 }
 
@@ -524,10 +537,13 @@ struct BarsRoot<Content: View>: View {
 }
 
 extension View {
-    /// `-debugRegions YES` alone: an element as large as the view as it is drawn, for the UI
+    /// `-debugFrames YES` alone: an element as large as the view as it is drawn, for the UI
     /// tests. A list reports its row as the whole cell, edge to edge, wider than the row's box.
+    /// A switch of its own, for the one test that reads the boxes: the element lies where the
+    /// row does, XCUITest then finds no point of the row that is the row's own ("Computed hit
+    /// point {-1, -1}"), and a tap on the row failed on the part-folded Duo (issue #19).
     @ViewBuilder func debugFrame(_ id: String) -> some View {
-        if DebugRegions.on {
+        if DebugRegions.frames {
             background { Color.clear.accessibilityElement().accessibilityLabel(id).accessibilityIdentifier(id) }
         } else {
             self
@@ -541,6 +557,15 @@ enum DebugRegions {
     static let on: Bool = {
         #if DEBUG
         return UserDefaults.standard.bool(forKey: "debugRegions")
+        #else
+        return false
+        #endif
+    }()
+
+    /// `-debugFrames YES` in a debug build: the drawn boxes of the list's rows (`debugFrame`).
+    static let frames: Bool = {
+        #if DEBUG
+        return UserDefaults.standard.bool(forKey: "debugFrames")
         #else
         return false
         #endif

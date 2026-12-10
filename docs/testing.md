@@ -70,6 +70,23 @@ run's hub (`scripts/test-hub.sh`) is the same on this machine's
 loopback. Fixtures are synthetic: `alice-laptop`, `build-box`,
 `hub.example.com`.
 
+One UI run's hub serves every configuration of the round, one after
+another, and a test repeated: what a test leaves on a pane's screen is
+there for the next. A test that reads a screen for what it did itself
+asks for a screen of its own first. The wheel's pane (`x-wheel`) starts
+over on ^C, cleared with its history, under `wheel here` and the next
+number; before that the part-folded Duo, the last configuration, found
+`wheel here` scrolled away and the open one read the iPhone's
+wheeldown as its own (issue #19).
+
+The app's debug switches for a UI test (`-debugRegions`, `-debugFrames`)
+add elements a test reads. One that lies where a control does is given
+only to the test that reads it: with the drawn box of every list row
+(`-debugFrames`) on, XCUITest found no point of a row to tap on the
+part-folded Duo. And an element reports its frame as it was laid out,
+clipped or not: a check of what is in sight cuts the frames by what
+shows them.
+
 ## A run
 
 ```mermaid
@@ -134,7 +151,10 @@ Every run on `main`, and each feature's final run, is recorded as a
 - Title: `Run <run id>: <passed|failed> @ <commit>`, labels `test-run`
   and `run:passed` or `run:failed`.
 - Body: result, commit, totals, where the logs are, then the run's
-  `summary.md`.
+  `summary.md`. A summary too long for an issue (a full round with the
+  Mac half is over 100 kB, GitHub takes 65536 characters) is posted
+  without its rows that are ok or skipped, which are counted per kind
+  under the table; every row stays in the run directory.
 - A green run is closed at once; a red one stays open until the fix
   lands and links back to it.
 
@@ -200,7 +220,10 @@ time limit.
   once (`build-for-testing`, incremental from the build of an earlier
   run: `build/DerivedData` cached, keyed on the image, the Xcode and the
   sources, each file given its last commit's time by
-  `scripts/restore-mtimes.py`), hands the products to the shards as an
+  `scripts/restore-mtimes.py`; a build over an earlier build's products
+  that fails on a name not found, a package's module built anew and its
+  users compiled against the old one, is done once more from nothing
+  and the summary's environment says so), hands the products to the shards as an
   artifact, then runs the packages' tests on macOS; at night and by
   hand, four shards,
   `mac (iphone 1/1)`, `mac (duo 1/3)`, `mac (duo 2/3)` and
