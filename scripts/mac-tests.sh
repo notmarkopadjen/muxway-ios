@@ -24,7 +24,8 @@
 # background and ends at once, leaving them for the same run id's next call (sims.env); the app
 # built elsewhere is meanwhile put in place. MUXWAY_PREBUILT=1 builds nothing and uses the products
 # under build/DerivedData. MUXWAY_SHARD=<k>/<n> runs shard k of n of the UI tests
-# (scripts/ui-shards.py), the app's unit tests with shard 1.
+# (scripts/ui-shards.py), the app's unit tests with shard 1. MUXWAY_SMOKE=1 runs only the smoke
+# subset of the UI tests (scripts/ui-smoke.txt) and the app's unit tests, whatever the shard.
 set -uo pipefail
 cd "$(git rev-parse --show-toplevel)"
 id=${1:?run id}
@@ -166,6 +167,14 @@ if [ -n "${MUXWAY_TESTS:-}" ]; then
         case "$t" in *[!A-Za-z0-9_]*|"") echo "not a test name: $t" >&2; exit 1 ;; esac
         only_tests+=("-only-testing:MuxwayUITests/FlowTests/$t")
     done
+elif [ "${MUXWAY_SMOKE:-}" = 1 ]; then
+    while read -r t; do
+        case "$t" in ""|"#"*) continue ;; *[!A-Za-z0-9_]*) echo "not a test name in scripts/ui-smoke.txt: $t" >&2; exit 1 ;; esac
+        grep -q "func $t()" App/MuxwayUITests/FlowTests.swift || { echo "scripts/ui-smoke.txt names a test FlowTests does not have: $t" >&2; exit 1; }
+        only_tests+=("-only-testing:MuxwayUITests/FlowTests/$t")
+    done < scripts/ui-smoke.txt
+    only_tests+=("-only-testing:MuxwayTests")
+    note "smoke: $(( ${#only_tests[@]} - 1 )) UI tests (scripts/ui-smoke.txt) and the app's unit tests"
 elif [ -n "$shard_tag" ]; then
     while read -r t; do only_tests+=("-only-testing:MuxwayUITests/FlowTests/$t"); done < <(python3 -I scripts/ui-shards.py "${MUXWAY_SHARD%/*}" "${MUXWAY_SHARD#*/}")
     [ "${MUXWAY_SHARD%/*}" = 1 ] && only_tests+=("-only-testing:MuxwayTests")

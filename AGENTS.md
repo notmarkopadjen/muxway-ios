@@ -177,7 +177,12 @@ Every feature follows `docs/templates/feature.md`:
 5. **Docs.** Feature page, protocol changes and diagrams updated.
 
 Every change goes through a pull request. `main` takes no direct pushes
-and merges only after the end-to-end run has passed.
+and merges only after the end-to-end run has passed. A pull request's
+CI runs the smoke subset of the UI tests (`scripts/ui-smoke.txt`), not
+every test: the feature's own end-to-end and UI tests are run on the
+Mac before pushing (`scripts/e2e.sh`, `MUXWAY_TESTS`), and the pull
+request names that run. The nightly run runs every test (the owner's
+decision of 2026-12-10, `docs/testing.md`, *CI*).
 
 Say what was not run. Code for the app and the watch cannot be compiled
 on a machine without Xcode: a change written there is unbuilt until a
@@ -214,24 +219,13 @@ limits; and that no secret appears in any response or log.
   warns, says what was skipped, and GitHub's hosted runners carry the
   Mac half. A round whose Mac half fails or never reports is a failed
   round.
-- **The Mac is reached over SSH, and through GitHub for the owner's
-  own runs only.** Builds and simulator tests are started there by the
-  owner's agent, in a clone under the account's `~/sources`, one run
-  at a time. A run installs nothing, downloads nothing and changes no
-  setting on the Mac, and creates only simulators of its own and
-  deletes them. One self-hosted runner, `muxway-mac`, is registered
-  for this repository (the owner's decision of 2026-12-09, when
-  GitHub's free macOS runners stopped taking jobs; it reverses the
-  earlier rule that none ever would be): it runs as the owner's own
-  account, as the Mac rounds over SSH already do (a separate user's
-  background session left the folded Duo's taps on the section bar
-  unanswered), and takes the Mac tests of the owner's own runs alone: a push to `main`
-  by the owner, or a pull request the owner opened from a branch of
-  this repository and pushed to. A fork's pull request, another
-  person's, or another person's push to the owner's pull request runs
-  on GitHub's hosted runners, approved or not. It is never given a
-  secret, and the TestFlight upload never runs on it. See
-  `docs/features/mac.md`, *The owner's Mac as a runner*.
+- **The Mac is reached over SSH, never through GitHub.** Builds and
+  simulator tests are started there by the owner's agent, in a clone
+  under the account's `~/sources`, one run at a time. A run installs
+  nothing, downloads nothing and changes no setting on the Mac, and
+  creates only simulators of its own and deletes them. No self-hosted
+  runner is ever registered for this repository: it is public and the
+  Mac is personal.
 - **A test run never touches a signing identity.** It builds for the
   simulator with the repository's placeholders on every `xcodebuild`
   command line (`com.example.muxway`, team `ABCDE12345`, manual
@@ -249,7 +243,10 @@ limits; and that no secret appears in any response or log.
   runners only): one builds the app once, four run the UI tests in
   shards, one for the iPhone and three for the slower folded Duo, booting while the build runs. A change that touches only
   `docs/**`, `**/*.md` or `LICENSE` runs the Linux job alone. These
-  hold no secret. The last job, on a hosted macOS runner too, archives
+  hold no secret. A pull request and a push to `main` run the
+  smoke subset of the UI tests (two jobs besides the build); the
+  nightly run, at 02:00 UTC on `main`, runs every test in the four
+  shards and uploads nothing. The last job, on a hosted macOS runner too, archives
   the app signed and uploads it to TestFlight with the owner's secrets,
   only after every test passed (added on 2026-12-08, see
   `docs/plans/2026-12-08-duo-cover-polish.md` and
