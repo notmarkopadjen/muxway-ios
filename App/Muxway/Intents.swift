@@ -204,7 +204,7 @@ struct AnswerPaneIntent: AppIntent {
             return .result(dialog: IntentDialog(stringLiteral: why))
         case .ask(let question, let key, let listed):
             // Throws when the owner says no or says nothing: then nothing is sent.
-            try await requestConfirmation(result: .result(dialog: IntentDialog(stringLiteral: question)))
+            try await requestConfirmation(actionName: .send, dialog: IntentDialog(stringLiteral: question))
             let said = await Voice.answer(key, choice: listed)
             return .result(dialog: IntentDialog(stringLiteral: said))
         }
