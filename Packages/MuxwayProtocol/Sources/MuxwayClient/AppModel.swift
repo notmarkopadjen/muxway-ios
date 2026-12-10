@@ -44,6 +44,9 @@ public final class PaneState: Identifiable {
     /// The cells the tile last measured for itself, for a window fitted as one.
     @ObservationIgnored var want: WindowLayout.Size?
     @ObservationIgnored var lastRefit: Int64 = 0
+    /// Wheel notches behind the request in flight, and the task draining them (`AppModel.wheel`).
+    @ObservationIgnored let wheel = WheelQueue()
+    @ObservationIgnored var wheelTask: Task<Void, Never>?
 
     init(key: String) { self.key = key }
 
@@ -92,6 +95,9 @@ public final class Conn: Identifiable {
     @ObservationIgnored var listTask: Task<Void, Never>?
     @ObservationIgnored var lastListAt: Int64 = 0
     @ObservationIgnored var deskReadOnly = false
+    /// Whether the hub takes a wheel `count`; one from before the field says no once, and
+    /// from then on the notches go one at a time.
+    @ObservationIgnored var wheelCounts = true
 
     init(hub: Hub, api: Api) { self.hub = hub; self.api = api }
 }
@@ -714,9 +720,51 @@ public final class AppModel {
     /// A tap where the program has the mouse.
     public func click(_ key: String, x: Int, y: Int) { mouse(key, "left", x, y, 1) }
 
-    /// The wheel, `count` notches.
+    /// Wheel notches at the cell, the way a drag scrolls a program that has the mouse. They
+    /// queue behind the request in flight and go as one counted request each (50 notches at
+    /// most), so a long drag is a few requests and the program keeps up with the hand; the
+    /// screen is read again once the queue is empty. Nothing leaves for a pane this client may
+    /// not write or whose program did not ask for the mouse.
     public func wheel(_ key: String, up: Bool, x: Int, y: Int, count: Int = 1) {
-        mouse(key, up ? "wheelup" : "wheeldown", x, y, min(max(count, 1), Input.maxWheel))
+        guard Wheel.drags(pane(key)), count > 0, Input.isMouse(up ? "wheelup" : "wheeldown", x, y, 1) else { return }
+        let v = state(key)
+        v.wheel.add(up, x: x, y: y, count: count)
+        if v.wheelTask != nil { return }
+        v.wheelTask = Task { [weak self] in
+            await self?.pumpWheel(key)
+            v.wheelTask = nil
+        }
+    }
+
+    private func pumpWheel(_ key: String) async {
+        let v = state(key)
+        // A key or a text may be on its way; the notches wait for it.
+        while v.busy { try? await Task.sleep(nanoseconds: 25_000_000) }
+        guard let c = conn(of: key) else { v.wheel.clear(); return }
+        v.busy = true
+        v.ownAt = nowSeconds
+        used()
+        sendError = nil
+        defer {
+            v.busy = false
+            flushTyped(key)
+        }
+        do {
+            repeat {
+                while let n = v.wheel.next() {
+                    c.wheelCounts = try await Wheel.deliver(c.api, address: v.address, n: n, counted: c.wheelCounts)
+                    v.etag = nil
+                }
+                await pollOnce(key)
+            } while v.wheel.size > 0
+        } catch let e as ApiError {
+            v.wheel.clear()
+            sendError = e.message
+            if e.code == "unauthorized" { tokenRefused(c) }
+        } catch {
+            v.wheel.clear()
+            sendError = "Nothing to send"
+        }
     }
 
     private func mouse(_ key: String, _ button: String, _ x: Int, _ y: Int, _ count: Int) {

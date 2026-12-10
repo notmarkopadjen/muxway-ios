@@ -232,7 +232,42 @@ cursor's row puts it away as well.
 ## Gestures
 
 Tap a tile to focus it; where the program asked for the mouse the tap is
-a click at that cell. A tap on the cursor's row starts direct typing,
+a click at that cell. A tap on the blank above a short screen is a tap on
+the pane too (the body is as tall as the tile, its rows at the bottom).
+
+In a writable pane whose program has the mouse (`mouse: true` in the
+listing: Claude Code in full screen, OpenCode), a **vertical drag on the
+body is the program's wheel**, as on Android: a notch per row of travel,
+at the cell under the finger. Dragging down shows older text
+(`wheelup`), up newer (`wheeldown`). Such a program runs in tmux's
+alternate screen, where the hub sends no history, so the body does not
+scroll or bounce under the finger there. A pane without the mouse, or
+one this client may only read, scrolls through the history the hub sent,
+as before, and sends nothing. A drag that is mostly sideways is the swipe
+between panes, never the wheel.
+
+```mermaid
+sequenceDiagram
+    participant O as Owner
+    participant T as Tile body
+    participant M as Model (WheelQueue)
+    participant H as Hub
+    O->>T: drag down 3 rows
+    T->>M: wheel(up, 3, x, y)
+    M->>H: POST input {"mouse": {"button": "wheelup", "x", "y", "count": 3}}
+    O->>T: drag on, 5 rows, then 2 more
+    T->>M: wheel(up, 5), wheel(up, 2): gathered while the request is in flight
+    H-->>M: 204
+    M->>H: POST input {"mouse": {"button": "wheelup", "count": 7}}
+    H-->>M: 204
+    M->>H: GET the pane: the screen follows
+```
+
+The notches of one movement go as one request with a `count`, 50 at
+most; the next movement's wait for its answer, gathered, so a long drag
+is a few requests and the program keeps up with the hand. A hub from
+before the count answers `bad_input` to it: the notches then go one per
+request, for the rest of the session. A tap on the cursor's row starts direct typing,
 anywhere else it puts the keyboard away. A swipe down puts the keyboard
 away. A swipe across the tiles goes to the next or the
 previous pane (`Ctrl+]` and `Ctrl+[` on a hardware keyboard, `<>` in the
@@ -242,8 +277,12 @@ bar). The swipe from the leading edge, or `<`, goes back to the list.
 
 - Text loses every control character but the newline and is capped at
   4096 bytes before it leaves; a key must fit the protocol's grammar; a
-  mouse event must name a real button and a cell. The hub checks each
-  again.
+  mouse event must name a real button and a cell, a wheel's `count` is
+  1 to 50 and goes with the wheel alone. The hub checks each again.
+- The wheel leaves only for a writable pane whose listing says the
+  program asked for the mouse (`Wheel.drags`); a read-only pane or one
+  without the mouse sends nothing, and the queue keeps four requests at
+  most, so a fling never scrolls on after the hand has stopped.
 - A read-only pane has no line, no keys and no gesture that sends;
   direct typing does not start there and stops when the focus moves to
   one.
@@ -262,7 +301,11 @@ Tests: `AnsiTests`, `InputTests`, `TilesTests`, `WindowLayoutTests`,
 `TileLayoutTests`, `FollowTests`, `CommandsTests`, `RulesTests`,
 `ModelTests` (typing, the cap, keys outside the grammar, a read-only
 pane, tiles and zoom, the fit, direct typing's order, its gate and its
-cap, a file to the inbox),
+cap, a file to the inbox, the wheel: gathered requests of 50 at most,
+an older hub's one notch at a time, nothing for a pane without the
+mouse or outside the pane), `WheelTests` (a drag's rows to notches, the
+queue and its cap, which panes take the drag),
+`FlowTests.testADragOnAPaneWithTheMouseTurnsItsWheelAgainstTheThrowawayHub`,
 `FlowTests.testCompactWidthPutsTheDeckAwayUntilTheKeyboardCellBringsIt`,
 `testATapOnTheCursorRowTypesStraightIntoThePane`,
 `testATapOnThePaneOutsideTheLinePutsTheKeyboardAway`,
@@ -277,8 +320,7 @@ regular, no toggle where it is compact),
 
 ## Not built yet
 
-Dragging a header or a tab to swap, split or lay a pane across; the
-wheel where the program has the mouse; copying a block; the names on a
+Dragging a header or a tab to swap, split or lay a pane across; copying a block; the names on a
 shell's screen as links; completion and the ghost word; the full
 keyboard board; the microphone; the suggestion after the cursor while
 typing directly; the changes sheet and the file sheet (a path a pane

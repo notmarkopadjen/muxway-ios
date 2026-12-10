@@ -177,7 +177,12 @@ Every feature follows `docs/templates/feature.md`:
 5. **Docs.** Feature page, protocol changes and diagrams updated.
 
 Every change goes through a pull request. `main` takes no direct pushes
-and merges only after the end-to-end run has passed.
+and merges only after the end-to-end run has passed. A pull request's
+CI runs the smoke subset of the UI tests (`scripts/ui-smoke.txt`), not
+every test: the feature's own end-to-end and UI tests are run on the
+Mac before pushing (`scripts/e2e.sh`, `MUXWAY_TESTS`), and the pull
+request names that run. The nightly run runs every test (the owner's
+decision of 2026-12-10, `docs/testing.md`, *CI*).
 
 Say what was not run. Code for the app and the watch cannot be compiled
 on a machine without Xcode: a change written there is unbuilt until a
@@ -204,21 +209,48 @@ limits; and that no secret appears in any response or log.
 - Every run is recorded as a test run: a GitHub issue labelled `test-run`
   (see `docs/testing.md`), with its date, commit, environment, result per
   test, and links to the logs and screenshots.
+- **The Mac half runs whenever the Mac answers.** The owner's rule
+  (2026-12-07): *"Always run if mac is available, but only warn if
+  it's not."* `scripts/e2e.sh` runs the Linux suite, then asks the Mac
+  for an answer over SSH, with a timeout of seconds. When it answers,
+  the round runs the Mac half there: the packages on macOS, the watch
+  app's build, the iPhone, the folded iPhone Duo, and the open and
+  part-folded Duo with the Xcode 27.3 beta. When it does not, the round
+  warns, says what was skipped, and GitHub's hosted runners carry the
+  Mac half. A round whose Mac half fails or never reports is a failed
+  round.
 - **The Mac is reached over SSH, never through GitHub.** Builds and
   simulator tests are started there by the owner's agent, in a clone
   under the account's `~/sources`, one run at a time. A run installs
-  nothing, downloads nothing and changes no setting on the Mac, creates
-  only simulators of its own and deletes them, builds unsigned, and
-  never touches a signing identity. No self-hosted runner is ever
-  registered for this repository: it is public and the Mac is personal.
-  Workflows run on GitHub's own runners only: a Linux one for the
-  packages and the end-to-end suite, and a hosted macOS one that builds
-  the app unsigned and runs the simulator tests (added on 2026-12-07,
-  see the plan's 2.8); these two hold no secret. The third, on a hosted
-  macOS runner too, archives the app signed and uploads it to TestFlight
-  with the owner's secrets (added on 2026-12-08, see
+  nothing, downloads nothing and changes no setting on the Mac, and
+  creates only simulators of its own and deletes them. No self-hosted
+  runner is ever registered for this repository: it is public and the
+  Mac is personal.
+- **A test run never touches a signing identity.** It builds for the
+  simulator with the repository's placeholders on every `xcodebuild`
+  command line (`com.example.muxway`, team `ABCDE12345`, manual
+  signing, signed ad hoc). The Mac's clone holds the owner's own
+  `Config/Local.xcconfig` (ignored by git), which the owner uses to
+  archive for TestFlight (`docs/features/testflight.md`); the tests
+  never use it, and check `s17` fails a run in which any of its values
+  appears.
+- **Workflows run on GitHub's own runners only.** `ci` runs on every
+  pull request and every push to `main`: a Linux job for the packages
+  and the end-to-end suite, and the hosted macOS one that builds the
+  app for the simulator and runs the simulator tests (added on
+  2026-12-07, see the plan's 2.8), as five jobs at once, the free
+  plan's macOS limit (the owner's decision of 2026-12-09: free hosted
+  runners only): one builds the app once, four run the UI tests in
+  shards, one for the iPhone and three for the slower folded Duo, booting while the build runs. A change that touches only
+  `docs/**`, `**/*.md` or `LICENSE` runs the Linux job alone. These
+  hold no secret. A pull request and a push to `main` run the
+  smoke subset of the UI tests (two jobs besides the build); the
+  nightly run, at 02:00 UTC on `main`, runs every test in the four
+  shards and uploads nothing. The last job, on a hosted macOS runner too, archives
+  the app signed and uploads it to TestFlight with the owner's secrets,
+  only after every test passed (added on 2026-12-08, see
   `docs/plans/2026-12-08-duo-cover-polish.md` and
-  `docs/features/testflight.md`); no other workflow is given a secret.
+  `docs/features/testflight.md`); no other job is given a secret.
 
 ## 7. This repository
 

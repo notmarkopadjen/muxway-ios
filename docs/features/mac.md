@@ -78,7 +78,10 @@ longer runs by default.
 - It works only in the clone. It installs nothing, downloads nothing
   and changes no setting.
 - It creates only simulators of its own, named `muxway-<run id>-…`, and
-  deletes them; it touches no other simulator.
+  deletes them; it touches no other simulator. In its own simulators it
+  marks the keyboard's introduction card as seen (in the simulator's
+  preferences, never the Mac's): the card covered the keys at a test's
+  first keystroke and swallowed the text it typed.
 - It builds unsigned for the simulator and never touches a signing
   identity, a keychain, a team or a provisioning profile.
 - One run at a time. No run is scheduled; each is part of a test round

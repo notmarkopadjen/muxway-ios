@@ -139,7 +139,24 @@ def main() -> int:
         print(f"build {version} ({number}): {state or 'listed'}, waiting")
         time.sleep(30)
 
-    call(pem, "POST", f"betaGroups/{group['id']}/relationships/builds", body={"data": [{"type": "builds", "id": build["id"]}]})
+    # Apple has answered 404 NOT_FOUND to this request a moment after the build turned VALID
+    # (build 0.1.1 (12), 2026-12-09): the build is not addressable there at once. Ask again for a
+    # few minutes before giving up, and say what the group is when it never takes the build.
+    attrs = group.get("attributes") or {}
+    tries = int(os.environ.get("TESTFLIGHT_ADD_TRIES") or 40)
+    for attempt in range(1, tries + 1):
+        try:
+            call(pem, "POST", f"betaGroups/{group['id']}/relationships/builds",
+                 body={"data": [{"type": "builds", "id": build["id"]}]})
+            break
+        except ApiError as e:
+            if attempt == tries:
+                print(f"build {version} ({number}) is processed, but the group {group_name!r} "
+                      f"(internal: {attrs.get('isInternalGroup')}, every build: {attrs.get('hasAccessToAllBuilds')}) "
+                      f"did not take it after {tries} tries: {e}", file=sys.stderr)
+                return 1
+            print(f"build {version} ({number}): the group did not take it yet ({e}), asking again")
+            time.sleep(30)
     print(f"build {version} ({number}) is in the TestFlight group {group_name!r}")
     return 0
 

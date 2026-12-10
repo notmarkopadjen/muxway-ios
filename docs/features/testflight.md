@@ -122,6 +122,12 @@ Actions):
 | `MUXWAY_BUNDLE_ID` | the app's identifier (the watch's and the widgets' follow from it) |
 | `SIGNING_CERT_P12`, `SIGNING_CERT_PASSWORD` | optional: an *Apple Development* certificate as base64 of a `.p12`, and its password. Without it Xcode makes a development certificate on each runner to sign the archive, and the account's limit of those can run out |
 
+**Shipping without the tests, by hand.** Run `ci` from the Actions tab (or `gh workflow run ci
+--ref <branch> -f ship_without_tests=true`) with *ship without tests* ticked: the test jobs are
+skipped and the upload runs at once. Only someone who can run workflows can tick it; a push or a
+pull request never skips the tests. The owner's decision of 2026-12-09, for a fix wanted on the
+phone while a test is still red.
+
 **The build goes to a group by the pipeline.** A TestFlight group's
 automatic distribution takes only builds uploaded from Xcode's Organizer
 (the group's settings say *Automatic for Xcode Builds*), never one
@@ -131,7 +137,15 @@ ticked (seen on 2026-12-08). So the job's last step,
 processed the build (up to forty minutes) and adds it to the internal
 group named by the repository variable `TESTFLIGHT_GROUP` (default
 `testers`, any case), through the App Store Connect API with the same
-key. It fails if there is no such group or the build does not process.
+key. App Store Connect may answer `404` to that request for minutes (2 for build 15, more than 5 for build 18) after the build
+turned valid (seen on 2026-12-09), so the step asks again every thirty seconds, forty times
+(`TESTFLIGHT_ADD_TRIES`). It fails if there is no such group, the build does not process, or
+the group never takes it, and then names whether the group is internal.
+Neither the upload nor this step decides the run (the owner's decision of 2026-12-09, after
+build 18 was uploaded and processed but the group answered `404` all ten times): each is
+`continue-on-error`, so the job and the pull request stay green once the tests passed, and a
+last step puts a warning in the run's summary saying which of the two failed. A build that
+processed but missed its group can be added to it by hand in App Store Connect.
 It uses only Python's standard library and the system's `openssl` (the
 token is an ES256 JWT), writes the key to a private temporary file only
 while it signs, and prints no secret.

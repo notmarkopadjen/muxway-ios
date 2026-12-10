@@ -1,0 +1,38 @@
+# Seconds a UI test took on GitHub's hosted runner in the folded Duo, the slower of the two
+# simulators and the one split three ways (run 48344759431, attempt 3); 30 for its first test there,
+# which took 394 s once, in the run's warm-up. What scripts/ui-shards.py balances the shards by.
+# A test not listed counts as 30 s. Refresh it from a run's summary.md when the split drifts.
+testADragOnAPaneWithTheMouseTurnsItsWheelAgainstTheThrowawayHub 2
+testAQuestionsRowStandsAboveThePanesBodyNotOverIt 30
+testAReadOnlyPaneHasNoLine 29
+testARefusedTokenIsForgottenAndSaidSo 21
+testASecondPaneBesideAndZoom 25
+testASplitPutsTheListAwayAndTheToggleBringsItBack 26
+testATapOnTheCursorRowTypesStraightIntoThePane 58
+testATapOnThePaneOutsideTheLinePutsTheKeyboardAway 68
+testCompactWidthPutsTheDeckAwayUntilTheKeyboardCellBringsIt 20
+testConnectingByTheForm 41
+testEveryBarCellIsLabelledAndLargeEnough 20
+testFoldingAndUnfoldingKeepsThePaneAndTheHalfTypedLine 0
+testHalfNoTileLiesInTheFold 0
+testHingeStep 0
+testLeavingTheAppForLongerThanItsGraceAndComingBackStillFollows 128
+testNothingMeaningfulLiesUnderACornerOrOutsideTheSafeArea 183
+testOpenBesideIsOfferedOnlyWhereTwoTilesFit 41
+testOpenTheBarsStandWhereTheSystemStandsItsOwn 0
+testOpenTheFoldIsReportedInTheViewsOwnCoordinates 0
+testOpenTheListStandsBesideThePaneAndThereIsNothingToGoBackTo 0
+testOpenTwoTilesStandSideBySide 0
+testOpeningAPaneTypingAndGoingBack 31
+testPoseScreens 0
+testReadingAndTypingAgainstTheThrowawayHub 0
+testTheBarsBackCellGoesBack 22
+testTheEdgeSwipeGoesBackToTheList 23
+testTheFormRefusesAHubInTheClear 29
+testTheInboxAnswersAQuestionAndParksAPane 25
+testTheInputLineIsABoxThatSaysWhereToType 64
+testTheLargestTextSizeCutsNothingThatCarriesMeaning 30
+testTheListAndThePaneViewPassTheAccessibilityAudit 23
+testTheListShowsEveryHostAndPane 15
+testTheSectionsSwitch 21
+testTwoTilesAgainstTheThrowawayHub 0

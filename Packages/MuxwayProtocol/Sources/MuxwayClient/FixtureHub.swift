@@ -23,8 +23,22 @@ public final class FixtureHub: Transport, @unchecked Sendable {
     private var requests: [String] = []
     private let start = Int64(Date().timeIntervalSince1970)
 
+    private var mice: [String] = []
+    private var countless = false
+
     /// Every request seen, as `METHOD /path`, for tests.
     public var seen: [String] { lock.withLock { requests } }
+
+    /// Every mouse input taken, as `button x,y count`, for tests.
+    public var mouse: [String] { lock.withLock { mice } }
+
+    /// Says the pane's program asked for the mouse, or no longer does, as a listing would.
+    public func setMouse(_ address: String, _ on: Bool) {
+        lock.withLock { if let i = index(address) { panes[i]["mouse"] = on } }
+    }
+
+    /// Answers a wheel `count` as a hub from before the field does: `bad_input`.
+    public func refuseWheelCounts() { lock.withLock { countless = true } }
 
     /// `demo`: two hosts, five open panes in three states, two parked. `empty`: a hub with nothing marked.
     public init(_ scenario: String = "demo") {
@@ -193,6 +207,14 @@ public final class FixtureHub: Transport, @unchecked Sendable {
             } else if let key = body["key"] as? String {
                 guard Input.isKey(key) else { return refuse(400, "bad_input") }
                 if key == "Enter" { text += "\n$ " } else if key == "C-c" { text += "^C\n$ " }
+            } else if let m = body["mouse"] as? [String: Any] {
+                // Taken only where the program asked for the mouse, as the host's agent does.
+                guard panes[i]["mouse"] as? Bool == true, let button = m["button"] as? String,
+                      let x = m["x"] as? Int, let y = m["y"] as? Int else { return refuse(400, "bad_input") }
+                let count = m["count"] as? Int ?? 1
+                guard Input.isMouse(button, x, y, count), !(countless && m["count"] != nil) else { return refuse(400, "bad_input") }
+                mice.append("\(button) \(x),\(y) \(count)")
+                return HTTPResponse(status: 204)
             } else {
                 return refuse(400, "bad_input")
             }

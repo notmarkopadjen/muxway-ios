@@ -1,0 +1,14 @@
+# The smoke subset: the UI tests every pull request and every push to main run on GitHub's
+# hosted Mac (MUXWAY_SMOKE=1, scripts/mac-tests.sh), one a line, on the iPhone and on the
+# folded Duo; the app's unit tests go with them. The nightly run and a run by hand run every
+# test (docs/testing.md, *CI*). A feature's own UI tests are run before its pull request is
+# pushed, on the Mac (scripts/e2e.sh, MUXWAY_TESTS), and the pull request names that run.
+# Kept small on purpose: connecting, the list, a pane read and typed into, the bars, and the
+# two refusals of the form. About three minutes of tests a simulator.
+testConnectingByTheForm
+testTheListShowsEveryHostAndPane
+testOpeningAPaneTypingAndGoingBack
+testTheSectionsSwitch
+testTheBarsBackCellGoesBack
+testTheFormRefusesAHubInTheClear
+testARefusedTokenIsForgottenAndSaidSo

@@ -30,9 +30,52 @@ final class FlowTests: XCTestCase {
         }
     }
 
+    // MARK: the runner's own launch, activate and terminate, given one more try
+    //
+    // On the hosted runner XCUITest now and then gives up on an app it starts, brings back or
+    // ends, while the simulator did what it was asked: on 2026-12-08 (run 48092289533)
+    // SpringBoard had the app in front half a second after `activate()`, and testmanagerd, which
+    // had passed on the app's move to the background, never passed on its return, so XCUITest
+    // waited 72 s and failed with "Failed to activate … (current state: Running Background)".
+    // "Failed to terminate" (2026-12-07) is the same kind. Such a failure of the runner, and only
+    // that, is set aside once: the step is done again with a fresh XCUIApplication, and a second
+    // failure fails the test as before. Every retry is written to the run directory
+    // (`retry-<test>.txt` beside the screenshots), and the run's summary counts them.
+
+    private var retrying: String?
+    private var setAside: [String] = []
+
+    override func record(_ issue: XCTIssue) {
+        if retrying != nil, FlowTests.runnerGaveUp(issue.compactDescription) {
+            setAside.append(issue.compactDescription)
+            return
+        }
+        super.record(issue)
+    }
+
+    /// XCUITest's own words when it could not start, bring back or end an app.
+    private static func runnerGaveUp(_ said: String) -> Bool {
+        ["Failed to launch", "Failed to activate", "Failed to terminate"].contains { said.contains($0) }
+    }
+
+    /// `step`, and once more after `again` when XCUITest gave up on it the first time.
+    private func once(_ what: String, again: () -> Void = {}, _ step: () -> Void) {
+        retrying = what
+        setAside = []
+        step()
+        retrying = nil
+        guard let said = setAside.first else { return }
+        let test = name.components(separatedBy: " ").last?.trimmingCharacters(in: CharacterSet(charactersIn: "]")) ?? name
+        note("retry-\(test)", "\(what): XCUITest gave up once, the step was done again\n\(said)")
+        again()
+        step()
+    }
+
     private func launch(_ arguments: [String] = ["-fixture", "demo"]) {
-        app.launchArguments = arguments
-        app.launch()
+        once("launch", again: { app = XCUIApplication() }) {
+            app.launchArguments = arguments
+            app.launch()
+        }
         if posed {
             // Never folded and called open: the inner display's window is far wider than the outer's.
             let w = app.windows.firstMatch.frame
@@ -104,6 +147,18 @@ final class FlowTests: XCTestCase {
         if e.exists { return e }
         XCTAssertTrue(e.waitForExistence(timeout: seconds), "\(id) did not appear", file: file, line: line)
         return e
+    }
+
+    /// The keyboard's first showing on a fresh simulator carries the system's own card ("Speed up
+    /// your typing by sliding your finger…", seen on the folded Duo, 2026-12-09) until its
+    /// *Continue* is pressed; like an alert, it is the system's and is put away before the test
+    /// goes on. Nothing of the app's is pressed here.
+    private func settleKeyboard() {
+        let card = app.keyboards.buttons["Continue"]
+        if card.waitForExistence(timeout: 2) {
+            note("keyboard-card", "the keyboard's introduction card was put away")
+            card.tap()
+        }
     }
 
     /// Compact width puts the deck away until the bar's keyboard cell brings it; regular width
@@ -247,7 +302,10 @@ final class FlowTests: XCTestCase {
         launch()
         wait(shell).tap()
         _ = wait("pane.content")
-        try XCTSkipIf(element(shell).isHittable, "regular width: the deck is out by default beside the list")
+        // Regular width by the window, as the other tests tell it: asking whether the list's row,
+        // pushed off the screen, is hittable failed on the hosted folded Duo ("Failed to determine
+        // hittability … Activation point invalid", run 48305048659).
+        try XCTSkipIf(app.windows.firstMatch.frame.width > 600, "regular width: the deck is out by default beside the list")
         let cell = wait("bar.Input and keys")
         XCTAssertEqual(cell.value as? String, "off")
         XCTAssertFalse(element("line").exists, "the deck is out before it was asked for")
@@ -273,8 +331,11 @@ final class FlowTests: XCTestCase {
         wait("debug.cursorRow").tap()
         XCTAssertTrue(wait("direct", 10).exists, "direct typing did not start")
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "no keyboard")
+        settleKeyboard()
         app.typeText("ls -la")
-        XCTAssertTrue(waitValue("pane.content", contains: "ls -la"))
+        let typed = waitValue("pane.content", contains: "ls -la")
+        if !typed { shot("direct-typing-missing") }
+        XCTAssertTrue(typed, "the typed text did not reach the pane: direct \(element("direct").exists), keyboards \(app.keyboards.count); \(element("pane.content").value as? String ?? "")")
         shot("direct-typing")
         app.windows.firstMatch.swipeDown()
         XCTAssertTrue(waitGone("direct"), "a swipe down did not end direct typing")
@@ -289,8 +350,12 @@ final class FlowTests: XCTestCase {
         let line = deckLine()
         line.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 10), "no keyboard")
+        settleKeyboard()
         let body = element("pane.content")
         body.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.05)).tap()
+        // What was on screen, kept with the run: the body, the cursor's row and the keyboard.
+        note("tap-outside", "body \(body.frame); cursor row \(element("debug.cursorRow").frame); keyboards \(app.keyboards.count) \(app.keyboards.count > 0 ? "\(app.keyboards.element(boundBy: 0).frame)" : "")")
+        shot("tap-outside")
         let gone = NSPredicate(format: "exists == false")
         XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: gone, object: app.keyboards.firstMatch)], timeout: 10), .completed,
                        "a tap on the pane left the keyboard up")
@@ -315,7 +380,10 @@ final class FlowTests: XCTestCase {
         launch()
         wait(shell).tap()
         _ = wait("pane.content")
-        try XCTSkipIf(element(shell).isHittable, "regular width: the list is beside the pane, there is nothing to go back to")
+        // Regular width by the window, as the other tests tell it: asking whether the list's row,
+        // pushed off the screen, is hittable failed on the hosted iPhone ("Failed to determine
+        // hittability … Activation point invalid", run 48269947534).
+        try XCTSkipIf(app.windows.firstMatch.frame.width > 600, "regular width: the list is beside the pane, there is nothing to go back to")
         let window = app.windows.firstMatch
         window.coordinate(withNormalizedOffset: CGVector(dx: 0.0, dy: 0.5)).withOffset(CGVector(dx: 2, dy: 0))
             .press(forDuration: 0.1, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.85, dy: 0.5)),
@@ -1024,12 +1092,21 @@ final class FlowTests: XCTestCase {
         // in front (2026-12-08), so there another app is brought to the front instead.
         XCUIDevice.shared.press(.home)
         let settings = XCUIApplication(bundleIdentifier: "com.apple.Preferences")
-        if !waitState(5, { $0 != .runningForeground }) { settings.activate() }
+        // Settings once was launched and never took the front of the folded Duo's outer display
+        // (hosted run 48201591152: SpringBoard's cover switcher got the events, the app stayed
+        // running-active for the 20 s), so it is asked for again, three times at most, each
+        // time written to the run directory.
+        for attempt in 1...3 where !waitState(attempt == 1 ? 5 : 10, { $0 != .runningForeground }) {
+            if attempt > 1 { note("retry-leaving-\(attempt)", "Settings did not take the front; asked again (app state \(app.state.rawValue))") }
+            once("activate Settings") { settings.activate() }
+        }
         XCTAssertTrue(waitState(20) { $0 != .runningForeground }, "the app did not leave the front (\(app.state.rawValue))")
-        addTeardownBlock { settings.terminate() }
+        addTeardownBlock { [self] in once("terminate Settings") { settings.terminate() } }
         // Longer than the grace: the expiration handler runs while the app is away.
         pause(40)
-        app.activate()
+        // Done again, Settings is brought to the front first, so the runner sees the app leave and
+        // come back once more (what it missed the first time was the coming back).
+        once("activate", again: { settings.activate(); app = XCUIApplication() }) { app.activate() }
         XCTAssertTrue(waitState(20) { $0 == .runningForeground }, "the app did not come back to the front (\(app.state.rawValue))")
         XCTAssertTrue(waitValue("debug.follow", contains: "following"), "the app does not follow its hubs after coming back")
         XCTAssertTrue((element("debug.follow").value as? String)?.hasSuffix(process) == true, "the app was ended while it was away")
@@ -1069,6 +1146,31 @@ final class FlowTests: XCTestCase {
         element("send").tap()
         XCTAssertTrue(waitValue("pane.content", contains: word, 30))
         shot("hub-typed")
+    }
+
+    /// A drag on the body of a pane whose program has the mouse turns its wheel (issue #12): the
+    /// throwaway hub's `x-wheel` pane runs `cat -v` with mouse reporting on, so the notches the
+    /// hub typed show on its screen. Down shows older text (`wheelup`, `^[[<64;…M`), up the other
+    /// way (`wheeldown`, 65).
+    func testADragOnAPaneWithTheMouseTurnsItsWheelAgainstTheThrowawayHub() throws {
+        let env = ProcessInfo.processInfo.environment
+        guard let hub = env["MUXWAY_HUB"], let token = env["MUXWAY_TOKEN"], !hub.isEmpty, !token.isEmpty else {
+            throw XCTSkip("no throwaway hub in reach of this run")
+        }
+        launch(["-uitestHub", hub, "-uitestToken", token])
+        wait("pane.alice-laptop/x-wheel/0.0", 30).tap()
+        let body = wait("pane.content")
+        XCTAssertTrue(waitValue("pane.content", contains: "wheel here", 30), "the mouse pane did not show")
+        pause(3) // the tile measures itself and the host sizes the pane
+        let high = body.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25))
+        let low = body.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75))
+        high.press(forDuration: 0.1, thenDragTo: low)
+        XCTAssertTrue(waitValue("pane.content", contains: "^[[<64;", 30), "a drag down sent no wheelup: \(body.value as? String ?? "")")
+        XCTAssertFalse((body.value as? String ?? "").contains("^[[<65;"), "a drag down sent a wheeldown: \(body.value as? String ?? "")")
+        shot("wheel-up")
+        low.press(forDuration: 0.1, thenDragTo: high)
+        XCTAssertTrue(waitValue("pane.content", contains: "^[[<65;", 30), "a drag up sent no wheeldown: \(body.value as? String ?? "")")
+        shot("wheel-down")
     }
 
     /// Two tiles of real panes: one this client sizes, with a frame of box drawing drawn at the

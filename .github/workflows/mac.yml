@@ -1,56 +1,82 @@
 name: mac
 
 # The app, the watch app and the widgets built unsigned for the simulator on GitHub's own macOS
-# runner, the packages' tests on macOS, and the UI tests on an iPhone and a folded iPhone Duo
-# simulator: the same script the owner's Mac runs (scripts/mac-tests.sh). Hosted runners only;
-# the workflow holds no secret. The UI tests that need a throwaway hub are skipped here (the
-# image has no tmux and nothing unpinned is installed): the Linux job covers the hub end to
-# end, and the owner's Mac runs that test through a forwarded port.
+# runners, the packages' tests on macOS, and the UI tests on an iPhone and a folded iPhone Duo
+# simulator: the same script the owner's Mac runs (scripts/mac-tests.sh). Hosted runners only,
+# the free ones (the owner's decision of 2026-12-09); the workflow holds no secret. The UI tests
+# that need a throwaway hub are skipped here (the image has no tmux and nothing unpinned is
+# installed): the Linux job covers the hub end to end, and the owner's Mac runs those tests
+# through a forwarded port.
+#
+# Five jobs at once, the most GitHub runs of an account's macOS jobs on the free, Pro and Team
+# plans (docs.github.com, "Actions limits": 5 concurrent macOS jobs for standard runners):
+#
+#   build ──────────── products ──┐ (uploaded as soon as they are built)
+#   iphone 1/1 ─ boot ─ wait ─────┴─ tests ─┐
+#   duo 1/3 ──── boot ─ wait ──────── tests ─┤
+#   duo 2/3 ──── boot ─ wait ──────── tests ─┼─ report (Linux: one summary per configuration)
+#   duo 3/3 ──── boot ─ wait ──────── tests ─┘
+#
+# A shard boots its simulator while the app is being built (two boots and a warm-up took 10.5 of
+# the 14 minutes before the first UI test, run 48269947534), then takes the build job's products
+# and runs its share of the tests (scripts/ui-shards.py, balanced by scripts/ui-durations.txt).
+# The Duo is split three ways and the iPhone not at all (the owner's ask of 2026-12-09): each job
+# spends 12 to 16 minutes booting before its first test, the iPhone's tests take about 13
+# minutes and the Duo's about 17, so the longest job is about 27 minutes instead of the 38 of
+# duo 2/2 in run 48344759431.
+# A sixth job would wait for a free machine with no say in which: it could hold back the build
+# that every shard waits for. The build job also runs the packages' tests on macOS, after
+# uploading the products.
 #
 # Started by .github/workflows/ci.yml, which skips it when a change touches documents alone
-# (nothing it builds or runs reads them) and uploads to TestFlight only after it passed; by hand
-# as well.
+# and uploads to TestFlight only after every job here passed; by hand as well.
+#
+# Two layouts (the owner's decision of 2026-12-10, docs/testing.md, *CI*): `smoke`, for every
+# pull request and every push to main, is the build and two jobs, the iPhone and the folded
+# Duo, each running the smoke subset (scripts/ui-smoke.txt) and the app's unit tests; without
+# it, the nightly run and a run by hand, every test runs in the four shards drawn above.
 on:
   workflow_call:
+    inputs:
+      smoke:
+        description: "Only the smoke subset of the UI tests (scripts/ui-smoke.txt)"
+        type: boolean
+        default: false
   workflow_dispatch:
+    inputs:
+      smoke:
+        description: "Only the smoke subset of the UI tests (scripts/ui-smoke.txt)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
+  actions: read
 
+# A newer push to the same pull request or branch cancels the run before it, so two runs of one
+# ref never compete for the five machines.
 concurrency:
-  group: mac-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: mac-${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
+env:
+  # The image's default is Xcode 27.1; the Duo APIs this app uses are built with 27.2.
+  DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+
 jobs:
-  mac:
-    # The two simulators as two jobs side by side, each on a runner of its own: as one job they
-    # took 52 minutes on 2026-12-07 (XcodeGen 3 when its cache missed, the packages' tests and
-    # the build 3, the iPhone's two boots and warm-up 11 and its tests 9, the Duo's 15 and 8.5).
-    # The packages' tests and the watch app's build run once, in the iPhone's job. The
-    # workflow's concurrency group is the run's, so the two never cancel each other.
-    name: mac (${{ matrix.name }})
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - name: iphone
-            configs: package,watch,iphone
-          - name: duo
-            configs: duo
+  build:
+    name: build
     # The image with Xcode 27: arm64, the iOS 27.2 runtimes (iPhone Duo's included) and watchOS 27.2.
     runs-on: xcode-27
-    # By those times the iPhone's job is about 26 minutes and the Duo's about 29, with XcodeGen
-    # built from source: the step has 40 and the job 50, a third in hand.
-    timeout-minutes: 50
-    env:
-      # The image's default is Xcode 27.1; the Duo APIs this app uses are built with 27.2.
-      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    timeout-minutes: 40
     steps:
-      # Actions are pinned to commit SHAs; the tag is in the comment.
+      # Actions are pinned to commit SHAs; the tag is in the comment. The whole history, so
+      # each file can be given its last commit's time (below).
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         timeout-minutes: 5
         with:
           persist-credentials: false
+          fetch-depth: 0
 
       # XcodeGen is built from its pinned source by scripts/xcodegen.sh; the build is kept
       # between runs, keyed on the script that names the pin.
@@ -61,19 +87,51 @@ jobs:
           path: tools/XcodeGen
           key: xcodegen-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/xcodegen.sh') }}
 
-      - name: Build, and test on the simulators
+      # The build of an earlier run, for an incremental one: keyed on the image, the Xcode and its
+      # SDKs, then the sources; restored from the newest of the same image and Xcode when the
+      # sources differ. Each file gets its last commit's time, so what the cached build saw is
+      # not built again. Clang's module cache stays out: it is bound to the SDK's files' times.
+      - name: Which Xcode and image
+        id: xcode
+        run: |
+          echo "id=$(printf '%s %s %s' "$ImageVersion" "$(xcodebuild -version | tr '\n' ' ')" "$(xcodebuild -showsdks | tr -s ' \n' ' ')" | shasum -a 256 | cut -c1-16)" >> "$GITHUB_OUTPUT"
+          python3 -I scripts/restore-mtimes.py
+      - name: The build, from the cache
+        timeout-minutes: 10
+        uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: |
+            build/DerivedData
+            !build/DerivedData/ModuleCache.noindex
+            !build/DerivedData/SDKStatCaches.noindex
+            !build/DerivedData/Logs
+            Packages/MuxwayProtocol/.build
+          key: build-${{ runner.os }}-${{ steps.xcode.outputs.id }}-${{ hashFiles('project.yml', 'Config/**', 'App/**', 'Packages/**/*.swift', 'Packages/**/Package.swift') }}
+          restore-keys: build-${{ runner.os }}-${{ steps.xcode.outputs.id }}-
+
+      - name: Build the app and the watch app
         id: run
-        timeout-minutes: 40
-        env:
-          MUXWAY_CONFIGS: ${{ matrix.configs }}
-          RUN_NAME: ${{ matrix.name }}
+        timeout-minutes: 25
         run: |
           echo "suite=yes" >> "$GITHUB_OUTPUT"
-          # A hosted runner's simulators are several times slower than a Mac on a desk: they
-          # are booted twice and the app is launched once before the tests (MUXWAY_WARM).
-          # MUXWAY_SYSLOG keeps what the simulator's system said about starting and ending the
-          # app: a launch that fails with "Failed to terminate" says nothing in the app's own log.
-          MUXWAY_WARM=1 MUXWAY_SYSLOG=1 scripts/mac-tests.sh "ci-${GITHUB_RUN_ID}-${RUN_NAME}"
+          MUXWAY_CONFIGS=watch scripts/mac-tests.sh "ci-${GITHUB_RUN_ID}-build"
+
+      # The products, for the shards: the app, its tests and the .xctestrun, as built above.
+      # A tar keeps the bundles' links and modes, which an artifact alone does not.
+      - name: Hand the products to the shards
+        timeout-minutes: 10
+        run: tar -cf products.tar -C build/DerivedData/Build Products
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        timeout-minutes: 10
+        with:
+          name: products-${{ github.run_id }}-${{ github.run_attempt }}
+          path: products.tar
+          retention-days: 1
+          compression-level: 1
+
+      - name: The packages' tests on macOS
+        timeout-minutes: 15
+        run: MUXWAY_CONFIGS=package MUXWAY_PREBUILT=1 scripts/mac-tests.sh "ci-${GITHUB_RUN_ID}-build"
 
       # Nothing leaves the runner unread: the run's secrets (none are made here) and anything
       # that looks like a machine's own path are searched for first, and only a clean run
@@ -82,8 +140,96 @@ jobs:
         id: check
         if: always() && steps.run.outputs.suite == 'yes'
         timeout-minutes: 5
+        run: |
+          run="test-runs/ci-${GITHUB_RUN_ID}-build"
+          mkdir -p "$run/xunit"
+          python3 scripts/check-run.py "$run"
+          echo "clean=yes" >> "$GITHUB_OUTPUT"
+          python3 scripts/junit-report.py "$run" "$run/xunit" || true
+          cat "$run/summary.md" >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep results and logs
+        if: always() && steps.check.outputs.clean == 'yes'
+        timeout-minutes: 10
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: mac-run-${{ github.run_id }}-build
+          path: test-runs/
+          retention-days: 30
+
+  test:
+    # The UI tests, a shard each: the iPhone's half with the app's unit tests, and so on.
+    name: mac (${{ matrix.config }} ${{ inputs.smoke && 'smoke' || format('{0}/{1}', matrix.shard, matrix.of) }})
+    runs-on: xcode-27
+    # A shard: its boots and warm-up 12 to 16 minutes, its tests up to about 13, the products'
+    # wait within the boots. Five jobs with the build, the free plan's macOS limit.
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(inputs.smoke
+          && '[{"config":"iphone","shard":1,"of":1},{"config":"duo","shard":1,"of":1}]'
+          || '[{"config":"iphone","shard":1,"of":1},{"config":"duo","shard":1,"of":3},{"config":"duo","shard":2,"of":3},{"config":"duo","shard":3,"of":3}]') }}
+    env:
+      RUN_NAME: ${{ matrix.config }}-${{ matrix.shard }}
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        timeout-minutes: 5
+        with:
+          persist-credentials: false
+
+      - name: XcodeGen, from the cache
+        timeout-minutes: 5
+        uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: tools/XcodeGen
+          key: xcodegen-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('scripts/xcodegen.sh') }}
+
+      # The simulator is made and booted in the background (twice and settled: a hosted
+      # runner's simulators are several times slower than a Mac on a desk, MUXWAY_WARM) while
+      # the build job builds; the next steps take it over.
+      - name: Boot the simulator
+        id: boot
+        timeout-minutes: 5
         env:
-          RUN_NAME: ${{ matrix.name }}
+          MUXWAY_CONFIGS: ${{ matrix.config }}
+        run: |
+          echo "suite=yes" >> "$GITHUB_OUTPUT"
+          MUXWAY_ONLY=boot MUXWAY_WARM=1 scripts/mac-tests.sh "ci-${GITHUB_RUN_ID}-${RUN_NAME}"
+
+      # The build job's products, as soon as they are uploaded: asked for every 20 s, and given
+      # up on when the build job ended without them.
+      - name: The products of the build job
+        timeout-minutes: 35
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NAME: products-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          mkdir -p build/DerivedData/Build products
+          until gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n "$NAME" -D products >/dev/null 2>&1; do
+            build=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs" \
+              --jq '.jobs[] | select(.name == "build" or (.name | endswith(" / build"))) | .status + " " + (.conclusion // "")' | head -1)
+            case "$build" in "completed success"|"in_progress "*|"queued "*|"waiting "*|"") ;; *) echo "the build job ended without products: $build"; exit 1 ;; esac
+            sleep 20
+          done
+          tar -xf products/products.tar -C build/DerivedData/Build
+          rm -rf products
+
+      - name: Test on the simulator
+        id: run
+        timeout-minutes: 40
+        env:
+          MUXWAY_CONFIGS: ${{ matrix.config }}
+          MUXWAY_SHARD: ${{ matrix.shard }}/${{ matrix.of }}
+          MUXWAY_SMOKE: ${{ inputs.smoke && '1' || '' }}
+        run: |
+          # MUXWAY_SYSLOG keeps what the simulator's system said about starting and ending the
+          # app: a launch that fails with "Failed to terminate" says nothing in the app's own log.
+          MUXWAY_PREBUILT=1 MUXWAY_WARM=1 MUXWAY_SYSLOG=1 scripts/mac-tests.sh "ci-${GITHUB_RUN_ID}-${RUN_NAME}"
+
+      - name: Search the run directory
+        id: check
+        if: always() && steps.boot.outputs.suite == 'yes'
+        timeout-minutes: 5
         run: |
           run="test-runs/ci-${GITHUB_RUN_ID}-${RUN_NAME}"
           mkdir -p "$run/xunit"
@@ -91,12 +237,41 @@ jobs:
           echo "clean=yes" >> "$GITHUB_OUTPUT"
           python3 scripts/junit-report.py "$run" "$run/xunit" || true
           cat "$run/summary.md" >> "$GITHUB_STEP_SUMMARY"
-
       - name: Keep results, logs and screenshots
         if: always() && steps.check.outputs.clean == 'yes'
         timeout-minutes: 10
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: mac-run-${{ github.run_id }}-${{ matrix.name }}
+          name: mac-run-${{ github.run_id }}-${{ matrix.config }}-${{ matrix.shard }}
+          path: test-runs/
+          retention-days: 30
+
+  # The shards' results as one run: one summary with every configuration's tests, the timings of
+  # each job, kept as one artifact. On Linux, from the shards' artifacts, which were searched
+  # before they were kept; it fails nothing (the jobs above do).
+  report:
+    name: mac summary
+    needs: [build, test]
+    if: always()
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        timeout-minutes: 5
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        timeout-minutes: 10
+        with:
+          pattern: mac-run-${{ github.run_id }}-*
+          path: shards
+      - name: One summary
+        env:
+          LAYOUT: ${{ inputs.smoke && 'smoke' || 'full' }}
+        run: python3 -I scripts/merge-shards.py shards "test-runs/ci-${GITHUB_RUN_ID}-mac" "$LAYOUT" >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        timeout-minutes: 10
+        with:
+          name: mac-run-${{ github.run_id }}
           path: test-runs/
           retention-days: 30

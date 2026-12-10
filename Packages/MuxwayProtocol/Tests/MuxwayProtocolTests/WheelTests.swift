@@ -97,4 +97,60 @@ final class WheelTests: XCTestCase {
         XCTAssertEqual("bad_json", old?.code)
         XCTAssertEqual(3, hub.seen.count)
     }
+
+    // MARK: a drag on a pane's body
+
+    private func pane(mode: String, mouse: Bool?) -> Pane {
+        Pane(host: "alice-laptop", address: "alice-laptop/work/0.0", session: "work", windowIndex: 0, window: "w", paneIndex: 0,
+             paneId: "%1", width: 80, height: 24, title: "t", command: "claude", mode: mode, alias: "", activity: 0,
+             attention: nil, mouse: mouse)
+    }
+
+    func testOnlyAWritablePaneWithTheMouseTakesTheDragAsItsWheel() {
+        XCTAssertTrue(Wheel.drags(pane(mode: "write", mouse: true)))
+        // A read-only pane sends nothing, even where its program has the mouse.
+        XCTAssertFalse(Wheel.drags(pane(mode: "read", mouse: true)))
+        // Without the mouse, or where the hub does not say, the body scrolls locally.
+        XCTAssertFalse(Wheel.drags(pane(mode: "write", mouse: false)))
+        XCTAssertFalse(Wheel.drags(pane(mode: "write", mouse: nil)))
+        XCTAssertFalse(Wheel.drags(nil))
+    }
+
+    func testANotchPerRowOfTravelTheRestKeptForTheNextMove() {
+        var d = WheelDrag(row: 20)
+        XCTAssertEqual(0, d.moved(dx: 0, dy: 5), "under the slop nothing is decided")
+        XCTAssertEqual(0, d.moved(dx: 0, dy: 19), "less than a row")
+        XCTAssertEqual(1, d.moved(dx: 0, dy: 25), "down: the wheel goes up")
+        XCTAssertEqual(2, d.moved(dx: 2, dy: 65))
+        XCTAssertEqual(0, d.moved(dx: 2, dy: 79))
+        // Back up the other way: the notches go down, counted from where the last one was.
+        XCTAssertEqual(-2, d.moved(dx: 2, dy: 19))
+        XCTAssertEqual(-5, d.moved(dx: 0, dy: -81))
+    }
+
+    func testAFastDragGivesManyNotchesAtOnceAndTheQueueCapsEachRequest() {
+        var d = WheelDrag(row: 10)
+        let n = d.moved(dx: 0, dy: -1234)
+        XCTAssertEqual(-123, n)
+        let q = WheelQueue()
+        q.add(n > 0, x: 5, y: 3, count: abs(n))
+        var counts: [Int] = []
+        while let e = q.next() {
+            XCTAssertEqual("wheeldown", e.button)
+            counts.append(e.count)
+        }
+        XCTAssertEqual([50, 50, 23], counts)
+        XCTAssertTrue(counts.allSatisfy { $0 <= Input.maxWheel })
+    }
+
+    func testASidewaysDragIsNotTheWheels() {
+        var d = WheelDrag(row: 20)
+        XCTAssertEqual(0, d.moved(dx: 30, dy: 12))
+        XCTAssertEqual(0, d.moved(dx: 90, dy: 200), "decided once, at the slop")
+        var zero = WheelDrag(row: 0)
+        XCTAssertEqual(0, zero.moved(dx: 0, dy: 500))
+        var odd = WheelDrag(row: 20)
+        XCTAssertEqual(0, odd.moved(dx: 0, dy: .nan))
+        XCTAssertEqual(0, odd.moved(dx: 0, dy: .infinity))
+    }
 }
