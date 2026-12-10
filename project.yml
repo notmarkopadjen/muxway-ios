@@ -57,6 +57,16 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
+        # Siri does not hear the made-up word "muxway" as one word: these are what it writes
+        # down when the name is spoken, and any of them stands for the app in a phrase
+        # (docs/features/siri.md).
+        INAlternativeAppNames:
+          - INAlternativeAppName: Max Way
+            INAlternativeAppNamePronunciationHint: max way
+          - INAlternativeAppName: Mux Way
+            INAlternativeAppNamePronunciationHint: mucks way
+          - INAlternativeAppName: Mux
+            INAlternativeAppNamePronunciationHint: mucks
         UIAppFonts: [DejaVuSansMono.ttf]
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         UIApplicationSceneManifest:

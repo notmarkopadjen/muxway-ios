@@ -17,8 +17,14 @@ and to the Shortcuts app. They run inside the app, with its one model.
 
 A phrase names the app and carries one parameter, so the answer is asked
 for after the pane. iOS 27.3 is reported to let Siri pick a marked
-action from free speech; that marking is not here until it has been
-read in the SDK.
+action from free speech; the 27.3 beta's SDK has no such marking
+(read on 2026-12-10), so it is not here.
+
+**The app's name, spoken.** "muxway" is a made-up word and Siri does
+not write it down as one. The app declares three other names that
+stand for it in every phrase: **Max Way**, **Mux Way** and **Mux**
+(`INAlternativeAppNames` in `project.yml`). "What's waiting in Max
+Way" and "Ask Mux what's waiting" are the same question.
 
 **Siri cannot speak first.** It answers when asked. Being told that a
 pane finished is push
