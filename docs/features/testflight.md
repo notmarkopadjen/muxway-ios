@@ -198,7 +198,8 @@ manifest declares no tracking and no collected data.
 Checked in the archive's binaries, not assumed:
 
 - The launch arguments the UI tests use (`-fixture`, `-screen`, `-theme`,
-  `-uitestHub`, `-uitestToken`, `-uitestReset`, `-debugRegions`) are read in
+  `-uitestHub`, `-uitestToken`, `-uitestReset`, `-debugRegions`,
+  `-debugFrames`) are read in
   a debug build only; their names are not in the release binary.
 - The fixture hub and the watch app's fixture board are compiled in a debug
   build only (`#if DEBUG`). Before that they were unreachable in a release

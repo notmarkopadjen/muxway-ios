@@ -45,7 +45,11 @@ BOX
     # A program that has the mouse: `cat -v` after turning mouse reporting on (SGR), so each wheel
     # notch the client turns shows on the screen as the bytes the program got (`^[[<64;x;yM` up,
     # 65 down). Its session sorts after the others, so the first two panes stay `work` and `wide`.
-    tmux -L "$sock" new-session -d -s x-wheel -n mouse -x 80 -y 24 "printf 'wheel here\\n\\033[?1000h\\033[?1006h'; exec cat -v"
+    # ^C starts it over: the screen and the history cleared, `wheel here` with the next number.
+    # One hub serves every configuration of a round, one after another, and the notches of one
+    # stayed on the screen for the next (a wheeldown the test had not turned, `wheel here`
+    # scrolled away: issue #19), so a test asks for a screen of its own first.
+    tmux -L "$sock" new-session -d -s x-wheel -n mouse -x 80 -y 24 "n=0; trap : INT; while :; do n=\$((n+1)); printf '\\033[H\\033[2J\\033[3Jwheel here %s\\n\\033[?1000h\\033[?1006h' \$n; cat -v; done"
     tmux -L "$sock" select-pane -t x-wheel:0.0 -T wheel-pane
     "$bin" hub serve --dir "$dir/hub" --listen "127.0.0.1:$port" --public-url "$url" >> "$run/logs/ui/hub.log" 2>&1 &
     echo $! > "$state/hub.pid"

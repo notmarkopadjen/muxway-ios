@@ -913,7 +913,7 @@ final class FlowTests: XCTestCase {
     }
 
     /// The elements of one screen that carry meaning, with the part of each that is on screen: a
-    /// list row is its drawn box (`frame.pane.…`, `-debugRegions` alone: the row's own element is
+    /// list row is its drawn box (`frame.pane.…`, `-debugFrames` alone: the row's own element is
     /// the list's whole cell, edge to edge), cut by the list's own frame where the list scrolls
     /// it away; a question's row is cut by its tile. The strip's tabs are left out: they scroll
     /// sideways under the strip's own edge by design.
@@ -951,12 +951,12 @@ final class FlowTests: XCTestCase {
     /// the list, a pane and two tiles, in each orientation the configuration takes.
     func testNothingMeaningfulLiesUnderACornerOrOutsideTheSafeArea() throws {
         var seen: [String] = []
-        launch(["-fixture", "demo", "-debugRegions", "YES"])
+        launch(["-fixture", "demo", "-debugRegions", "YES", "-debugFrames", "YES"])
         let startedLandscape = landscape
         // Turned back however the test ends: the next test on this simulator starts as this one did.
         addTeardownBlock { [self] in turn(landscape: posed ? true : startedLandscape) }
         for screen in ["list", "pane", "tiles"] {
-            launch(["-fixture", "demo", "-screen", screen, "-debugRegions", "YES"])
+            launch(["-fixture", "demo", "-screen", screen, "-debugRegions", "YES", "-debugFrames", "YES"])
             for want in [startedLandscape, !startedLandscape] {
                 // An orientation the device does not take is not tested; the note says which were.
                 guard turn(landscape: want) else { continue }
@@ -1157,7 +1157,9 @@ final class FlowTests: XCTestCase {
     /// A drag on the body of a pane whose program has the mouse turns its wheel (issue #12): the
     /// throwaway hub's `x-wheel` pane runs `cat -v` with mouse reporting on, so the notches the
     /// hub typed show on its screen. Down shows older text (`wheelup`, `^[[<64;…M`), up the other
-    /// way (`wheeldown`, 65).
+    /// way (`wheeldown`, 65). The pane is every configuration's and every attempt's, one after
+    /// another, so the test first asks it for a screen of its own (issue #19): ^C starts the
+    /// pane's program over, cleared, under `wheel here` and the next number.
     func testADragOnAPaneWithTheMouseTurnsItsWheelAgainstTheThrowawayHub() throws {
         let env = ProcessInfo.processInfo.environment
         guard let hub = env["MUXWAY_HUB"], let token = env["MUXWAY_TOKEN"], !hub.isEmpty, !token.isEmpty else {
@@ -1166,16 +1168,33 @@ final class FlowTests: XCTestCase {
         launch(["-uitestHub", hub, "-uitestToken", token])
         wait("pane.alice-laptop/x-wheel/0.0", 30).tap()
         let body = wait("pane.content")
-        XCTAssertTrue(waitValue("pane.content", contains: "wheel here", 30), "the mouse pane did not show")
+        func text() -> String { body.value as? String ?? "" }
+        // The screen's number, nil when another run's notches scrolled it away.
+        func number() -> String? {
+            text().components(separatedBy: "\n").last { $0.hasPrefix("wheel here ") }.map { String($0.dropFirst(11)) }
+        }
+        XCTAssertTrue(waitValue("pane.content", contains: "wheel here", 30) || text().contains("^[[<6"), "the mouse pane did not show: \(text())")
+        let before = number()
+        openDeck()
+        wait("key.C-c").tap()
+        var fresh = false
+        for _ in 0..<30 where !fresh {
+            fresh = number().map { $0 != before } == true && !text().contains("^[[<6")
+            if !fresh { pause(1) }
+        }
+        XCTAssertTrue(fresh, "^C did not start the mouse pane over (it was \(before ?? "scrolled away")): \(text())")
         pause(3) // the tile measures itself and the host sizes the pane
-        let high = body.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.25))
-        let low = body.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.75))
+        // In the body's upper part: with the deck out the body's element reaches down under the
+        // deck (on the folded Duo three quarters down is the commands' row), and a drag that
+        // starts there is the deck's, not the pane's.
+        let high = body.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15))
+        let low = body.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.55))
         high.press(forDuration: 0.1, thenDragTo: low)
-        XCTAssertTrue(waitValue("pane.content", contains: "^[[<64;", 30), "a drag down sent no wheelup: \(body.value as? String ?? "")")
-        XCTAssertFalse((body.value as? String ?? "").contains("^[[<65;"), "a drag down sent a wheeldown: \(body.value as? String ?? "")")
+        XCTAssertTrue(waitValue("pane.content", contains: "^[[<64;", 30), "a drag down sent no wheelup: \(text())")
+        XCTAssertFalse(text().contains("^[[<65;"), "a drag down sent a wheeldown: \(text())")
         shot("wheel-up")
         low.press(forDuration: 0.1, thenDragTo: high)
-        XCTAssertTrue(waitValue("pane.content", contains: "^[[<65;", 30), "a drag up sent no wheeldown: \(body.value as? String ?? "")")
+        XCTAssertTrue(waitValue("pane.content", contains: "^[[<65;", 30), "a drag up sent no wheeldown: \(text())")
         shot("wheel-down")
     }
 
@@ -1224,8 +1243,17 @@ final class FlowTests: XCTestCase {
             XCTAssertEqual(top?.count, bottom?.count, "the frame's rules differ: \(text)")
             XCTAssertTrue(top?.hasSuffix("┐") == true && bottom?.hasSuffix("┘") == true, "the frame was cut or wrapped: \(text)")
             XCTAssertTrue(text.contains("before asking"), "the row before the question is not among the tile's rows")
-            // The bar stands above the text, not over it.
-            XCTAssertLessThanOrEqual(element("choices").frame.maxY, content.frame.minY + 1, "the question's bar lies over the pane's text")
+            // The bar stands above the text, not over it: of each, the part the tiles' area
+            // shows. A tile too short for its header, its question and a row (the part-folded
+            // Duo upright with the keyboard up leaves 71 pt) clips its body away, and an element
+            // reports its frame as it was laid out, clipped or not: there the body's lay below
+            // the area, 144 pt of it, and the bar's reached as far down (issue #19).
+            let area = element("debug.regions").frame
+            let bar = element("choices").frame.intersection(area), shown = content.frame.intersection(area)
+            XCTAssertFalse(bar.isEmpty, "the question's bar is out of sight (\(element("choices").frame) in \(area))")
+            if shown.height >= 1 {
+                XCTAssertLessThanOrEqual(bar.maxY, shown.minY + 1, "the question's bar lies over the pane's text")
+            }
             // The answer is in sight and can be pressed, however narrow the tile.
             XCTAssertTrue(element("choice.yes").isHittable, "the answer is out of sight in a tile \(Int(a.frame.width)) pt wide")
             XCTAssertGreaterThanOrEqual(element("choice.yes").frame.minX, a.frame.minX - 1, "the answer is cut at the tile's edge")

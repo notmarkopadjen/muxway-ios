@@ -70,6 +70,23 @@ run's hub (`scripts/test-hub.sh`) is the same on this machine's
 loopback. Fixtures are synthetic: `alice-laptop`, `build-box`,
 `hub.example.com`.
 
+One UI run's hub serves every configuration of the round, one after
+another, and a test repeated: what a test leaves on a pane's screen is
+there for the next. A test that reads a screen for what it did itself
+asks for a screen of its own first. The wheel's pane (`x-wheel`) starts
+over on ^C, cleared with its history, under `wheel here` and the next
+number; before that the part-folded Duo, the last configuration, found
+`wheel here` scrolled away and the open one read the iPhone's
+wheeldown as its own (issue #19).
+
+The app's debug switches for a UI test (`-debugRegions`, `-debugFrames`)
+add elements a test reads. One that lies where a control does is given
+only to the test that reads it: with the drawn box of every list row
+(`-debugFrames`) on, XCUITest found no point of a row to tap on the
+part-folded Duo. And an element reports its frame as it was laid out,
+clipped or not: a check of what is in sight cuts the frames by what
+shows them.
+
 ## A run
 
 ```mermaid
