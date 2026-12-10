@@ -438,20 +438,26 @@ final class FlowTests: XCTestCase {
         element("bar.Settings").tap()
         let read = wait("siri.read")
         let answer = element("siri.answer")
-        XCTAssertEqual(read.value as? String, "off")
-        XCTAssertEqual(answer.value as? String, "off")
+        // A toggle's value reaches a UI test as the system's "0" and "1", whatever words
+        // VoiceOver is given for it.
+        func becomes(_ id: String, _ on: Bool) -> Bool {
+            let has = NSPredicate(format: "value IN %@", on ? ["1", "on"] : ["0", "off"])
+            return XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: has, object: element(id))], timeout: 15) == .completed
+        }
+        XCTAssertTrue(becomes("siri.read", false), "Siri may read before the owner said so")
+        XCTAssertTrue(becomes("siri.answer", false), "Siri may answer before the owner said so")
         XCTAssertFalse(answer.isEnabled, "answering by voice was offered while Siri may not even read")
         read.tap()
-        XCTAssertTrue(waitValue("siri.read", contains: "on"))
+        XCTAssertTrue(becomes("siri.read", true))
         XCTAssertTrue(answer.isEnabled)
         answer.tap()
-        XCTAssertTrue(waitValue("siri.answer", contains: "on"))
+        XCTAssertTrue(becomes("siri.answer", true))
         XCTAssertTrue(element("widget.note").exists)
         shot("settings-siri")
         // Reading switched off takes answering with it.
         read.tap()
-        XCTAssertTrue(waitValue("siri.read", contains: "off"))
-        XCTAssertTrue(waitValue("siri.answer", contains: "off"))
+        XCTAssertTrue(becomes("siri.read", false))
+        XCTAssertTrue(becomes("siri.answer", false))
     }
 
     // MARK: u4
