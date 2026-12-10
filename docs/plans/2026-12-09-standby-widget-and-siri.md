@@ -303,20 +303,26 @@ it, and the pull request says so.
 
 ## Review (after implementation)
 
-**State on 2026-12-09: steps 1 to 6 and 8 are written; the packages'
-part is built and tested on Linux; everything in `App/` is unbuilt
-until a macOS run has built it.** No Mac was named for the session that
-wrote it.
+**State on 2026-12-10: every step is done.** The app, the watch app and
+both widget extensions build on the owner's Mac (Xcode 27.2, and the
+27.3 beta for the poses) and on the hosted runner; build 0.1.1 (29)
+went to TestFlight, and the owner tried the widget and Siri on the
+device ("It works", 2026-12-10).
 
 Deviations from the plan, and what was found on the way:
 
 - **The answer's phrase.** A spoken phrase carries one parameter, so
   "answer ‹pane› with ‹choice›" is "answer ‹pane› in muxway" and Siri
   asks for the answer next, offering the question's own.
-- **Step 7 is not done**: the App Intents SDK has not been read on the
-  Mac. The intents are written from memory of the API; the confirmation
-  call and the option provider are the first things a build will say
-  something about. Step 9 (the 27.3 marking) waits for it.
+- **Step 7, the SDK read on the Mac.** The first build took the
+  intents as written, with one deprecation: the confirmation is now
+  `requestConfirmation(conditions:actionName:dialog:)` with the action
+  *Send*. **Step 9 does not apply:** the 27.3 beta's App Intents has no
+  tool marking.
+- **The app's name, spoken.** Siri did not write "muxway" down as one
+  word, so no phrase matched on the owner's phone. The app declares
+  three other names, *Max Way*, *Mux Way* and *Mux*
+  (`INAlternativeAppNames`); with them the phrases are heard.
 - **Test 5** (a read-only token and another host's pane, against the
   throwaway hub) has no new end-to-end case: a voice answer reaches the
   hub only through `answerFromOutside` and `Api.answer`, which s2 and
@@ -338,17 +344,24 @@ Deviations from the plan, and what was found on the way:
   listing.
 - **Signing.** The archive has a fourth identifier
   (`<identifier>.widgets`) and the iPhone app gains the App Groups
-  capability. The TestFlight job signs automatically and may need its
-  key to register both (`docs/features/testflight.md`).
-- The core's `docs/ui-guideline.md` rows and the recorded run are still
-  owed (step 10).
+  capability. The TestFlight job's automatic signing registered both
+  with the key it had.
+- The core's `docs/ui-guideline.md` has its two rows (core #490,
+  merged).
 
-
-- [ ] Diff matches the plan, deviations explained here
-- [ ] Security rules (AGENTS.md section 2) hold
-- [ ] Privacy check passed: `scripts/prepush-check.sh` clean and diff read
-- [ ] Docs and diagrams updated
+- [x] Diff matches the plan, deviations explained here
+- [x] Security rules (AGENTS.md section 2) hold
+- [x] Privacy check passed: `scripts/prepush-check.sh` clean and diff read
+- [x] Docs and diagrams updated
 
 ## Test run
 
-Link to the recorded run: result, commit, logs, screenshots.
+[#18](https://github.com/notmarkopadjen/muxway-ios/issues/18): run
+`20261210-012238-49d12be`, **failed**, 1156 tests, 8 not ok. This
+feature's tests passed wherever they ran (`VoiceTests`, `WidgetTests`,
+the settings test on the iPhone and in the three Duo configurations).
+What failed is the wheel, direct typing and two-tiles tests in the
+Duo's poses and one console check on the open Duo, in code this change
+does not touch; five of them fail the same way on `main` at `968f917`
+([#19](https://github.com/notmarkopadjen/muxway-ios/issues/19)). The
+owner merged #16 with that run red, knowing it (2026-12-10).
