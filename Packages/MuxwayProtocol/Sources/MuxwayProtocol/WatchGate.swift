@@ -13,7 +13,7 @@ import Foundation
 /// that arrive meanwhile wait their turn, so a gate handles one at a time and in order, and a
 /// request the watch repeats while its first copy is on its way is written once.
 public final class WatchGate {
-    public static let perMinute = 10
+    public static let perMinute = WriteLimit.perMinute
     public static let refused = "refused"
     /// The owner has not switched *watch may answer* on.
     public static let notAllowed = "not_allowed"
@@ -40,7 +40,7 @@ public final class WatchGate {
     /// The texts heard and not yet typed, by clip id, oldest first.
     private var heard: [String: String] = [:]
     private var heardOrder: [String] = []
-    private var writes: [Int64] = []
+    private var limit = WriteLimit()
     private var transcriber: [String: Bool] = [:]
     /// The hub of the pane the watch read last; its transcriber hears the next clip.
     private var lastHub = ""
@@ -184,14 +184,7 @@ public final class WatchGate {
     }
 
     /// One write a second, ten a minute.
-    private func underLimit() -> Bool {
-        let now = clock()
-        while let first = writes.first, now - first >= 60_000 { writes.removeFirst() }
-        if writes.count >= WatchGate.perMinute { return false }
-        if let last = writes.last, now - last < 1_000 { return false }
-        writes.append(now)
-        return true
-    }
+    private func underLimit() -> Bool { limit.take(clock()) }
 
     private func hasTranscriber(_ hub: String, _ api: Api, _ isolation: isolated (any Actor)?) async -> Bool {
         if let known = transcriber[hub] { return known }

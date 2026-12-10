@@ -51,6 +51,10 @@ public struct Settings: Equatable, Sendable {
     public var watchAnswer = false
     /// A text the watch sends to a Claude Code pane asks for a brief answer, on a host that takes the word.
     public var watchBrief = true
+    /// Siri and Shortcuts are told the panes' names, states and questions. Off: they are told nothing.
+    public var siriRead = false
+    /// Siri may answer a question with one of its choices, after asking aloud. Needs `siriRead`.
+    public var siriAnswer = false
     /// The names of a shell pane's directory on its screen are links.
     public var names = true
     /// The ghost word after what is typed into a shell pane.
@@ -98,6 +102,8 @@ public final class SettingsStore {
         s.notifyText = bool("notify_text", d.notifyText)
         s.watchAnswer = bool("watch_answer", d.watchAnswer)
         s.watchBrief = bool("watch_brief", d.watchBrief)
+        s.siriRead = bool("siri_read", d.siriRead)
+        s.siriAnswer = s.siriRead && bool("siri_answer", d.siriAnswer)
         s.names = bool("names", d.names)
         s.suggest = bool("suggest", d.suggest)
         return s
@@ -111,7 +117,8 @@ public final class SettingsStore {
         store.set("theme", s.theme)
         for (key, value) in [("cover", s.cover), ("effects", s.effects), ("reflow", s.reflow), ("notify", s.notify),
                              ("notify_text", s.notifyText), ("watch_answer", s.watchAnswer), ("watch_brief", s.watchBrief),
-                             ("names", s.names), ("suggest", s.suggest)] {
+                             ("names", s.names), ("suggest", s.suggest), ("siri_read", s.siriRead),
+                             ("siri_answer", s.siriRead && s.siriAnswer)] {
             store.set(key, value ? "1" : "0")
         }
     }

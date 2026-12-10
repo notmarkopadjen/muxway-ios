@@ -19,6 +19,7 @@ struct SettingsSection: View {
                     hubs
                     preferences
                     watchPart
+                    siriPart
                     more
                 }
                 .padding(10)
@@ -134,6 +135,24 @@ struct SettingsSection: View {
             Text("off: the watch only reads. It never holds a token; every request goes through this phone.")
                 .font(Term.ui(11)).foregroundStyle(theme.dim)
             Toggle("ask Claude for brief answers from the watch", isOn: bind(\.watchBrief))
+        }
+    }
+
+    private var siriPart: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            RuleHeading(title: "siri and widgets")
+            Toggle("Siri and Shortcuts may read the panes", isOn: bind(\.siriRead))
+                .accessibilityIdentifier("siri.read")
+            Text("off: Siri is told nothing. On: it is told your panes' names, what they do and a question's answers, and may process that away from this phone. A pane's own text follows the notification setting above.")
+                .font(Term.ui(11)).foregroundStyle(theme.dim)
+            Toggle("Siri may answer a question", isOn: bind(\.siriAnswer))
+                .disabled(!model.settings.siriRead)
+                .accessibilityIdentifier("siri.answer")
+            Text("only one of the answers the question offers, only with the phone unlocked, and only after Siri asked you aloud.")
+                .font(Term.ui(11)).foregroundStyle(theme.dim)
+            Text("The widget shows the board as this app last saw it: current while muxway is open or was a moment ago, and marked stale after ten minutes.")
+                .font(Term.ui(11)).foregroundStyle(theme.dim)
+                .accessibilityIdentifier("widget.note")
         }
     }
 

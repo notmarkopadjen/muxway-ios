@@ -8,6 +8,7 @@ struct MuxwayApp: App {
     @State private var model: AppModel
     @State private var notifier: Notifier
     @State private var watch: WatchBridge
+    @State private var widgets: WidgetBridge
     @Environment(\.scenePhase) private var phase
 
     init() {
@@ -17,6 +18,9 @@ struct MuxwayApp: App {
         _model = State(initialValue: model)
         _notifier = State(initialValue: notifier)
         _watch = State(initialValue: WatchBridge(model: model))
+        _widgets = State(initialValue: WidgetBridge(model: model))
+        // Siri's actions use this model, also when iOS starts the app only to run one.
+        Voice.model = model
         MuxwayApp.open(launch, model)
     }
 
@@ -41,10 +45,12 @@ struct MuxwayApp: App {
                 .task {
                     notifier.start()
                     watch.start()
-                    model.onListed = { [notifier, watch] in
+                    model.onListed = { [notifier, watch, widgets] in
                         notifier.listed()
                         watch.listed()
+                        widgets.listed()
                     }
+                    widgets.listed()
                 }
         }
         .backgroundTask(.appRefresh(Notifier.refreshId)) { await notifier.refresh() }

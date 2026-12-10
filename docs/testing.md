@@ -12,7 +12,7 @@ mechanics.
 | `MuxwayProtocol` against a real hub, agent and tmux | Linux, in the same container | the end-to-end class `E2ETests`, started by `scripts/e2e.sh` with the core's binary |
 | `MuxwayClient`: the app's model | Linux and macOS | `swift test` against `FixtureHub`, a synthetic hub behind the same `Transport` |
 | The app, the watch app, the widgets | a Mac (the owner's, and GitHub's hosted macOS runner) | `xcodebuild`, unsigned, for the simulator |
-| The app's unit tests (the Keychain item) | the Mac, an iPhone simulator | XCTest hosted in the app |
+| The app's unit tests (the Keychain item, Siri's actions, the widget) | the Mac, an iPhone simulator | XCTest hosted in the app |
 | UI tests | GitHub's hosted macOS runner and the owner's Mac, an iPhone 18 Pro and a folded iPhone Duo simulator | XCUITest (`FlowTests`): against the fixture hub everywhere, and on the owner's Mac three tests against the run's throwaway hub through a forwarded loopback port (one pane read and typed into; two real panes in two tiles; a drag on a pane whose program has the mouse, `cat -v` showing the wheel's bytes), in every configuration of the round |
 | iPhone Duo open and part-folded | the owner's Mac only (in every round that reaches it), with Xcode 27.3 beta | the same `FlowTests` in the `duo-open` and `duo-half` configurations: the test sets the hinge itself (`XCUIDevice.shared.hinge`) |
 | What only a device has | the owner's iPhone Duo and Apple Watch | by hand: see *Not covered by any run* |
@@ -25,6 +25,7 @@ mechanics.
 | model | Linux and macOS | `MuxwayClientTests`: `ModelTests` (the app's model against `FixtureHub`: listing, opening, typing, tiles, the fit, answers from outside, the token never in the preferences), `RulesTests` (notices, the inbox, choices), `GraceTests` (the background task after the app is left) |
 | end-to-end | Linux, in the container | `E2ETests`: the protocol layer against a real hub, agent and tmux; the security tests (`testS…`) first, the features (`testF…`) after, and `testZ99_noSecretInAnyLogOfTheRun` last |
 | app unit | the Mac, an iPhone simulator | `VaultTests`: the Keychain item's attributes (this device only, never synchronised) |
+| app unit | the Mac, an iPhone simulator | `VoiceTests`: Siri's actions called directly (off until switched on, the unlock policies, every refusal before a voice answer, an answer sent once). `WidgetTests`: the widget's timeline, its link, the saved board without a token, and the widget drawn in every theme and state (`widget-small-*`, `widget-medium-*` among the screenshots). Siri itself and StandBy are not driven by a machine: they are the owner's hand checks |
 | UI | the Mac, simulators | `FlowTests`: connect, list, open, type, back, the sections, the inbox and a question's answers, a read-only pane, tiles and zoom, full screen, the compact deck and direct typing, the bars' labels and sizes, the accessibility audit, the largest text size, the safe area, the grace after leaving, iPhone Duo's poses, three tests against the throwaway hub (the wheel among them); a screenshot per step |
 
 ## The gate, and the Mac

@@ -122,6 +122,7 @@ The features: [connect](docs/features/connect.md),
 [shell helper](docs/features/shell-helper.md),
 [attachments](docs/features/attachments.md),
 [ear](docs/features/ear.md),
+[widget](docs/features/widget.md), [Siri](docs/features/siri.md),
 [watch](docs/features/watch.md), [admin](docs/features/admin.md),
 [look](docs/features/look.md), [the Mac](docs/features/mac.md),
 [TestFlight](docs/features/testflight.md). How it is built:

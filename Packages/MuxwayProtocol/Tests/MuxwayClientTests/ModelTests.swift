@@ -423,6 +423,148 @@ final class ModelTests: XCTestCase {
         XCTAssertTrue(s.cover)
         XCTAssertFalse(s.watchAnswer, "the watch may not answer until the owner says so")
         XCTAssertFalse(s.notifyText, "a notification shows no pane text until the owner says so")
+        XCTAssertFalse(s.siriRead, "Siri is told nothing until the owner says so")
+        XCTAssertFalse(s.siriAnswer, "Siri answers nothing until the owner says so")
+    }
+
+    func testSiriMayAnswerOnlyWhereItMayRead() {
+        let store = MemoryStore(["siri_answer": "1"])
+        XCTAssertFalse(SettingsStore(store, debug: false).load().siriAnswer, "answering without reading is not a state")
+        var s = Settings()
+        s.siriAnswer = true
+        SettingsStore(store, debug: false).save(s)
+        XCTAssertEqual(store.string("siri_answer"), "0")
+        s.siriRead = true
+        SettingsStore(store, debug: false).save(s)
+        let back = SettingsStore(store, debug: false).load()
+        XCTAssertTrue(back.siriRead && back.siriAnswer)
+    }
+
+    func testRemovingAHubTellsWhoeverShowsItsPanesOutsideTheApp() async {
+        let (model, _, _) = make()
+        await model.listAll()
+        XCTAssertFalse(Board.parse(model.boardJson()).rows.isEmpty)
+        var told = 0
+        model.onListed = { told += 1 }
+        model.removeHub(model.conns[0].id)
+        XCTAssertEqual(told, 1)
+        XCTAssertFalse(model.hasToken)
+        XCTAssertTrue(Board.parse(model.boardJson()).rows.isEmpty, "the widget and the watch keep nothing of a hub that is gone")
+    }
+
+    func testAModelStartedWithoutItsTokensFindsThemWhenItStarts() async {
+        // What a launch on a locked phone looks like: the hub is known, its token cannot be read.
+        let tokens = MemoryTokens()
+        let store = MemoryStore()
+        let first = AppModel(tokens: tokens, store: store, debug: false, model: "iPhone", userAgent: "muxway-ios/test", transport: FixtureHub("demo"))
+        XCTAssertNil(first.saveHub(id: nil, name: "home", url: FixtureHub.url, token: FixtureHub.token))
+        let id = first.conns[0].id
+        let locked = MemoryTokens()
+        let model = AppModel(tokens: locked, store: store, debug: false, model: "iPhone", userAgent: "muxway-ios/test", transport: FixtureHub("demo"))
+        XCTAssertFalse(model.hasToken)
+        try? locked.save(hub: id, token: FixtureHub.token)
+        model.start()
+        XCTAssertTrue(model.hasToken)
+        model.stop()
+    }
+
+    // MARK: Siri and Shortcuts
+
+    private func siri(_ model: AppModel, read: Bool, answer: Bool) {
+        var s = model.settings
+        s.siriRead = read
+        s.siriAnswer = answer
+        model.saveSettings(s)
+    }
+
+    func testWithSiriOffNothingIsToldAndNothingIsAsked() async {
+        let (model, hub, _) = make()
+        let before = hub.seen.count
+        let saved = Board(rows: [Row(address: "x", name: "deploy", state: Board.waiting, kind: "question", at: 1, text: "")], at: 1, live: true)
+        let asked = await model.askedBoard(saved: saved)
+        XCTAssertEqual(asked.board, Board.empty, "not even the saved board")
+        XCTAssertFalse(asked.fresh)
+        XCTAssertEqual(hub.seen.count, before, "no request for a question nobody may ask")
+        XCTAssertEqual(model.voiceRefusal(), Asked.off)
+        let said = await model.answerByVoice(key(model, claude), choice: "yes")
+        XCTAssertEqual(said, Asked.off)
+        XCTAssertFalse(hub.seen.contains { $0.hasSuffix("/answer") })
+    }
+
+    func testAVoiceAnswerNeedsItsOwnSwitch() async {
+        let (model, hub, _) = make()
+        siri(model, read: true, answer: false)
+        await model.listAll()
+        XCTAssertEqual(model.voiceRefusal(), Asked.answerOff)
+        let said = await model.answerByVoice(key(model, claude), choice: "yes")
+        XCTAssertEqual(said, Asked.answerOff)
+        XCTAssertFalse(hub.seen.contains { $0.hasSuffix("/answer") })
+    }
+
+    func testAVoiceAnswerPassesTheOutsideCheck() async {
+        let (model, hub, _) = make()
+        siri(model, read: true, answer: true)
+        XCTAssertNil(model.voiceRefusal())
+        let unlisted = await model.answerByVoice(Keys.make(model.conns[0].id, "alice-laptop/gone/1.0"), choice: "yes")
+        XCTAssertEqual(unlisted, "Nothing waits there any more")
+        let readOnlySaid = await model.answerByVoice(key(model, readOnly), choice: "yes")
+        XCTAssertEqual(readOnlySaid, "Read only")
+        let notOffered = await model.answerByVoice(key(model, claude), choice: "maybe")
+        XCTAssertEqual(notOffered, "Nothing waits there any more")
+        let odd = await model.answerByVoice("not a key", choice: "yes")
+        XCTAssertEqual(odd, "Nothing waits there any more")
+        XCTAssertFalse(hub.seen.contains { $0.hasSuffix("/answer") }, "nothing reached the hub so far")
+        let said = await model.answerByVoice(key(model, claude), choice: "yes")
+        XCTAssertEqual(said, "Answered yes")
+        XCTAssertEqual(hub.seen.filter { $0.hasSuffix("/answer") }.count, 1)
+        // The same again: the question is gone, and the fresh listing says so before any request.
+        let again = await model.answerByVoice(key(model, claude), choice: "yes")
+        XCTAssertEqual(again, "Nothing waits there any more")
+        XCTAssertEqual(hub.seen.filter { $0.hasSuffix("/answer") }.count, 1)
+    }
+
+    func testVoiceAnswersAreLimited() {
+        var at = Date(timeIntervalSince1970: 1_767_225_600)
+        let model = AppModel(tokens: MemoryTokens(), store: MemoryStore(), debug: false, model: "iPhone", userAgent: "muxway-ios/test",
+                             transport: FixtureHub("demo"), clock: { at })
+        siri(model, read: true, answer: true)
+        XCTAssertNil(model.voiceRefusal())
+        XCTAssertEqual(model.voiceRefusal(), Asked.tooFast, "two inside a second")
+        for _ in 0..<9 {
+            at += 2
+            XCTAssertNil(model.voiceRefusal())
+        }
+        at += 2
+        XCTAssertEqual(model.voiceRefusal(), Asked.tooFast, "the eleventh of a minute")
+        at += 60
+        XCTAssertNil(model.voiceRefusal())
+    }
+
+    func testAVoiceQuestionGetsAFreshBoardOrTheSavedOne() async {
+        let (model, hub, _) = make()
+        siri(model, read: true, answer: false)
+        let saved = Board(rows: [Row(address: "x", name: "old", state: Board.quiet, kind: "", at: 0, text: "")], at: 1, live: true)
+        let asked = await model.askedBoard(saved: saved)
+        XCTAssertTrue(asked.fresh)
+        XCTAssertEqual(asked.board.rows.count, 7)
+        XCTAssertEqual(asked.board.waiting, 2)
+        XCTAssertTrue(hub.seen.contains { $0.hasSuffix("/v1/panes") })
+        XCTAssertTrue(asked.board.rows.allSatisfy { $0.text.isEmpty }, "no notice text without the owner's setting")
+        // No hub answers (a locked phone reads no token, so it has no connection at all).
+        let alone = AppModel(tokens: MemoryTokens(), store: MemoryStore(), debug: false, model: "iPhone", userAgent: "muxway-ios/test", transport: FixtureHub("demo"))
+        siri(alone, read: true, answer: false)
+        let fallback = await alone.askedBoard(saved: saved)
+        XCTAssertFalse(fallback.fresh)
+        XCTAssertEqual(fallback.board, saved)
+    }
+
+    func testAHubThatRefusesTheTokenLeavesTheSavedBoard() async {
+        let (model, _, _) = make(token: "mxt_" + String(repeating: "Z", count: 43))
+        siri(model, read: true, answer: false)
+        let saved = Board(rows: [], at: 1, live: true)
+        let asked = await model.askedBoard(saved: saved)
+        XCTAssertFalse(asked.fresh)
+        XCTAssertEqual(asked.board, saved)
     }
 
     func testDirectTypingSendsEveryPressInOrder() async {

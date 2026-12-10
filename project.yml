@@ -28,12 +28,19 @@ targets:
     platform: iOS
     sources:
       - path: App/Muxway
+      - path: App/Shared
+      # The widget's own view, so the app's tests can draw it without WidgetKit.
+      - path: App/MuxwayWidgets/BoardWidgetView.swift
     dependencies:
       - package: MuxwayProtocol
         product: MuxwayProtocol
       - package: MuxwayProtocol
         product: MuxwayClient
       - package: MuxwayShared
+      - sdk: WidgetKit.framework
+      - sdk: AppIntents.framework
+      - target: MuxwayWidgets
+        embed: true
       - target: MuxwayWatch
         embed: true
     settings:
@@ -42,6 +49,7 @@ targets:
         PRODUCT_NAME: Muxway
         TARGETED_DEVICE_FAMILY: "1"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        CODE_SIGN_ENTITLEMENTS: App/Muxway/Muxway.entitlements
     info:
       path: App/Muxway/Info.plist
       properties:
@@ -49,6 +57,16 @@ targets:
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
+        # Siri does not hear the made-up word "muxway" as one word: these are what it writes
+        # down when the name is spoken, and any of them stands for the app in a phrase
+        # (docs/features/siri.md).
+        INAlternativeAppNames:
+          - INAlternativeAppName: Max Way
+            INAlternativeAppNamePronunciationHint: max way
+          - INAlternativeAppName: Mux Way
+            INAlternativeAppNamePronunciationHint: mucks way
+          - INAlternativeAppName: Mux
+            INAlternativeAppNamePronunciationHint: mucks
         UIAppFonts: [DejaVuSansMono.ttf]
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         UIApplicationSceneManifest:
@@ -60,13 +78,45 @@ targets:
         NSMicrophoneUsageDescription: A clip you record is sent to your hub's transcriber and its words are put on the input line.
         NSLocalNetworkUsageDescription: A hub on your own network is reached directly.
         ITSAppUsesNonExemptEncryption: false
+        MuxwayAppGroup: $(MUXWAY_APP_GROUP)
         UIBackgroundModes: [fetch]
         BGTaskSchedulerPermittedIdentifiers: [$(MUXWAY_BUNDLE_ID).refresh]
+  # The iPhone's widgets: the Home Screen, the Lock Screen, StandBy. No package but the protocol's
+  # rules, no Keychain group, no network: it draws what the app saved in the app group.
+  MuxwayWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: App/MuxwayWidgets
+      - path: App/Shared
+      - path: App/Muxway/UI/Theme.swift
+      - path: App/Muxway/UI/Pixel.swift
+    dependencies:
+      - package: MuxwayProtocol
+        product: MuxwayProtocol
+      - sdk: WidgetKit.framework
+      - sdk: SwiftUI.framework
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: $(MUXWAY_BUNDLE_ID).widgets
+        CODE_SIGN_ENTITLEMENTS: App/MuxwayWidgets/MuxwayWidgets.entitlements
+        TARGETED_DEVICE_FAMILY: "1"
+        SKIP_INSTALL: YES
+    info:
+      path: App/MuxwayWidgets/Info.plist
+      properties:
+        CFBundleDisplayName: muxway
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        MuxwayAppGroup: $(MUXWAY_APP_GROUP)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
   MuxwayWatch:
     type: application
     platform: watchOS
     sources:
       - path: App/MuxwayWatch
+      - path: App/Shared/BoardStore.swift
     dependencies:
       - package: MuxwayProtocol
       - package: MuxwayShared
@@ -92,7 +142,7 @@ targets:
     platform: watchOS
     sources:
       - path: App/MuxwayWatchWidgets
-      - path: App/MuxwayWatch/BoardStore.swift
+      - path: App/Shared
     dependencies:
       - package: MuxwayProtocol
       - sdk: WidgetKit.framework
