@@ -248,6 +248,25 @@ time limit.
   it supersedes (a push never cancels the nightly run, nor the night a
   push's); the jobs of one run never cancel each other.
 
+**Running a failed job again.** The products are kept for a day under
+the name of the attempt that built them (`products-<run>-<attempt>`).
+*Re-run failed jobs* (`gh run rerun <run> --failed`) builds nothing
+when the build had passed, so a shard asks for its own attempt's
+products first, then for each earlier attempt's, newest first: the
+same commit, the same build. After a day they are gone and the shard
+says so at once; then only *Re-run all jobs* (`gh run rerun <run>`)
+builds them again. Before 2026-12-11 a shard asked for its own
+attempt's alone and waited its 35 minutes for products nobody was
+building.
+
+**A build no machine took.** GitHub sometimes gives the build job no
+machine: the job is cancelled after 15 minutes with *The job was not
+acquired by Runner of type hosted even after multiple attempts*, it
+has no step and no log, and every shard ends with *the build job ended
+without products: completed cancelled* (the first nightly run,
+2026-12-10, run 48589960440). No test ran and nothing of the app is
+at fault; running the failed jobs again runs the build with them.
+
 **A change to documents alone skips `mac` and the upload**: `ci`'s
 first job, *what changed*, compares the pull request with its base (a
 push with the commit before it) and calls `mac` only when something

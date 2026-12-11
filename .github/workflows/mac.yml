@@ -197,18 +197,37 @@ jobs:
           MUXWAY_ONLY=boot MUXWAY_WARM=1 scripts/mac-tests.sh "ci-${GITHUB_RUN_ID}-${RUN_NAME}"
 
       # The build job's products, as soon as they are uploaded: asked for every 20 s, and given
-      # up on when the build job ended without them.
+      # up on when the build job ended without them. The products carry the attempt that built
+      # them in their name, and a run of the failed jobs alone builds nothing when the build had
+      # passed: so this attempt's are asked for first, then each earlier attempt's, newest first
+      # (the same commit, the same build). They are kept for a day; after that only a run of
+      # every job builds them again, and the step says so instead of waiting.
       - name: The products of the build job
         timeout-minutes: 35
         env:
           GH_TOKEN: ${{ github.token }}
-          NAME: products-${{ github.run_id }}-${{ github.run_attempt }}
+          NAME: products-${{ github.run_id }}
         run: |
           mkdir -p build/DerivedData/Build products
-          until gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n "$NAME" -D products >/dev/null 2>&1; do
+          while :; do
+            # The build job's state is read before the products are asked for: a build that is
+            # done has uploaded them, so not finding them after that is final.
             build=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs" \
               --jq '.jobs[] | select(.name == "build" or (.name | endswith(" / build"))) | .status + " " + (.conclusion // "")' | head -1)
-            case "$build" in "completed success"|"in_progress "*|"queued "*|"waiting "*|"") ;; *) echo "the build job ended without products: $build"; exit 1 ;; esac
+            attempt=$GITHUB_RUN_ATTEMPT
+            while [ "$attempt" -ge 1 ]; do
+              if gh run download "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" -n "$NAME-$attempt" -D products >/dev/null 2>&1; then
+                echo "the products of attempt $attempt"
+                break 2
+              fi
+              rm -rf products; mkdir products
+              attempt=$((attempt - 1))
+            done
+            case "$build" in
+              "completed success") echo "the build job passed and its products are no longer kept (one day): run every job again, not the failed ones alone"; exit 1 ;;
+              "in_progress "*|"queued "*|"waiting "*|"") ;;
+              *) echo "the build job ended without products: $build"; exit 1 ;;
+            esac
             sleep 20
           done
           tar -xf products/products.tar -C build/DerivedData/Build
