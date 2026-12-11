@@ -45,6 +45,27 @@ body="| | |
 | Run | $where |
 
 $(summary)"
-url=$(gh issue create --title "Run $id: $result @ $commit" --label test-run --label "run:$result" --body "$body")
-[ "$result" = passed ] && gh issue close "$url" --reason completed >/dev/null
+# Through the REST API, and asked again when GitHub does not answer: `gh issue create` looks the
+# labels up through GraphQL first, and on 2026-12-11 that answered 502 once (run 48767666565),
+# which left a run that had passed unrecorded and its job red. An issue is made by one request
+# here, so a request that failed made none and asking again makes no second one.
+again() { # <command...>: up to four times, 10, 20 and 40 s apart
+    local wait=10 try
+    for try in 1 2 3 4; do
+        "$@" && return 0
+        [ "$try" = 4 ] && break
+        echo "GitHub did not take the request (attempt $try): asking again in $wait s" >&2
+        sleep "$wait"; wait=$((wait * 2))
+    done
+    return 1
+}
+repo=${GITHUB_REPOSITORY:-$(gh repo view --json nameWithOwner --jq .nameWithOwner)}
+text=$(mktemp); trap 'rm -f "$text"' EXIT
+printf '%s' "$body" > "$text"
+issue=$(again gh api "repos/$repo/issues" -f title="Run $id: $result @ $commit" \
+    -f "labels[]=test-run" -f "labels[]=run:$result" -F body=@"$text" --jq '[.number, .html_url] | @tsv')
+number=${issue%%$'\t'*}; url=${issue#*$'\t'}
+if [ "$result" = passed ]; then
+    again gh api -X PATCH "repos/$repo/issues/$number" -f state=closed -f state_reason=completed --silent
+fi
 echo "$url"

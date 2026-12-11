@@ -160,7 +160,10 @@ Every run on `main`, and each feature's final run, is recorded as a
 
 `scripts/record-run.sh <run directory>` creates the entry. It is run
 only after `scripts/check-run.py` found nothing: a summary made on the
-Mac's output is never posted unread.
+Mac's output is never posted unread. It makes the issue with one
+request to the REST API and asks again, up to four times, when GitHub
+does not answer: on 2026-12-11 one 502 from GitHub left a run that had
+passed unrecorded and its job red (run 48767666565).
 
 ## CI
 
