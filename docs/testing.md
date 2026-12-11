@@ -129,7 +129,7 @@ Every run writes `test-runs/<timestamp>-<commit>/` (ignored by git):
 | `logs/ui/hub.log`, `agent.log` | the UI run's throwaway hub |
 | `mac/logs/` | `xcodegen`, `swift-macos`, `xcodebuild-*` and each simulator's console log of the app |
 | `mac/timings.txt` | where the Mac half's time went: one line per step (xcodegen, the packages, the build, each simulator booted, warmed and tested), with the clock and the seconds since the start; the summary shows it |
-| `mac/xcuitest.txt` | per configuration: the waits for the app to idle that ran out, and the steps done again after XCUITest gave up (see *What XCUITest itself spent and redid* below) |
+| `mac/xcuitest.txt` | per configuration: the waits for the app to idle that ran out, the steps done again after XCUITest gave up, and the presses made again for the keyboard (see *What XCUITest itself spent and redid* below) |
 | `mac/logs/console-check-<configuration>.txt` | s18, per configuration: how many layout feedback loops ("tried to update multiple times per frame") and background tasks left open ("Background task still not ended") the app's console holds, by kind (see *The app's console* below) |
 | `mac/screens/<simulator>/<step>.png` | a screenshot per step of the UI tests |
 | `secrets-check.txt` | s14: the run's tokens and keys searched in every file of the run |
@@ -331,7 +331,7 @@ is in the console of every simulator run and is expected: no watch is
 paired with the simulator.
 
 **What XCUITest itself spent and redid.** Each configuration's line in
-`xcuitest.txt`, which the summary shows, counts two things that fail no
+`xcuitest.txt`, which the summary shows, counts three things that fail no
 test and that stay in sight. The waits for the app to idle that ran
 out ("App animations complete notification not received", 60 s each;
 issue #6). And the steps done again after XCUITest gave up on
@@ -344,6 +344,15 @@ Background)". `FlowTests` sets such a failure of the runner aside once
 nothing else), does the step again with a fresh `XCUIApplication`, and
 writes `retry-<test>.txt` beside the screenshots; a second failure
 fails the test as before.
+And the presses made again for the keyboard: on the hosted iPhone of
+run 48652691732 `testConnectingByTheForm` pressed the form's first
+field 0.8 s after it appeared, the field never took the keyboard, and
+`typeText` failed with "Neither element nor any descendant has keyboard
+focus". A test that types presses through `focus`, which waits for the
+element to have the keyboard, presses once more when it does not come
+within 6 s, and writes `refocus-<test>-<element>.txt` beside the
+screenshots; a second press that is lost fails the test at `typeText`
+as before.
 
 **What the macOS job does not do.** The two UI tests that work on
 real panes need a throwaway hub, an agent and tmux; the hosted image has
