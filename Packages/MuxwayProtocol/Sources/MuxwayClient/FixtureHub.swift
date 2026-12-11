@@ -37,6 +37,31 @@ public final class FixtureHub: Transport, @unchecked Sendable {
         lock.withLock { if let i = index(address) { panes[i]["mouse"] = on } }
     }
 
+    /// The pane's program exits, as `exit` in its shell: the pane leaves the listing and the host
+    /// renumbers the panes after it in its window, so each of them answers at the address before its own.
+    public func exit(_ address: String) { lock.withLock { leave(address) } }
+
+    private func leave(_ address: String) {
+        do {
+            guard let i = index(address) else { return }
+            let gone = panes.remove(at: i)
+            content[address] = nil
+            let after = panes.indices.filter { j in
+                ["host", "session"].allSatisfy { panes[j][$0] as? String == gone[$0] as? String }
+                    && panes[j]["window_index"] as? Int == gone["window_index"] as? Int
+                    && (panes[j]["pane_index"] as? Int ?? 0) > (gone["pane_index"] as? Int ?? 0)
+            }.sorted { (panes[$0]["pane_index"] as? Int ?? 0) < (panes[$1]["pane_index"] as? Int ?? 0) }
+            for j in after {
+                guard let old = panes[j]["address"] as? String, let n = panes[j]["pane_index"] as? Int,
+                      let dot = old.lastIndex(of: ".") else { continue }
+                let next = "\(old[...dot])\(n - 1)"
+                panes[j]["pane_index"] = n - 1
+                panes[j]["address"] = next
+                content[next] = content.removeValue(forKey: old)
+            }
+        }
+    }
+
     /// Answers a wheel `count` as a hub from before the field does: `bad_input`.
     public func refuseWheelCounts() { lock.withLock { countless = true } }
 
@@ -246,6 +271,9 @@ public final class FixtureHub: Transport, @unchecked Sendable {
             guard let alias = body["alias"] as? String, Lens.alias.matches(alias) else { return refuse(400, "bad_alias") }
             panes[i]["alias"] = alias
             return json(200, ["pane": panes[i]])
+        case "close":
+            leave(address)
+            return HTTPResponse(status: 204)
         case "mail":
             guard let text = body["text"] as? String, !text.isEmpty else { return refuse(400, "bad_input") }
             seq += 1

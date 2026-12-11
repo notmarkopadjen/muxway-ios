@@ -22,7 +22,8 @@ public enum Follow {
         public var empty: Bool { moved.isEmpty && gone.isEmpty }
     }
 
-    /// One pass over `hub`'s listing for the view's `open` keys: `idOf` is a tile's id ("" for none),
+    /// One pass over `hub`'s listing for the keys the app remembers something by, `open`: the
+    /// view's tiles, and the panes that are no tile now. `idOf` is a key's pane id ("" for none),
     /// `missing` the keys whose read found no pane at the address, `panes` the hub's listing with
     /// the hub set on every pane, `hostOnline` what the hosts listing says. A tile without an id is
     /// left to its reads, unless they found nothing. A tile whose pane is listed elsewhere moves; one
