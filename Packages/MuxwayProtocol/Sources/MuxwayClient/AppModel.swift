@@ -159,6 +159,8 @@ public final class AppModel {
     public internal(set) var states: [String: PaneState] = [:]
     /// The last event's kind per pane, as the hub sent it.
     public internal(set) var lastKind: [String: String] = [:]
+    /// The pane each of those events named, by its id: the kind follows the pane, not its address.
+    @ObservationIgnored var kindId: [String: String] = [:]
     /// Rows picked in the list for *open side by side*.
     public internal(set) var picked: [String] = []
     /// A line for the owner: a refused token, a refusal in words. Shown until dismissed.
@@ -376,6 +378,8 @@ public final class AppModel {
         for k in gone { closeTile(k, release: false) }
         for k in states.keys where Keys.hub(k) == id { states[k]?.fitTask?.cancel(); states[k] = nil }
         lastKind = lastKind.filter { Keys.hub($0.key) != id }
+        kindId = kindId.filter { Keys.hub($0.key) != id }
+        focusedAt = focusedAt.filter { Keys.hub($0.key) != id }
         picked.removeAll { Keys.hub($0) == id }
         talkSeen[id] = nil
         store.saveTalkSeen(talkSeen)
@@ -485,9 +489,7 @@ public final class AppModel {
                     let ev = try await c.api.events(c.cursor, wait: 30)
                     if Task.isCancelled { return }
                     c.cursor = ev.next
-                    for e in ev.events where !e.address.isEmpty && !e.kind.isEmpty {
-                        self.lastKind[Keys.make(c.id, e.address)] = e.kind
-                    }
+                    for e in ev.events where !e.address.isEmpty && !e.kind.isEmpty { self.noteKind(c, e) }
                     if ev.events.contains(where: { $0.kind == "desk" }) { await self.fetchDesk(c) }
                     if !ev.events.isEmpty { self.refreshList(c) }
                 } catch let e as ApiError {
@@ -499,6 +501,22 @@ public final class AppModel {
                 }
             }
         }
+    }
+
+    /// An event's kind, kept for its pane. The event may be ahead of the listing: what was kept
+    /// for the same pane at the address it had before goes, so that it cannot come back over this.
+    func noteKind(_ c: Conn, _ e: Event) {
+        let key = Keys.make(c.id, e.address)
+        let id = Follow.id(e.paneId)
+        if !id.isEmpty {
+            let host = e.address.prefix { $0 != "/" }
+            for (k, known) in kindId where known == id && k != key && Keys.hub(k) == c.id && Keys.address(k).prefix(while: { $0 != "/" }) == host {
+                kindId[k] = nil
+                lastKind[k] = nil
+            }
+        }
+        lastKind[key] = e.kind
+        kindId[key] = id.isEmpty ? nil : id
     }
 
     // MARK: the listing
@@ -521,6 +539,10 @@ public final class AppModel {
         do {
             let hosts = try await c.api.hosts()
             let panes = try await c.api.panes()
+            // What the last listing had at each address: what the app remembers by address and
+            // never read (a row's mark, a picked row) follows its pane by this.
+            var before: [String: String] = [:]
+            for p in c.panes where !p.paneId.isEmpty { before[p.key] = p.paneId }
             c.hosts = hosts.map { var h = $0; h.hub = c.id; return h }
             c.panes = panes.map { var p = $0; p.hub = c.id; return p }
             c.listError = nil
@@ -533,7 +555,7 @@ public final class AppModel {
                 c.admin = (try? await c.api.isAdmin()) ?? false
                 c.probed = true
             }
-            reconcile(c)
+            reconcile(c, before: before)
             openPending()
             await fetchDesk(c)
             await fetchColours(c)
@@ -559,23 +581,77 @@ public final class AppModel {
         refreshList(c)
     }
 
-    /// After a listing: a tile whose pane moved follows it by id, one whose pane is gone closes.
-    func reconcile(_ c: Conn) {
+    /// After a listing. An address is a position, and the host renumbers its panes when one
+    /// closes or one is made between them, so everything the app remembers by address follows its
+    /// pane by id: a tile whose pane moved goes with it and one whose pane is gone closes, and so
+    /// does what is remembered of a pane that is no tile now (its last frame and the id that came
+    /// with it, when it was focused, whether its row is picked, its last event). Without this, the
+    /// pane that took a closed pane's address would be opened with the closed pane's id and every
+    /// read of it refused as another pane's. `before` is the last listing's id per key, for what
+    /// never learnt an id of its own.
+    func reconcile(_ c: Conn, before: [String: String] = [:]) {
         let open = view.tiles
+        var seen = Set(open)
+        let rest = (Array(states.keys) + Array(focusedAt.keys) + picked).filter { Keys.hub($0) == c.id && seen.insert($0).inserted }
         let missing = Set(open.filter { states[$0]?.missing == true })
-        let out = Follow.reconcile(c.id, open: open, idOf: { self.states[$0]?.paneId ?? "" }, missing: missing, panes: c.panes,
-                                   hostOnline: { name in c.hosts.first { $0.name == name }?.online ?? false })
-        if out.empty { return }
+        let online: (String) -> Bool = { name in c.hosts.first { $0.name == name }?.online ?? false }
+        let out = Follow.reconcile(c.id, open: open + rest, idOf: { k in
+            if let id = self.states[k]?.paneId, !id.isEmpty { return id }
+            return before[k] ?? ""
+        }, missing: missing, panes: c.panes, hostOnline: online)
+        // The gone first: a pane that moved may take a gone one's address.
+        for k in out.gone {
+            if view.tiles.contains(k) { closeTile(k, release: false) }
+            forget(k)
+        }
         move(out.moved)
-        for k in out.gone { closeTile(k, release: false) }
+
+        let kinds = lastKind.keys.filter { Keys.hub($0) == c.id }
+        let marks = Follow.reconcile(c.id, open: kinds, idOf: { self.kindId[$0] ?? before[$0] ?? "" }, missing: [], panes: c.panes, hostOnline: online)
+        for k in marks.gone { lastKind[k] = nil; kindId[k] = nil }
+        var carried: [String: (String, String?)] = [:]
+        for old in marks.moved.keys {
+            if let kind = lastKind.removeValue(forKey: old) { carried[old] = (kind, kindId.removeValue(forKey: old)) }
+        }
+        for (old, next) in marks.moved {
+            guard let (kind, id) = carried[old] else { continue }
+            lastKind[next] = kind
+            kindId[next] = id ?? before[old]
+        }
     }
 
-    /// Tiles carried to their panes' new keys.
+    /// Nothing is remembered of the pane that was at `key`; a tile there is closed first.
+    func forget(_ key: String) {
+        if let s = states.removeValue(forKey: key) {
+            s.fitTask?.cancel()
+            s.wheelTask?.cancel()
+        }
+        focusedAt[key] = nil
+        picked.removeAll { $0 == key }
+    }
+
+    /// A pane about to become a tile at `key`: what is remembered there of another pane, by the
+    /// listing's id, is dropped, so the tile starts with nothing and learns its own pane.
+    func ownState(_ key: String) {
+        guard !view.tiles.contains(key), let s = states[key], !s.paneId.isEmpty,
+              let listed = panes.first(where: { $0.key == key }), !listed.paneId.isEmpty, listed.paneId != s.paneId else { return }
+        forget(key)
+    }
+
+    /// What is remembered of panes carried to their new keys, the tiles with it.
     func move(_ moved: [String: String]) {
         if moved.isEmpty { return }
         var carried: [String: PaneState] = [:]
-        for old in moved.keys { carried[old] = states.removeValue(forKey: old) }
-        for (old, next) in moved { if let s = carried[old] { state(next).take(s) } }
+        var at: [String: Int64] = [:]
+        for old in moved.keys {
+            carried[old] = states.removeValue(forKey: old)
+            at[old] = focusedAt.removeValue(forKey: old)
+        }
+        for (old, next) in moved {
+            if let s = carried[old] { state(next).take(s) }
+            if let t = at[old] { focusedAt[next] = t }
+        }
+        picked = picked.map { moved[$0] ?? $0 }
         view.tiles = view.tiles.map { moved[$0] ?? $0 }
         view.focused = moved[view.focused] ?? view.focused
         if let u = view.unzoomed { view.unzoomed = u.map { moved[$0] ?? $0 } }

@@ -295,7 +295,11 @@ bar). The swipe from the leading edge, or `<`, goes back to the list.
   escape is dropped, and a link opens only as `http` or `https`.
 - A tile shows its own pane or nothing: it knows the pane by its id, an
   answer from another pane at the same address is not drawn, and a tile
-  whose pane left the listing closes (`Follow`).
+  whose pane left the listing closes (`Follow`). The same holds for what
+  is remembered of a pane that is no tile now (its last frame and id, its
+  last event, a picked row): after every listing it follows its pane to
+  the pane's new address or is dropped with it, so the pane that took a
+  closed pane's address opens as itself.
 
 Tests: `AnsiTests`, `InputTests`, `TilesTests`, `WindowLayoutTests`,
 `TileLayoutTests`, `FollowTests`, `CommandsTests`, `RulesTests`,

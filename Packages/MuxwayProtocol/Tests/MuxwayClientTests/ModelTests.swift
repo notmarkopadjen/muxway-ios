@@ -65,6 +65,99 @@ final class ModelTests: XCTestCase {
         XCTAssertEqual(model.state(key(model, claude)).pane?.paneId, "%1")
     }
 
+    private let codex = "alice-laptop/work/1.2"
+
+    func testThePaneThatTookAClosedPanesAddressOpens() async {
+        let (model, hub, _) = make()
+        await model.listAll()
+        let at = key(model, shell)
+        model.openPane(at)
+        await wait("the shell's frame") { model.state(at).read }
+        XCTAssertEqual(model.state(at).pane?.paneId, "%2")
+        model.back()
+        // `exit` in the shell: the host renumbers codex from 1.2 to 1.1.
+        hub.exit(shell)
+        await model.listAll()
+        XCTAssertEqual(model.view.tiles, [], "the closed pane's tile is gone")
+        XCTAssertNil(model.states[at], "and nothing of it is remembered at its address")
+        XCTAssertEqual(model.pane(at)?.paneId, "%3")
+        model.openPane(at)
+        await wait("the frame of the pane now there") { model.state(at).read }
+        XCTAssertTrue(model.state(at).content.contains("refactor the api"))
+        XCTAssertEqual(model.state(at).pane?.paneId, "%3")
+        await model.listAll()
+        await model.pollOnce(at)
+        XCTAssertEqual(model.view.tiles, [at], "the tile stays open")
+        XCTAssertTrue(model.viewOpen)
+    }
+
+    func testAPaneClosedFromTheAppLeavesItsAddressToTheNextOne() async {
+        let (model, _, _) = make()
+        await model.listAll()
+        let at = key(model, shell)
+        model.openPane(at)
+        await wait("the shell's frame") { model.state(at).read }
+        model.closePane(at)
+        await wait("the listing without it") { model.panes.count == 6 }
+        model.openPane(at)
+        await wait("the frame of the pane now there") { model.states[at]?.read == true }
+        XCTAssertEqual(model.state(at).pane?.paneId, "%3")
+        await model.listAll()
+        XCTAssertEqual(model.view.tiles, [at])
+    }
+
+    func testWhatIsRememberedOfAPaneFollowsItToItsNewAddress() async {
+        let (model, hub, _) = make()
+        await model.listAll()
+        let c = model.conns[0]
+        let old = key(model, codex), next = key(model, shell)
+        // Read once, then no tile: its frame and its id stay remembered at its address.
+        model.openPane(old)
+        await wait("codex's frame") { model.state(old).read }
+        model.openPane(key(model, claude))
+        model.togglePicked(old)
+        model.noteKind(c, Event(seq: 1, at: 0, host: "alice-laptop", address: codex, paneId: "%3", alias: "", kind: "working", text: ""))
+        model.noteKind(c, Event(seq: 2, at: 0, host: "alice-laptop", address: shell, paneId: "%2", alias: "", kind: "done", text: ""))
+        hub.exit(shell)
+        await model.listAll()
+        XCTAssertNil(model.states[old])
+        XCTAssertEqual(model.states[next]?.paneId, "%3")
+        XCTAssertTrue(model.states[next]?.content.contains("refactor the api") ?? false)
+        XCTAssertEqual(model.picked, [next])
+        XCTAssertEqual(model.lastKind[next], "working", "the event is the pane's, not the address's")
+        XCTAssertNil(model.lastKind[old])
+        XCTAssertEqual(model.status(model.pane(next)!), .working)
+        XCTAssertEqual(model.view.tiles, [key(model, claude)], "another pane's tile is left alone")
+        model.openPane(next)
+        await model.pollOnce(next)
+        await model.listAll()
+        XCTAssertEqual(model.view.tiles, [next])
+    }
+
+    func testAnEventAheadOfTheListingIsNotOverwrittenByTheOlderOne() async {
+        let (model, hub, _) = make()
+        await model.listAll()
+        let c = model.conns[0]
+        model.noteKind(c, Event(seq: 1, at: 0, host: "alice-laptop", address: codex, paneId: "%3", alias: "", kind: "working", text: ""))
+        hub.exit(shell)
+        // The host already says codex is at 1.1; the listing still has it at 1.2.
+        model.noteKind(c, Event(seq: 2, at: 0, host: "alice-laptop", address: shell, paneId: "%3", alias: "", kind: "done", text: ""))
+        XCTAssertNil(model.lastKind[key(model, codex)])
+        await model.listAll()
+        XCTAssertEqual(model.lastKind[key(model, shell)], "done")
+    }
+
+    func testAStaleStateIsDroppedWhenItsAddressIsOpenedBeforeAListingSettledIt() async {
+        let (model, _, _) = make()
+        await model.listAll()
+        let at = key(model, shell)
+        model.state(at).paneId = "%9"
+        model.openPane(at)
+        await wait("the frame") { model.states[at]?.read == true }
+        XCTAssertEqual(model.state(at).pane?.paneId, "%2")
+        XCTAssertEqual(model.view.tiles, [at])
+    }
+
     func testTypingSendsTheTextThenEnterAndTakesTheFrame() async {
         let (model, hub, _) = make()
         await model.listAll()

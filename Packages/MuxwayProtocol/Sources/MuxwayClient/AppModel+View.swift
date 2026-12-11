@@ -40,6 +40,7 @@ extension AppModel {
 
     func setTiles(_ keys: [String], focus: String, keepArrangement: Bool = false) {
         let before = view.tiles
+        for k in keys { ownState(k) }
         view.tiles = Array(keys.prefix(AddMenu.maxTiles))
         view.focused = view.tiles.contains(focus) ? focus : (view.tiles.first ?? "")
         if before.count != view.tiles.count && !keepArrangement {
@@ -164,6 +165,7 @@ extension AppModel {
         var tiles = view.tiles
         let at = view.focusIndex
         keep(tiles[at])
+        ownState(key)
         tiles[at] = key
         view.tiles = tiles
         view.focused = key
