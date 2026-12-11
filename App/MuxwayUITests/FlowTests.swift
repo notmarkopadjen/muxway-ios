@@ -149,6 +149,25 @@ final class FlowTests: XCTestCase {
         return e
     }
 
+    /// A press that takes the keyboard, for the text that is typed next. A press that lands while
+    /// the screen is still arriving (a form coming up, a tile being sized) is lost, and `typeText`
+    /// then fails with "Neither element nor any descendant has keyboard focus": on the hosted
+    /// iPhone of run 48652691732 the form's first field was pressed 0.8 s after it appeared and
+    /// never took the keyboard. The focus is waited for, the press is made once more when it does
+    /// not come, and `refocus-<test>-<element>.txt` beside the screenshots says so; a second
+    /// press that is lost too fails at `typeText` as before.
+    private func focus(_ e: XCUIElement, _ id: String) {
+        let focused = NSPredicate(format: "hasKeyboardFocus == true")
+        e.tap()
+        // Asked once before waiting: a press returns when the app is idle, most often with the focus.
+        if (e.value(forKey: "hasKeyboardFocus") as? Bool) == true { return }
+        if XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: focused, object: e)], timeout: 6) == .completed { return }
+        let test = name.components(separatedBy: " ").last?.trimmingCharacters(in: CharacterSet(charactersIn: "]")) ?? name
+        note("refocus-\(test)-\(id)", "\(id) at \(e.frame) did not take the keyboard in 6 s (keyboards \(app.keyboards.count)): pressed once more")
+        e.tap()
+        _ = XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: focused, object: e)], timeout: 10)
+    }
+
     /// The keyboard's first showing on a fresh simulator carries the system's own card ("Speed up
     /// your typing by sliding your finger…", seen on the folded Duo, 2026-12-09) until its
     /// *Continue* is pressed; like an alert, it is the system's and is put away before the test
@@ -209,10 +228,10 @@ final class FlowTests: XCTestCase {
         launch(["-fixture", "demo", "-screen", "hubs"])
         wait("hubs.add").tap()
         let url = wait("hub.url")
-        url.tap()
+        focus(url, "hub.url")
         url.typeText("hub.example.com")
         let token = element("hub.token")
-        token.tap()
+        focus(token, "hub.token")
         token.typeText("fixture-token")
         shot("connect")
         element("hub.save").tap()
@@ -224,10 +243,10 @@ final class FlowTests: XCTestCase {
         launch(["-fixture", "demo", "-screen", "hubs"])
         wait("hubs.add").tap()
         let url = wait("hub.url")
-        url.tap()
+        focus(url, "hub.url")
         url.typeText("http://hub.example.com")
         let token = element("hub.token")
-        token.tap()
+        focus(token, "hub.token")
         token.typeText("fixture-token")
         element("hub.save").tap()
         XCTAssertTrue(wait("hub.error").label.contains("Plain HTTP"))
@@ -250,7 +269,7 @@ final class FlowTests: XCTestCase {
         XCTAssertTrue(waitValue("pane.content", contains: "git status"))
         shot("pane")
         let line = deckLine()
-        line.tap()
+        focus(line, "line")
         line.typeText("echo muxway")
         shot("typed")
         element("send").tap()
@@ -787,7 +806,7 @@ final class FlowTests: XCTestCase {
         wait(shell).tap()
         XCTAssertTrue(waitValue("pane.content", contains: "git status"))
         let line = deckLine()
-        line.tap()
+        focus(line, "line")
         line.typeText("echo half")
         shot("u3-1-closed-typed")
         try sweepHinge(to: .pi)
@@ -1117,7 +1136,7 @@ final class FlowTests: XCTestCase {
         XCTAssertTrue(waitValue("debug.follow", contains: "following"), "the app does not follow its hubs after coming back")
         XCTAssertTrue((element("debug.follow").value as? String)?.hasSuffix(process) == true, "the app was ended while it was away")
         let line = deckLine()
-        line.tap()
+        focus(line, "line")
         line.typeText("echo back")
         element("send").tap()
         XCTAssertTrue(waitValue("pane.content", contains: "echo back"))
@@ -1146,7 +1165,7 @@ final class FlowTests: XCTestCase {
         _ = wait("pane.content")
         shot("hub-pane")
         let line = deckLine()
-        line.tap()
+        focus(line, "line")
         let word = "muxway-ui-\(Int.random(in: 1000...9999))"
         line.typeText("echo \(word)")
         element("send").tap()

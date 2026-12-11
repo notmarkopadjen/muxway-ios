@@ -293,12 +293,14 @@ console_check() { # <configuration name>
 # What XCUITest itself spent and redid in a configuration, one line each in xcuitest.txt, which the
 # summary shows: the waits for the app to idle that ran out (60 s each: "App animations complete
 # notification not received", issue #6) and the steps the tests did again after the runner gave
-# up on launching, bringing back or ending an app (issue #5; the tests write retry-*.txt).
+# up on launching, bringing back or ending an app (issue #5; the tests write retry-*.txt), and
+# the presses made once more because the first did not take the keyboard (refocus-*.txt).
 runner_check() { # <configuration name>
-    local name=$1 waits retries
+    local name=$1 waits retries presses
     waits=$(grep -c "App animations complete notification not received" "$out/logs/xcodebuild-test-$name.log" 2>/dev/null)
     retries=$(find "$out/screens/$name" -name 'retry-*.txt' 2>/dev/null | wc -l | tr -d ' ')
-    echo "$name$shard_tag: ${waits:-0} waits for the app to idle ran out (60 s each), $retries steps done again after XCUITest gave up" >> "$out/xcuitest.txt"
+    presses=$(find "$out/screens/$name" -name 'refocus-*.txt' 2>/dev/null | wc -l | tr -d ' ')
+    echo "$name$shard_tag: ${waits:-0} waits for the app to idle ran out (60 s each), $retries steps done again after XCUITest gave up, $presses presses made again for the keyboard" >> "$out/xcuitest.txt"
 }
 
 run_tests() { # <name> <device id> <extra xcodebuild arguments...>
