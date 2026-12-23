@@ -143,10 +143,8 @@ struct PaneListView: View {
         if !picking { model.clearPicked() }
     }
 
-    private func shown(_ p: Pane) -> Bool {
-        let f = filter.trimmingCharacters(in: .whitespaces).lowercased()
-        return f.isEmpty || p.name.lowercased().contains(f) || p.place.lowercased().contains(f)
-    }
+    /// The filter reads the name, the place and the directory, the whole path.
+    private func shown(_ p: Pane) -> Bool { Directories.matches(p, filter: filter) }
 
     var body: some View {
         let _ = model.tick
@@ -239,7 +237,10 @@ struct PaneListView: View {
         }
         let groups = model.groups
         ForEach(c.hosts, id: \.name) { host in
-            let rows = Groups.pullTogether(c.panes.filter { $0.host == host.name && !$0.later && shown($0) }, groups: groups, key: { $0.key })
+            let listed = c.panes.filter { $0.host == host.name && !$0.later }
+            let rows = Groups.pullTogether(listed.filter(shown), groups: groups, key: { $0.key })
+            // The host's directories stand in one column, whatever the filter leaves of them.
+            let column = Directories.column(listed.map(\.cwd))
             Section {
                 if !host.online {
                     Text("offline").font(Term.ui(12)).foregroundStyle(theme.dim).rowChrome(theme)
@@ -247,7 +248,7 @@ struct PaneListView: View {
                 ForEach(rows) { p in
                     PaneRow(pane: p, status: model.status(p), selected: model.viewOpen && model.view.focused == p.key,
                             shown: model.viewOpen && model.view.tiles.contains(p.key),
-                            picked: picking ? model.picked.contains(p.key) : nil, group: groups[p.key], colour: model.colour(of: p),
+                            picked: picking ? model.picked.contains(p.key) : nil, group: groups[p.key], colour: model.colour(of: p), column: column,
                             age: model.ago(p.attention?.at ?? p.activity))
                         .tag(Optional(p.key))
                         .contextMenu { PaneMenu(pane: p, model: model) }
@@ -286,8 +287,9 @@ extension View {
     }
 }
 
-/// One pane of the list: the lens's glyph, the name, the folder behind the directory's mark,
-/// the state's word and how long.
+/// One pane of the list: the lens's glyph, the name, the state's word and how long; under them
+/// the directory's mark and the directory, both in the directory's colour, and the place. The
+/// list is not grouped by directory: every row says its own (the core's guideline, §1.3).
 struct PaneRow: View {
     let pane: Pane
     let status: Lens.Status
@@ -299,6 +301,8 @@ struct PaneRow: View {
     let picked: Bool?
     let group: Int?
     let colour: String?
+    /// The width of the host's directory column, in characters; 0 where no pane of it has one.
+    var column = 0
     let age: String
     @Environment(\.theme) private var theme
 
@@ -326,9 +330,14 @@ struct PaneRow: View {
                         .foregroundStyle(hot && !selected ? theme.bright : fg)
                 }
                 HStack(spacing: 0) {
-                    if let folder = Lens.folder(pane) {
-                        Text("▌").foregroundStyle(selected ? theme.bg : DirColour.color(colour, theme) ?? theme.ink)
-                        Text("\(folder) ").font(Term.ui(11, bold: true))
+                    if pane.cwd != nil {
+                        Text("▌ ").foregroundStyle(selected ? theme.bg : DirColour.color(colour, theme) ?? theme.ink)
+                        Text("\(Directories.cell(pane.cwd, width: column))  ").font(Term.ui(11, bold: true))
+                            .foregroundStyle(selected ? theme.bg : DirColour.ink(colour, theme) ?? theme.ink)
+                    } else {
+                        // No directory: a faint bar, and the column left empty so the places line up.
+                        Text("│ ").foregroundStyle(selected ? theme.bg : theme.rule)
+                        if column > 0 { Text("\(Directories.cell(nil, width: column))  ").font(Term.ui(11, bold: true)) }
                     }
                     Text(pane.place).foregroundStyle(dim).lineLimit(1).truncationMode(.head)
                     if !pane.writable { Text(" · read only").foregroundStyle(dim) }
@@ -347,7 +356,7 @@ struct PaneRow: View {
         .overlay(alignment: .leading) { if group != nil { Rectangle().fill(theme.talk).frame(width: 3) } }
         .rowChrome(theme)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(d.name)\(d.status.isEmpty ? "" : ", \(d.status)"), \(pane.place)")
+        .accessibilityLabel("\(d.name)\(d.status.isEmpty ? "" : ", \(d.status)")\(pane.cwd.map { ", in \(Directories.short($0))" } ?? ""), \(pane.place)")
         .accessibilityValue("\(word)\(age.isEmpty ? "" : ", \(age)")\(pane.writable ? "" : ", read only")\(picked == true ? ", picked" : "")\(shown && !selected ? ", open in a tile" : "")")
         .accessibilityAddTraits(selected ? [.isButton, .isSelected] : [.isButton])
         .accessibilityIdentifier("pane.\(pane.address)")
@@ -407,6 +416,12 @@ enum DirColour {
     static func color(_ name: String?, _ theme: Theme) -> Color? {
         guard let rgb = Colours.rgb(name, paper: !theme.tokens.dark) else { return nil }
         return Color(hex: UInt32(truncatingIfNeeded: rgb))
+    }
+
+    /// The ink the directory's path is written in: its hue where that meets 4.5:1 on the
+    /// theme's ground, else the theme's ink (`ThemeTokens.directoryInk`).
+    static func ink(_ name: String?, _ theme: Theme) -> Color? {
+        theme.tokens.directoryInk(name).map { Color(hex: $0) }
     }
 }
 

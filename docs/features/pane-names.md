@@ -18,15 +18,19 @@ what is listed under *Not built yet*.
   title (see [lenses](lenses.md)).
 - **The folder.** The listing carries `cwd` for a pane whose directory
   lies under one of the host's preview roots, for a writer. A tile's
-  header and the list's row show its last segment after the directory's
-  colour mark `▌`: one of the guideline's twelve colours, by the hub's
-  pins (`GET /v1/colours`) or else by a hash of the path (`Colours`). A
-  pane outside the roots, a host without roots and a read-only token
-  show neither.
+  header shows its last segment after the directory's colour mark `▌`:
+  one of the guideline's twelve colours, by the hub's pins (`GET
+  /v1/colours`) or else by a hash of the path (`Colours`). The list's
+  row says the directory after the same mark, shortened and in that
+  colour (see [the pane list](panes.md), *The directory*), and the name
+  sheet says the whole path. A pane outside the roots, a host without
+  roots and a read-only token show neither; such a row of the list
+  starts with a faint `│`.
 - **The name sheet.** *Rename* in the pane's menu (a row, a tab or a
   tile's header held) or in the pane view's bar, for a writable pane on
   a host whose agent names panes (`rename` in `GET /v1/hosts`), opens a
-  system sheet with the pane's place over a field. What is typed becomes
+  system sheet with the pane's place and its whole directory over a
+  field. What is typed becomes
   a name as it goes (`Lens.aliasOf`: lower case, a blank or `_` to `-`,
   anything else outside `a-z 0-9 -` dropped, 32 at most; `Fix Tests`
   reads `fix-tests`), and the line under it says *will be named
@@ -85,8 +89,9 @@ the place only.
   them.
 - `cwd` is a path on the host, sent only to a writer, wherever it lies
   (an agent from before the core's #481, 2026-12-08, sent it only under
-  a preview root); listing it still needs a root. The phone shows its last segment, derives nothing but the
-  colour, and never logs it; the listing drops a `cwd` with control
+  a preview root); listing it still needs a root. The phone shows it shortened on the list's row, its last segment in a
+  header and the whole of it in the name sheet, reads it in the list's
+  filter, derives nothing but the colour, and never logs or sends it; the listing drops a `cwd` with control
   characters or over the length the protocol allows. A name from a hub
   is shown as text and cannot carry a control character.
 - Nothing is logged on the phone. The hub and the agent audit the

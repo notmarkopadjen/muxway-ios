@@ -22,7 +22,11 @@ struct NameSheet: View {
                         .font(Term.ui(15))
                         .accessibilityIdentifier("name.field")
                 } header: {
-                    Text(pane?.place ?? "")
+                    // The whole directory, which the list's row shortens.
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(pane?.place ?? "")
+                        if let cwd = pane?.cwd { Text(cwd).textCase(nil).accessibilityIdentifier("name.directory") }
+                    }
                 } footer: {
                     Text(alias.isEmpty ? "empty: the pane goes by its program again" : "will be named \(alias)")
                 }

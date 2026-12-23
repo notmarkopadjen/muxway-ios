@@ -55,6 +55,15 @@ public struct ThemeTokens: Equatable, Sendable {
         ]
     }
 
+    /// The ink a directory's path is written in on this theme's ground: the directory's hue
+    /// (`Colours`, by name) where it meets 4.5:1 there, else the theme's ink, since a path is
+    /// text. The mark `▌` is a mark and keeps the hue. Nil for a word that is no name.
+    public func directoryInk(_ name: String?) -> UInt32? {
+        guard let rgb = Colours.rgb(name, paper: !dark) else { return nil }
+        let hue = UInt32(truncatingIfNeeded: rgb)
+        return ThemeTokens.contrast(hue, background) >= 4.5 ? hue : ink
+    }
+
     /// WCAG 2 relative luminance of 0xRRGGBB.
     public static func luminance(_ rgb: UInt32) -> Double {
         func channel(_ v: UInt32) -> Double {
