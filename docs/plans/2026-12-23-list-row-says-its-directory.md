@@ -110,11 +110,18 @@ host, person or path.
 
 ## Review (after implementation)
 
-- [ ] Diff matches the plan, deviations explained here
-- [ ] Security rules (AGENTS.md section 2) hold
-- [ ] Privacy check passed: `scripts/prepush-check.sh` clean and diff read
-- [ ] Docs and diagrams updated
+- [x] Diff matches the plan, deviations explained here: one more change,
+  found in the open Duo's screenshot. With the column before the place,
+  a read-only row in the narrow list broke *read only* over two lines;
+  those words now stay on one line and the place gives way.
+- [x] Security rules (AGENTS.md section 2) hold
+- [x] Privacy check passed: `scripts/prepush-check.sh` clean and diff read
+- [x] Docs and diagrams updated
+
+Not seen in a screenshot: the faint `│` of a row with no directory. The
+fixture hub's listed panes all have one; the cell is unit-tested, its
+drawing is not.
 
 ## Test run
 
-In the pull request.
+In the pull request (#54).
