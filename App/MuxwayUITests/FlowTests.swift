@@ -221,7 +221,25 @@ final class FlowTests: XCTestCase {
         XCTAssertTrue(element("parked.build-box/logs/1.0").exists)
         XCTAssertEqual(element("bar.Inbox").value as? String, "2 waiting")
         XCTAssertTrue(element("bar.Panes").isSelected)
+        // Every row says its own directory, shortened; a pane without one says none.
+        XCTAssertTrue(element(claude).label.contains(", in ~/…/app, "), element(claude).label)
+        XCTAssertTrue(element("pane.alice-laptop/work/1.2").label.contains(", in ~/…/api, "))
         shot("list")
+    }
+
+    /// The filter reads the directory, the whole path: a project's path leaves its rows alone.
+    func testTheFilterNarrowsTheListByDirectory() {
+        launch()
+        _ = wait(claude)
+        wait("bar.Filter").tap()
+        let field = wait("list.filter")
+        focus(field, "list.filter")
+        field.typeText("src/api")
+        XCTAssertTrue(waitGone(claude))
+        XCTAssertTrue(element("pane.alice-laptop/work/1.2").exists)
+        XCTAssertFalse(element(shell).exists)
+        XCTAssertFalse(element("pane.build-box/ci/1.0").exists)
+        shot("list-filter-directory")
     }
 
     func testConnectingByTheForm() {

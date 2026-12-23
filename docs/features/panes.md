@@ -6,8 +6,13 @@ hub's own order.
 ```
 ┌─ ALICE-LAPTOP ─────────────────────
 │ [?] ✳ Claude  add an index      QUESTION │
-│     ▌app alice-laptop/work/1.0       2m │
+│     ▌ ~/…/app  alice-laptop/work/1.0  2m │
 │ [·] zsh                            QUIET │
+│     ▌ ~/…/app  alice-laptop/work/1.1     │
+│ [·] codex  refactor the api        QUIET │
+│     ▌ ~/…/api  alice-laptop/work/1.2     │
+│ [·] tail                           QUIET │
+│     │          alice-laptop/logs/1.0     │
 │ + pane
 ┌─ LATER ────────────────────────────
 ┆ [☾] build-box tail                   1h ┆
@@ -16,8 +21,8 @@ hub's own order.
 - A row: the lens's glyph in brackets (`?` `!` `z` `✓` waiting, `⟳`
   working, `✓` done, `·` quiet), the name (the alias, else the agent,
   else the command), what the program says of itself, the state's word
-  and how long. Under it the directory's mark `▌` in the directory's
-  colour with the folder, then the place. A waiting pane has its frame
+  and how long. Under it the row's directory and the place (see *The
+  directory*). A waiting pane has its frame
   and name in the theme's `bright`. Panes that talked lately carry a
   rule in the talk hue at the leading edge and are pulled together.
   `✉ n` after the name while the pane's process has unread mail.
@@ -33,12 +38,43 @@ hub's own order.
 - **The desk row** (`[▦] desk · 2 panes · row · by web`) is first under
   a hub that keeps a desk: a tap opens the panes another client left
   open, arranged as they were. See [desk.md](desk.md).
-- **`/`** filters by name or place. Pull down, or `<>`, lists again.
+- **`/`** filters by name, place or directory (the whole path, so
+  `src/app` leaves one project's panes). Pull down, or `<>`, lists again.
 - A hub that cannot be listed says why in a line of its own; the other
   hubs go on. A host that is away says *offline*.
 
 On iPhone Duo's inner display the list stays beside the pane view and
 is the strip: see [duo.md](duo.md).
+
+## The directory
+
+The list is not grouped by directory: every row says its own (the
+core's `docs/ui-guideline.md` §1.3, since 2026-12-22). A host's rows
+stand in the listing's order.
+
+- A row's second line starts with the directory's mark `▌` and the
+  directory the pane works in (`cwd` in the listing), both in the
+  directory's colour: one of the guideline's twelve, by the hub's pins
+  or else by a hash of the path. Two rows of one directory say the same
+  path in the same colour, which is what ties them together.
+- The path is shortened to a phone's width: `~` for the home directory
+  (`/home/alice`, `/Users/alice`, `/root`, as far as the path says),
+  and the last segment alone under it (`~/…/app`, `…/www`). The whole
+  path is in the name sheet (*Rename*), under the place.
+- The directories of a host stand in one column, as wide as the host's
+  longest and no wider than 14 characters (a longer one is cut with
+  `…`), so the places line up. Where no pane of a host has a directory
+  the column is not there.
+- A pane with no directory (one this token may not write, or one on a
+  host that tells none) starts with a faint `│` and has an empty cell.
+- On paper two of the twelve hues (gold, lime) are too pale for text:
+  their path is written in the theme's ink and their mark keeps the
+  hue, so every path meets 4.5:1 (`ThemeTokens.directoryInk`).
+- VoiceOver reads the shortened directory with the row (`in ~/…/app`).
+
+Not here: this list draws no session line and no window row (a card
+names its place), so `+ pane` is one row under a host's panes; and the
+colour pick, which this client has not got. The pins are read.
 
 ## New panes and sessions
 
@@ -97,5 +133,7 @@ stateDiagram-v2
 
 Tests: `ModelTests.testAHubIsListedWithItsHostsAndPanes`,
 `testPickedRowsOpenSideBySide`, `testLaterParksAPaneAndWakeBringsItBack`,
-`GroupsTests`, `LensTests`, `ColoursTests`,
-`FlowTests.testTheListShowsEveryHostAndPane`.
+`GroupsTests`, `LensTests`, `ColoursTests`, `DirectoriesTests`,
+`ThemeTests.testADirectorysPathIsWrittenInAnInkThatMeetsFourPointFiveToOne`,
+`FlowTests.testTheListShowsEveryHostAndPane`,
+`testTheFilterNarrowsTheListByDirectory`.
