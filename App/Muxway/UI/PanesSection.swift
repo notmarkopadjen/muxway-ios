@@ -340,7 +340,8 @@ struct PaneRow: View {
                         if column > 0 { Text("\(Directories.cell(nil, width: column))  ").font(Term.ui(11, bold: true)) }
                     }
                     Text(pane.place).foregroundStyle(dim).lineLimit(1).truncationMode(.head)
-                    if !pane.writable { Text(" · read only").foregroundStyle(dim) }
+                    // Kept on one line: the place gives way (cut at its head), never these words.
+                    if !pane.writable { Text(" · read only").foregroundStyle(dim).lineLimit(1).fixedSize() }
                     Spacer(minLength: 4)
                     Text(age).foregroundStyle(dim)
                 }
