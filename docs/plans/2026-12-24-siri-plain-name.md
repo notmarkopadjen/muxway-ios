@@ -133,21 +133,28 @@ pane's name, security.
 - [x] Privacy check passed: `scripts/prepush-check.sh` clean and diff read
 - [x] Docs and diagrams updated
 
-**Unbuilt.** The app's part (`Intents.swift`, `VoiceTests.swift`,
-`project.yml`) was written on a machine without Xcode. The Mac was in
-reach when the run began and stopped answering before it built
-anything, so nothing here has been compiled against the App Intents
-SDK. Three things the first macOS build decides: that
-`DisplayRepresentation` takes `synonyms`, that `@Parameter` takes
-`requestValueDialog` for an entity, and that the metadata step accepts
-the phrases. And one thing no build decides: whether Siri takes
-*sessions* for the app. That is the owner's hand check.
+**Built on the Mac** (Xcode 27.3, and the 27.3 beta for the poses).
+`DisplayRepresentation` takes `synonyms`, `@Parameter` takes
+`requestValueDialog`, and the metadata step accepts the phrases. The
+first run found one fault: a fourth alternative name, with which the
+app is not installed. Fixed in section 2.
+
+Still no machine's to decide: whether Siri takes *sessions* for the
+app. That is the owner's hand check, on a TestFlight build.
 
 ## Test run
 
-Local run `20261224-181710-02479fb`, commit `02479fb`: the Linux half
-passed (508 tests, none failed, one skipped as before), the secret and
-privacy checks clean. The Mac half did not run: the Mac stopped
-answering during the run, so the app's unit tests, the UI tests and
-the open and part-folded Duo are not in it. The pull request's hosted
-macOS run is the first build.
+Local run `20261224-211046-187a40b`, commit `187a40b`:
+
+- Linux: 508 tests, none failed, one skipped as before.
+- The open and the part-folded Duo (27.3 beta): 31 UI tests passed in
+  each, 5 skipped in each as before.
+- The app's unit tests, `VoiceTests` among them: 24 passed. Run by
+  hand with the 27.3 beta on a simulator made for it, since the
+  configuration that carries them did not start.
+- **Not run: the UI tests on the iPhone and on the folded Duo.** The
+  Mac's own Xcode found no simulator ("CoreSimulator is out of date",
+  an install that asks for the owner's authorisation). The run's
+  verdict is *failed* for that alone. The pull request's hosted run
+  has those two configurations.
+- Secret and privacy checks clean.
