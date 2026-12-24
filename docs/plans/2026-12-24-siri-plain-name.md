@@ -121,4 +121,28 @@ pane's name, security.
 
 ## Review (after implementation)
 
-REVIEW_PENDING
+- [x] Diff matches the plan. One thing dropped against the issue's
+      draft and said in section 2: a session's name as a synonym.
+- [x] Security rules (AGENTS.md section 2) hold: no new grant, switch
+      or request; the answer's matching is untouched and tested.
+- [x] Privacy check passed: `scripts/prepush-check.sh` clean and diff read
+- [x] Docs and diagrams updated
+
+**Unbuilt.** The app's part (`Intents.swift`, `VoiceTests.swift`,
+`project.yml`) was written on a machine without Xcode. The Mac was in
+reach when the run began and stopped answering before it built
+anything, so nothing here has been compiled against the App Intents
+SDK. Three things the first macOS build decides: that
+`DisplayRepresentation` takes `synonyms`, that `@Parameter` takes
+`requestValueDialog` for an entity, and that the metadata step accepts
+the phrases. And one thing no build decides: whether Siri takes
+*sessions* for the app. That is the owner's hand check.
+
+## Test run
+
+Local run `20261224-181710-02479fb`, commit `02479fb`: the Linux half
+passed (508 tests, none failed, one skipped as before), the secret and
+privacy checks clean. The Mac half did not run: the Mac stopped
+answering during the run, so the app's unit tests, the UI tests and
+the open and part-folded Duo are not in it. The pull request's hosted
+macOS run is the first build.
