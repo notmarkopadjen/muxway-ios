@@ -67,6 +67,8 @@ targets:
             INAlternativeAppNamePronunciationHint: mucks way
           - INAlternativeAppName: Mux
             INAlternativeAppNamePronunciationHint: mucks
+          - INAlternativeAppName: Sessions
+            INAlternativeAppNamePronunciationHint: sessions
         UIAppFonts: [DejaVuSansMono.ttf]
         UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
         UIApplicationSceneManifest:

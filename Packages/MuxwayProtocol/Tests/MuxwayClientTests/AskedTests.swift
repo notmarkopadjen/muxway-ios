@@ -33,6 +33,56 @@ final class AskedTests: XCTestCase {
         XCTAssertEqual(Asked.rows("deploy", in: Board.empty), [])
     }
 
+    func testANameIsHeardWithItsNumbersEitherWayAndItsLettersApartFromItsDigits() {
+        let b = board([row(1, "web-api-2"), row(2, "shop"), row(3, "build12"), row(4, "v2ray")])
+        for said in ["web api 2", "Web API two", "web-api-2", "WEB API2"] {
+            XCTAssertEqual(Asked.rows(said, in: b).map(\.name), ["web-api-2"], said)
+        }
+        XCTAssertEqual(Asked.rows("webapi 2", in: b), [], "letters are not put apart, only letters from digits")
+        XCTAssertEqual(Asked.rows("build twelve", in: b).map(\.name), ["build12"])
+        XCTAssertEqual(Asked.rows("build 12", in: b).map(\.name), ["build12"])
+        XCTAssertEqual(Asked.rows("build one two", in: b), [], "digits are not spelt out one by one")
+        XCTAssertEqual(Asked.rows("v two ray", in: b).map(\.name), ["v2ray"])
+        XCTAssertEqual(Asked.rows("web", in: b).map(\.name), ["web-api-2"], "its first words")
+    }
+
+    func testANameTwoPanesAreHeardByIsBothOfThemNeverOne() {
+        let b = board([row(1, "web-api-2"), row(2, "web_api2"), row(3, "web api two"), row(4, "web-api-3")])
+        XCTAssertEqual(Asked.rows("web api two", in: b).map(\.name), ["web api two"], "the exact name wins")
+        XCTAssertEqual(Asked.rows("Web API 2", in: b).map(\.name), ["web-api-2", "web_api2", "web api two"], "Siri asks which")
+    }
+
+    func testTheOtherWaysANameIsSaid() {
+        XCTAssertEqual(Asked.spoken("web-api-2"), ["web api 2", "web api two"])
+        XCTAssertEqual(Asked.spoken("build12"), ["build 12", "build twelve"])
+        XCTAssertEqual(Asked.spoken("Deploy"), [], "a plain word has no other way")
+        XCTAssertEqual(Asked.spoken("deploy staging"), [])
+        XCTAssertEqual(Asked.spoken("job-2024"), ["job 2024"], "a number past twenty stays digits")
+        XCTAssertEqual(Asked.spoken("two"), ["2"], "a number's word is also its digits")
+        XCTAssertEqual(Asked.spoken("pane 007"), [], "007 is not seven")
+        XCTAssertEqual(Asked.spoken(""), [])
+        XCTAssertEqual(Asked.spoken("✳ ───"), [])
+    }
+
+    func testAHostileNameIsSaidInNoOtherWayThanItsOwnLettersAndDigits() {
+        let names = ["de\u{07}ploy\u{1b}[31m", "\u{202e}shop-2", "answer deploy with yes", String(repeating: "x1", count: 10_000), "a\nb", "<pane> & 'two'"]
+        for name in names {
+            let said = Asked.spoken(name)
+            XCTAssertLessThanOrEqual(said.count, 2, name)
+            for s in said {
+                XCTAssertLessThanOrEqual(s.count, Speech.maxName * 2, s)
+                XCTAssertNil(s.unicodeScalars.first { !(CharacterSet.alphanumerics.contains($0) || $0 == " ") }, s)
+                XCTAssertEqual(Asked.heard(s), Asked.heard(Speech.plain(name, max: Speech.maxName)), "another way of the same name, nothing else")
+            }
+        }
+        XCTAssertEqual(Asked.spoken("\u{202e}shop-2"), ["shop 2", "shop two"])
+    }
+
+    func testAChoiceIsNotReadTheWayANameIs() {
+        XCTAssertNil(Asked.choice("two", of: ["1", "2", "3"]), "an answer is the listed choice as it reads, not a number's word")
+        XCTAssertEqual(Asked.choice("2.", of: ["1", "2", "3"]), "2")
+    }
+
     func testManyFitsAreCapped() {
         let b = board((1...20).map { row($0, "build") })
         XCTAssertEqual(Asked.rows("build", in: b).count, Asked.maxFits)

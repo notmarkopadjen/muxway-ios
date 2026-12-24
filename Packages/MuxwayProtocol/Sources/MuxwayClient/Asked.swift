@@ -32,14 +32,59 @@ public enum Asked {
         return String(out)
     }
 
-    /// The rows `said` means: the one whose name it is exactly; else those whose names read the
-    /// same; else those whose names begin with these words. None for nothing said.
+    /// The words for the numbers Siri writes either way: "two" and "2" are one name.
+    private static let numbers = [
+        "zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+        "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty",
+    ]
+
+    /// A name's words as they are heard: folded, letters apart from digits ("api2" is "api",
+    /// "2"), and a number's word as its digits. Names only: a choice is never read this way.
+    private static func words(_ s: String) -> [String] {
+        var out: [String] = []
+        for word in fold(s).split(separator: " ") {
+            var run = String.UnicodeScalarView()
+            var digits = false
+            for c in word.unicodeScalars {
+                let d = c.value >= 0x30 && c.value <= 0x39
+                if !run.isEmpty && d != digits {
+                    out.append(String(run))
+                    run = String.UnicodeScalarView()
+                }
+                run.append(c)
+                digits = d
+            }
+            if !run.isEmpty { out.append(String(run)) }
+        }
+        return out.map { w in numbers.firstIndex(of: w).map(String.init) ?? w }
+    }
+
+    /// A name as it is heard: "web-api2", "Web API 2" and "web api two" all read "web api 2".
+    static func heard(_ s: String) -> String { words(s).joined(separator: " ") }
+
+    /// The other ways a pane's name is said, for the system to listen for beside the name: as it
+    /// reads ("web api 2") and with its numbers as words ("web api two"). Never the name itself,
+    /// never anything a name's own letters and digits do not give, and no longer than a name.
+    public static func spoken(_ name: String) -> [String] {
+        let plain = Speech.plain(name, max: Speech.maxName)
+        let read = words(plain)
+        let digits = read.joined(separator: " ")
+        let worded = read.map { w in Int(w).flatMap { $0 < numbers.count && String($0) == w ? numbers[$0] : nil } ?? w }.joined(separator: " ")
+        var out: [String] = []
+        for s in [digits, worded] where !s.isEmpty && s != plain.lowercased() && s.count <= Speech.maxName * 2 && !out.contains(s) {
+            out.append(s)
+        }
+        return out
+    }
+
+    /// The rows `said` means: the one whose name it is exactly; else those whose names are heard
+    /// the same; else those whose names begin with these words. None for nothing said.
     public static func rows(_ said: String, in board: Board) -> [Row] {
         let exact = board.rows.filter { $0.name == said }
         if exact.count == 1 { return exact }
-        let want = fold(said)
+        let want = heard(said)
         if want.isEmpty { return [] }
-        let folded = board.rows.map { (row: $0, name: fold($0.name)) }.filter { !$0.name.isEmpty }
+        let folded = board.rows.map { (row: $0, name: heard($0.name)) }.filter { !$0.name.isEmpty }
         let same = folded.filter { $0.name == want }
         if !same.isEmpty { return Array(same.map(\.row).prefix(maxFits)) }
         return Array(folded.filter { $0.name.hasPrefix(want + " ") }.map(\.row).prefix(maxFits))

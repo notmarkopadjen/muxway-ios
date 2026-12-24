@@ -30,7 +30,7 @@ enum Voice {
 
     static func entity(_ row: Row) -> PaneEntity {
         let name = Speech.plain(row.name, max: Speech.maxName)
-        return PaneEntity(id: row.address, name: name.isEmpty ? "A pane" : name, word: row.word ?? "quiet")
+        return PaneEntity(id: row.address, name: name.isEmpty ? "A pane" : name, word: row.word ?? "quiet", spoken: Asked.spoken(row.name))
     }
 
     static func waiting() async -> String {
@@ -103,9 +103,11 @@ struct PaneEntity: AppEntity {
     let id: String
     let name: String
     let word: String
+    /// The other ways the name is said ("web api two" for `web-api-2`), for Siri to listen for.
+    let spoken: [String]
 
     var displayRepresentation: DisplayRepresentation {
-        DisplayRepresentation(title: "\(name)", subtitle: "\(word)")
+        DisplayRepresentation(title: "\(name)", subtitle: "\(word)", synonyms: spoken.map { said -> LocalizedStringResource in "\(said)" })
     }
 }
 
@@ -148,7 +150,8 @@ struct PaneStatusIntent: AppIntent {
     static let openAppWhenRun = false
     static let authenticationPolicy: IntentAuthenticationPolicy = .alwaysAllowed
 
-    @Parameter(title: "Pane")
+    /// Asked for when the phrase named no pane ("Pane status in my sessions").
+    @Parameter(title: "Pane", requestValueDialog: "Which pane?")
     var pane: PaneEntity
 
     @MainActor
@@ -211,25 +214,44 @@ struct AnswerPaneIntent: AppIntent {
     }
 }
 
-/// The phrases Siri takes without any setting up. Each names the app; a phrase may carry one
-/// parameter, so an answer is asked for after the pane.
+/// The phrases Siri takes without any setting up. Each names the app, as the system demands:
+/// by its own name or by one of the names `project.yml` declares for it. "muxway" and "Mux" are
+/// not heard as an app, so one of those names is the plain word *Sessions*, and the phrases
+/// "… my \(.applicationName)" are the ones meant to be said: "How are my sessions going". A
+/// phrase may carry one parameter, so an answer is asked for after the pane.
 struct MuxwayShortcuts: AppShortcutsProvider {
+    /// The phrases below that carry a pane. The system counts each once for every pane it is
+    /// told of and stops at `maxPhrases`: a test holds the product under it.
+    static let withPane = 9
+    static let maxPhrases = 1000
+
     static var appShortcuts: [AppShortcut] {
         AppShortcut(
             intent: WhatsWaitingIntent(),
-            phrases: ["Ask \(.applicationName) what's waiting", "What's waiting in \(.applicationName)", "What waits in \(.applicationName)"],
+            phrases: [
+                "How are my \(.applicationName) going", "How are my \(.applicationName) doing", "How are my \(.applicationName)",
+                "Check my \(.applicationName)", "What's waiting in my \(.applicationName)",
+                "Ask \(.applicationName) what's waiting", "What's waiting in \(.applicationName)", "What waits in \(.applicationName)",
+            ],
             shortTitle: "What's waiting", systemImageName: "questionmark.square")
         AppShortcut(
             intent: PaneStatusIntent(),
-            phrases: ["Ask \(.applicationName) how \(\.$pane) is", "Ask \(.applicationName) about \(\.$pane)"],
+            phrases: [
+                "How is \(\.$pane) in my \(.applicationName)", "Check \(\.$pane) in my \(.applicationName)",
+                "Status of \(\.$pane) in my \(.applicationName)", "Pane status in my \(.applicationName)",
+                "Ask \(.applicationName) how \(\.$pane) is", "Ask \(.applicationName) about \(\.$pane)",
+            ],
             shortTitle: "Pane status", systemImageName: "terminal")
         AppShortcut(
             intent: OpenPaneIntent(),
-            phrases: ["Open \(\.$pane) in \(.applicationName)"],
+            phrases: ["Open \(\.$pane) in my \(.applicationName)", "Open \(\.$pane) in \(.applicationName)"],
             shortTitle: "Open pane", systemImageName: "rectangle.portrait.and.arrow.forward")
         AppShortcut(
             intent: AnswerPaneIntent(),
-            phrases: ["Answer \(\.$pane) in \(.applicationName)", "Answer a question in \(.applicationName)"],
+            phrases: [
+                "Answer \(\.$pane) in my \(.applicationName)", "Answer \(\.$pane) in \(.applicationName)",
+                "Answer a question in \(.applicationName)",
+            ],
             shortTitle: "Answer a pane", systemImageName: "checkmark.square")
     }
 }
