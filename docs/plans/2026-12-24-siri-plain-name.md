@@ -58,6 +58,11 @@ sequenceDiagram
   told of, 1000 at most. Nine phrases carry a pane and 64 panes are
   suggested: 576. A test holds the product under the limit.
 
+An app may declare three alternative names: with a fourth the
+simulator refuses to install it (`TooManyAlternativeAppNames`, found
+by the first macOS run). *Mux Way* gave its place to *Sessions*; *Max
+Way* and *Mux* stay.
+
 Not in the issue's first draft and not built: a session's name as a
 synonym. A row's name is the pane's tab name; there is no
 `host:session` form to shorten.

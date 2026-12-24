@@ -129,6 +129,7 @@ final class VoiceTests: XCTestCase {
     func testTheAppAnswersToAPlainWordAndItsPhrasesStayUnderTheSystemsCount() throws {
         let names = try XCTUnwrap(Bundle.main.object(forInfoDictionaryKey: "INAlternativeAppNames") as? [[String: String]])
         XCTAssertTrue(names.contains { $0["INAlternativeAppName"] == "Sessions" }, "\"How are my sessions going\" names the app by this")
+        XCTAssertLessThanOrEqual(names.count, 3, "an app with a fourth name is not installed (TooManyAlternativeAppNames)")
         // Every pane the system is told of is one phrase for each phrase that carries a pane.
         XCTAssertLessThanOrEqual(MuxwayShortcuts.withPane * Board.maxRows, MuxwayShortcuts.maxPhrases)
         XCTAssertLessThanOrEqual(MuxwayShortcuts.appShortcuts.count, 10)

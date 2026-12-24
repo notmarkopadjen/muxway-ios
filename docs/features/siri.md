@@ -34,8 +34,9 @@ built so that the word stands where it is said anyway:
 | Open pane | "Open *deploy* in my sessions" |
 | Answer a pane | "Answer *deploy* in my sessions" |
 
-The older names stay: **Max Way**, **Mux Way** and **Mux** stand for
-the app wherever *sessions* does, and "Ask muxway what's waiting",
+An app may declare three such names and is not installed with a
+fourth, so *Mux Way* gave its place. **Max Way** and **Mux** stay and
+stand for the app wherever *sessions* does, and "Ask muxway what's waiting",
 "Ask muxway how *deploy* is", "Ask muxway about *deploy*" and "Answer a
 question in muxway" are still taken.
 
