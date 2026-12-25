@@ -17,16 +17,28 @@ sequenceDiagram
     participant L as Linux: scripts/mac-run.sh
     participant M as Mac: the clone under ~/sources
     participant S as Simulators
+    L->>M: is a run going here? (the lock, before anything is copied)
+    M-->>L: free
     L->>M: scp a git bundle of the commit (never through GitHub)
     L->>M: ssh: git fetch the bundle, checkout --detach
     L->>L: scripts/test-hub.sh start: hub, agent, tmux on loopback
-    L->>M: ssh -R 127.0.0.1:port:127.0.0.1:port scripts/mac-tests.sh id
+    L->>M: ssh -N -R 127.0.0.1:port:127.0.0.1:port (made again when it drops)
+    L->>M: scripts/mac-hold.sh start id
+    M->>M: the lock; scripts/mac-tests.sh id, detached, behind the Mac's own work
+    M-->>L: started
+    loop every 30 s, until a status or the deadline
+        L->>M: scripts/mac-hold.sh status id (a connection of its own)
+        M-->>L: running: "duo: tests" (or no answer: asked again)
+    end
     M->>M: scripts/xcodegen.sh, swift test, xcodebuild build-for-testing (unsigned)
     M->>S: simctl create muxway-id-phone, muxway-id-duo
     M->>S: xcodebuild test-without-building
     S-->>L: the app under test: http://127.0.0.1:port (forwarded)
     M->>S: simctl shutdown, delete
     M->>M: replace the home path and the machine's names in every text file
+    M->>M: status written, lock removed
+    L->>M: scripts/mac-hold.sh status id
+    M-->>L: done 0
     M-->>L: scp test-runs/id back, then remove it there
     L->>L: scripts/test-hub.sh stop
 ```
@@ -42,13 +54,60 @@ sequenceDiagram
 - The commit arrives as a bundle and is fetched from that file. The
   clone's `origin` there is no remote worth the name (a bundle path
   long gone): nothing may rely on `git fetch origin` on the Mac.
-- The forward binds loopback on both ends and lives as long as the run.
+- The forward binds loopback on both ends and is a connection of its
+  own, made again whenever it drops while the run lasts.
   The simulator shares the Mac's loopback, so the app reaches the test
   hub at `http://127.0.0.1:<port>`, which `HubUrl` accepts in a debug
   build only. The Mac needs neither Go nor tmux and nothing of the hub
   exists on it.
 - The throwaway token travels as a file with the run's directory, is
   read by the script and deleted, and is on no command line.
+
+## One run at a time, and none that hangs on a connection
+
+A full Mac half boots up to four simulators and builds twice. On
+2026-12-25 two of them ran on the Mac at once while the owner worked on
+it: the first had lost its connection and gone on unseen, the second
+was started on top of it. The load average passed 600 and the disk
+filled. Since then:
+
+- **A lock.** `scripts/mac-hold.sh start` writes `test-runs/.running`
+  in the clone (the run's id, its leading process, when it began) and
+  the run removes it when it ends. `scripts/mac-run.sh` asks before it
+  copies anything: a run is there, and this one is not started; no
+  answer is not "nothing is running", and this one is not started
+  either. A lock whose process is gone is removed by whoever finds it.
+- **Detached.** The run is started in a session of its own and returns
+  at once. `mac-run.sh` asks for its status every 30 seconds over
+  connections of their own, each with a timeout. A question that gets
+  no answer is asked again and is written into `logs/mac-run.log`; it
+  is not the run's failure. The results are copied back when the status
+  is there, in up to five tries.
+- **A deadline.** A run still going after 90 minutes (the light one 20;
+  `MUXWAY_MAC_DEADLINE`, in seconds) is ended there, and so is a run
+  whose `mac-run.sh` is interrupted here: the processes of the run's
+  own session and the simulators named `muxway-<run id>-…`. Nothing
+  else on the Mac is signalled or deleted. Where the Mac cannot be
+  reached to end it, the log says that the run may still be going.
+- **Behind the Mac's own work.** The Mac half runs in the background
+  class (`taskpolicy -b`), so what the owner is doing goes first;
+  `MUXWAY_MAC_PRIORITY=normal` asks for the usual priority. The
+  simulators are the system's own processes and are not slowed by it.
+- **The light run**, `MUXWAY_MAC_LIGHT=1`: the build, the app's unit
+  tests and the UI tests `MUXWAY_TESTS` names, on the iPhone simulator,
+  no pose, no second build. It is what an agent runs unasked while the
+  owner may be at the Mac.
+- **Room.** With less than 10 GiB free in the clone's volume
+  (`MUXWAY_MAC_FREE_GIB`) no run starts, and the round's warning says
+  how much is free. Nothing is deleted to make room.
+- **The three tests against the throwaway hub** reach it through the
+  forward. Where nothing listens on the forwarded port when one of them
+  starts, it is skipped, saying *not run: no link to the hub*, and the
+  log says when the forward dropped. They are not run first: XCTest
+  takes a class's tests in the order of their names.
+
+Before it starts, `mac-run.sh` prints what the run will do there: the
+configurations, the poses, and the deadline.
 
 ## What it needs there
 
@@ -84,8 +143,10 @@ longer runs by default.
   first keystroke and swallowed the text it typed.
 - It builds unsigned for the simulator and never touches a signing
   identity, a keychain, a team or a provisioning profile.
-- One run at a time. No run is scheduled; each is part of a test round
-  started by hand or by the owner's agent.
+- One run at a time, held by a lock (above). No run is scheduled; each
+  is part of a test round started by hand or by the owner's agent.
+- It ends only its own: the processes of the session it started and
+  the simulators with its id in their names.
 - No GitHub Actions runner is ever registered on it: this repository is
   public, and a runner there would let a workflow, and in the worst
   case a pull request, run code on a personal machine and print its
