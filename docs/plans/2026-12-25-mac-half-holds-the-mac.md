@@ -125,4 +125,36 @@ No tracked file names the machine. What is copied back is scrubbed by
 
 ## Review (after implementation)
 
-REVIEW_PENDING
+- [x] Diff matches the plan. Deviation, said in section 2: the hub's
+      tests are skipped by name when the link is down, not run first.
+- [x] Security rules (AGENTS.md section 2) hold: nothing installed, no
+      setting changed, only the run's own processes and simulators
+      ended, values checked before they reach a command line.
+- [x] Privacy check passed: `scripts/prepush-check.sh` clean and diff read
+- [x] Docs and diagrams updated
+
+Found in review and fixed: an interrupt that arrived between the
+start and its acknowledgement left the run going on the Mac. The run
+counts as started from the moment the start is sent.
+
+Not measured: how much longer a full Mac half takes in the background
+class. The light one took two and a half minutes.
+
+## Test run
+
+Local runs on commit `b1d9a51`, the owner's Mac in reach:
+
+- `20261225-220239-b1d9a51`, the light Mac half: Linux 503 tests, none
+  failed, one skipped as before; the scripts' self-test, 11 of 11; on
+  the Mac the build and the app's 22 unit tests, in 152 seconds. The
+  lock, the run's directory and its simulator were gone afterwards.
+- `20261225-220854-b1d9a51`, the light Mac half with one test against
+  the throwaway hub: it ran and passed, so the link check lets a test
+  through when the hub is in reach.
+
+**Not run:** a full Mac half with these scripts (test 12, the link cut
+in the middle): it is heavy on a Mac in use and waits for the owner's
+word. The skip of a hub test with the link down has been read, not
+seen: no run lost its link. The UI tests on the folded Duo and in the
+poses are untouched by this change and were not run for it.
+
