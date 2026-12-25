@@ -144,17 +144,24 @@ app. That is the owner's hand check, on a TestFlight build.
 
 ## Test run
 
-Local run `20261224-211046-187a40b`, commit `187a40b`:
+On the owner's Mac, commit `cef3447` (the code is `187a40b`'s), in
+four local runs, since the link to the Mac did not last a whole suite:
 
-- Linux: 508 tests, none failed, one skipped as before.
-- The open and the part-folded Duo (27.3 beta): 31 UI tests passed in
-  each, 5 skipped in each as before.
-- The app's unit tests, `VoiceTests` among them: 24 passed. Run by
-  hand with the 27.3 beta on a simulator made for it, since the
-  configuration that carries them did not start.
-- **Not run: the UI tests on the iPhone and on the folded Duo.** The
-  Mac's own Xcode found no simulator ("CoreSimulator is out of date",
-  an install that asks for the owner's authorisation). The run's
-  verdict is *failed* for that alone. The pull request's hosted run
-  has those two configurations.
-- Secret and privacy checks clean.
+| Configuration | Run | Result |
+|---|---|---|
+| Linux | each | 508 tests, none failed, one skipped as before |
+| iPhone: UI tests and the app's unit tests, `VoiceTests` among them | `20261225-212936-cef3447` | 60 tests, none failed, 8 skipped |
+| Folded Duo | `20261225-212936-cef3447` | 36 tests, 8 skipped, 3 failed: the three against the throwaway hub, after the link and the hub's forward with it had gone |
+| Folded Duo, those three, the link up | `20261225-215005-cef3447` | 3 passed |
+| Open Duo (27.3 beta) | `20261224-211046-187a40b` | 31 passed, 5 skipped as before |
+| Part-folded Duo (27.3 beta) | `20261224-211046-187a40b` | 31 passed, 5 skipped as before |
+
+Secret and privacy checks clean in each. The second run's results were
+collected from the Mac after its link dropped; the run went on there
+to its end.
+
+**The hosted run did not happen.** In five attempts over two days
+GitHub handed `mac / build` no runner ("The job was not acquired by
+Runner of type hosted"), so the pull request's `mac` checks are red or
+cancelled without a step of them having run. What the Mac's runs do to
+a Mac in use, and what a lost link costs, is issue #66.
