@@ -554,9 +554,11 @@ public final class AppModel {
             await fetchTalk(c)
             if c.sharing == nil { await fetchShares(c) }
             if !c.probed {
+                // Marked before the first answer: two listings at once (the one a saved hub
+                // starts, and a refresh) each found it unasked and asked, twice per sign-in.
+                c.probed = true
                 c.transcriber = (try? await c.api.hasTranscriber()) ?? false
                 c.admin = (try? await c.api.isAdmin()) ?? false
-                c.probed = true
             }
             reconcile(c, before: before)
             openPending()
