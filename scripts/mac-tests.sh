@@ -17,6 +17,8 @@
 # unset, all four. The hosted workflow runs the two simulators as two jobs with it.
 # MUXWAY_COMPARE=1 adds the iPhone and the folded Duo on the newer runtime (iphone-27-3,
 # duo-27-3) to a run that has the poses: off by default, since two rounds showed no difference.
+# MUXWAY_LIGHT=1 (scripts/mac-run.sh sets it for MUXWAY_MAC_LIGHT=1) runs the app's unit tests and
+# the UI tests MUXWAY_TESTS names, and nothing else of the tests.
 # MUXWAY_SYSLOG=1 keeps the simulators' system log about the app (logs/system-<name>.log),
 # in a run without a hub only.
 # The hosted workflow splits a run over several jobs (.github/workflows/mac.yml):
@@ -167,6 +169,13 @@ if [ -n "${MUXWAY_TESTS:-}" ]; then
         case "$t" in *[!A-Za-z0-9_]*|"") echo "not a test name: $t" >&2; exit 1 ;; esac
         only_tests+=("-only-testing:MuxwayUITests/FlowTests/$t")
     done
+fi
+if [ "${MUXWAY_LIGHT:-}" = 1 ]; then
+    # The run for a Mac somebody is working on: the app's unit tests, and the UI tests named.
+    only_tests+=("-only-testing:MuxwayTests")
+    note "light: the app's unit tests and $(( ${#only_tests[@]} - 1 )) named UI tests"
+elif [ -n "${MUXWAY_TESTS:-}" ]; then
+    :
 elif [ "${MUXWAY_SMOKE:-}" = 1 ]; then
     while read -r t; do
         case "$t" in ""|"#"*) continue ;; *[!A-Za-z0-9_]*) echo "not a test name in scripts/ui-smoke.txt: $t" >&2; exit 1 ;; esac
