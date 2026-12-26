@@ -128,3 +128,28 @@ None. `GET` and `POST /v1/transcribe` and `POST
 microphone*), `lenses.md`, `attachments.md`, the README. The core's
 `docs/ui-guideline.md` rows for iOS (the section bar, a file, speak,
 the shell rule) change in the core repository.
+
+## 7. Review and test runs
+
+Read against the plan, the security rules and the privacy rules; what
+the review changed: the flow test for the menu pressed the view's
+hidden chord button of the same name, and now presses the menu's own
+row. `testTheSectionBarIsAwayWhileThePaneViewHasTheScreen` joins the
+smoke list, since every pull request's bars depend on it.
+
+| Run | What | Result |
+|---|---|---|
+| `20261226-100742-0d609d8` | Linux suite; the Mac's light half (build, the app's 24 unit tests, 11 UI tests on the iPhone simulator) | Linux passed; 10 UI tests passed, the menu test failed on its own query |
+| `20261226-103333-f308b91` | Linux suite; the light half with 19 UI tests: the seven new ones and every older one that reads the bars | passed: 574 tests, 0 failed, 1 skipped (as before) |
+
+A throwaway tmux server, by hand: a child that sets the title to a
+spark and exits leaves `bash` as the command and the spark in the
+title (issue #58, step 1).
+
+**Not run:** the folded Duo, the open and part-folded poses
+(`testPoseScreens`, `testOpenTheBarsStandWhereTheSystemStandsItsOwn`
+and the regular-width half of the new section-bar test read the bars
+there), and the rest of the iPhone's UI tests: a full Mac half is asked
+of the owner first (AGENTS.md section 6). **Not verifiable by the
+suite:** a real microphone, the hold with a finger, a real pick from
+the photo library and a HEIC photo arriving as a JPEG.
