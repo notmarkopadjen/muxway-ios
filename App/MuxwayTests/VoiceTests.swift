@@ -112,7 +112,35 @@ final class VoiceTests: XCTestCase {
             XCTAssertFalse(e.name.isEmpty)
             XCTAssertNil(e.name.unicodeScalars.first { $0.value < 0x20 }, "a name is plain words by the time the system has it")
             XCTAssertFalse(e.name.contains(FixtureHub.token) || e.id.contains(FixtureHub.token))
+            // The other ways a name is said are made of the name's own letters and digits, and
+            // said back they mean that pane.
+            XCTAssertLessThanOrEqual(e.spoken.count, 2)
+            for said in e.spoken {
+                XCTAssertNil(said.unicodeScalars.first { !(CharacterSet.alphanumerics.contains($0) || $0 == " ") }, said)
+                XCTAssertFalse(said.contains(FixtureHub.token))
+                let heard = try await PaneQuery().entities(matching: said)
+                XCTAssertTrue(heard.contains { $0.id == e.id }, said)
+            }
         }
+    }
+
+    // MARK: the phrases
+
+    func testTheAppAnswersToAPlainWordAndItsPhrasesStayUnderTheSystemsCount() throws {
+        let names = try XCTUnwrap(Bundle.main.object(forInfoDictionaryKey: "INAlternativeAppNames") as? [[String: String]])
+        XCTAssertTrue(names.contains { $0["INAlternativeAppName"] == "Sessions" }, "\"How are my sessions going\" names the app by this")
+        XCTAssertLessThanOrEqual(names.count, 3, "an app with a fourth name is not installed (TooManyAlternativeAppNames)")
+        // Every pane the system is told of is one phrase for each phrase that carries a pane.
+        XCTAssertLessThanOrEqual(MuxwayShortcuts.withPane * Board.maxRows, MuxwayShortcuts.maxPhrases)
+        XCTAssertLessThanOrEqual(MuxwayShortcuts.appShortcuts.count, 10)
+    }
+
+    func testWithTheSwitchOffNoNameAndNoOtherWayOfSayingOneReachesTheSystem() async throws {
+        await model.listAll()
+        let suggested = try await PaneQuery().suggestedEntities()
+        XCTAssertEqual(suggested.count, 0)
+        let matched = try await PaneQuery().entities(matching: "claude")
+        XCTAssertEqual(matched.count, 0)
     }
 
     func testOpeningGoesThroughTheLinkEveryLinkGoesThrough() async {
