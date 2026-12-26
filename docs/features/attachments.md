@@ -11,6 +11,13 @@ browser and on Android.
   line's menu (`..`) and pick **Send a file**: the system's picker, any
   file, 8 MiB at most. While it goes the deck says
   `⇪ shot.png · 2.1 KiB…`; then its path is at the end of the line.
+- **Send a photo or video** in the same menu: the system's photo
+  picker, one image or one video from the library (a screenshot, a
+  photo, a screen recording). A screenshot goes as the PNG it is; a
+  camera photo is asked of the picker in its compatible form, a JPEG,
+  since a host knows no HEIC. A video over the 8 MiB the hub takes is
+  refused with its size said (`too large: 41.0 MiB of 8.0 MiB`);
+  nothing is transcoded on the phone.
 - **Paste** in the same menu: text goes onto the line; an image alone on
   the clipboard (a screenshot) goes to the inbox as a PNG, and its path
   onto the line.
@@ -43,10 +50,27 @@ sequenceDiagram
   reaches the line, and is only typed when the owner sends the line.
 - The file is read with the access the picker granted for that file
   alone and is not kept.
+- The photo picker runs out of the app's process: the app sees the one
+  item picked and nothing else of the library, asks for **no photo
+  library permission** and has no usage string for one. The item is
+  read from the system's own temporary file for the length of the
+  call, its size first and its bytes only when they fit; nothing is
+  copied or kept on the phone. It travels as `photo.<ext>`: only the
+  type's extension, never the photo's name.
+- **What is inside a photo travels with it**: where and when it was
+  taken, and the camera. The file goes to the owner's own host and
+  nowhere else, but a program in the pane that is then given its path
+  reads all of it. A screenshot carries no place.
 
 Tests: `ModelTests.testAFileGoesToTheInboxAndItsPathOntoTheLine`,
-`testAFileTooLargeEmptyOrForAReadOnlyPaneNeverLeaves`, and the
-protocol's `Files` tests.
+`testAFileTooLargeEmptyOrForAReadOnlyPaneNeverLeaves`,
+`testAFileOverTheCapIsRefusedWithItsSizeSaid`, the protocol's `Files`
+tests, and the flow test
+`testAPhotoGoesToThePanesInboxAndItsPathOntoTheLine`, which puts a
+made-up picture in the picker's place (`-uitestPhoto YES`, a debug
+build): the system's picker is another process and is not driven by
+the suite. **Not verified by a test:** a real pick from the library,
+and that a HEIC photo arrives as a JPEG. Both need a hand on a device.
 
 ## Not built yet
 

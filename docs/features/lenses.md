@@ -12,14 +12,20 @@ look for.
 
 A pane is Claude Code's when its command is `claude` or its title starts
 with one of Claude's sparks (`✳ ✶ ✻ ✽ ✢`; Claude leads its title with
-one and follows it with what it is on). The other AI CLIs are known by
+one and follows it with what it is on). **A known shell is never a
+harness**: a title outlives the program that wrote it, so where the
+command is `bash`, `zsh`, `fish`, `sh`, `dash`, `ash`, `ksh`, `tcsh` or
+`csh` the title is not asked, and a shell Claude has exited to is a
+shell again, by its name, its mark and the commands above the line
+(issue #58; the shared rule is the core's muxway#518). Under any other
+command (a version number, `node`) the spark still names Claude. The other AI CLIs are known by
 their command, or by their name in the title when they run under an
 interpreter (`node`, `bun`, `deno`, `python`, `python3`, `uv`), the
 web's table:
 
 | Agent | command | in the title |
 |---|---|---|
-| Claude | `claude`, or a spark leading the title | |
+| Claude | `claude`, or a spark leading the title of anything but a shell | |
 | Codex | `codex` | |
 | Gemini | `gemini` | `gemini` |
 | Antigravity | `agy` | `antigravity` |

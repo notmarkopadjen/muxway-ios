@@ -49,6 +49,37 @@ public final class Clip {
         return out
     }
 
+    /// The refusals, in every client's words (the core's `docs/ui-guideline.md`, *Microphone*).
+    public static let refused = "microphone refused"
+    public static let noMicrophone = "no microphone"
+    public static let tooShort = "too short"
+    public static let tooFast = "one clip every five seconds"
+    public static let unavailable = "transcriber unavailable"
+
+    /// The hub takes one clip per five seconds from a principal; the client asks no sooner.
+    public static let everyMs: Int64 = 5_000
+
+    /// Whether a WAV as `wav()` makes it holds the half second the hub asks for.
+    public static func longEnough(_ wav: Data) -> Bool { Double(wav.count - 44) >= minSeconds * Double(sampleRate) * 2 }
+
+    /// What the hub's refusal of a clip is called.
+    public static func refusal(_ code: String) -> String {
+        switch code {
+        case "bad_input": return tooShort
+        case "rate_limited": return tooFast
+        default: return unavailable
+        }
+    }
+
+    /// The heard words on the line: after a space when something is typed there, never sent.
+    public static func onLine(_ line: String, words: String) -> String {
+        let last = line.unicodeScalars.last
+        return line + (last == nil || last == " " || last == "\n" ? "" : " ") + words
+    }
+
+    /// What stands in the line's place while a clip records: the meter and the whole seconds.
+    public static func status(_ levels: [Double], seconds: Double) -> String { "● \(meter(levels)) \(Int(seconds)) s" }
+
     private var pcm = Data()
     private var recent: [Double] = []
 

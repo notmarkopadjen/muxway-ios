@@ -10,6 +10,16 @@ final class CommandsTests: XCTestCase {
         )
     }
 
+    func testAShellClaudeHasLeftGetsTheShellsRowNotClaudes() throws {
+        // The pane's command is the shell again; the title Claude wrote is still there.
+        let (kind, row) = try XCTUnwrap(Commands.forPane(pane("bash", "✳ add an index"), recent: ["make deploy"]))
+        XCTAssertEqual(kind, Commands.Kind.shell)
+        XCTAssertFalse(row.contains { $0.text.hasPrefix("/") })
+        XCTAssertEqual(row.last?.text, "make deploy")
+        // Under a version number, as Claude Code sometimes runs, the spark still names it.
+        XCTAssertEqual(Commands.forPane(pane("2.1.0", "✳ add an index"), recent: [])?.kind, Commands.Kind.claude)
+    }
+
     func testClaudeGetsSlashCommandsSentWholeOrFilledWithASpace() throws {
         let (kind, row) = try XCTUnwrap(Commands.forPane(pane("node", "✳ building"), recent: []))
         XCTAssertEqual(kind, Commands.Kind.claude)

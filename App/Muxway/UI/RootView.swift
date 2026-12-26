@@ -8,6 +8,7 @@ struct RootView: View {
     @Environment(AppModel.self) private var model
     @Environment(\.scenePhase) private var phase
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.horizontalSizeClass) private var h
     @StateObject private var chrome = ChromeState()
 
     private var theme: Theme {
@@ -28,7 +29,7 @@ struct RootView: View {
     var body: some View {
         @Bindable var model = model
         let theme = theme
-        BarsRoot(section: $model.section, sections: sections) {
+        BarsRoot(section: $model.section, sections: sections, showSections: model.sectionBarShown(regular: h == .regular)) {
             TabView(selection: $model.section) {
                 Tab(value: AppSection.panes) { PanesSection() } label: { SwiftUI.Label("Panes", systemImage: "rectangle.split.2x1") }
                 Tab(value: AppSection.inbox) { InboxSection() } label: { SwiftUI.Label("Inbox", systemImage: "tray.full") }
