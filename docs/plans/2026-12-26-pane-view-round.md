@@ -141,15 +141,16 @@ smoke list, since every pull request's bars depend on it.
 |---|---|---|
 | `20261226-100742-0d609d8` | Linux suite; the Mac's light half (build, the app's 24 unit tests, 11 UI tests on the iPhone simulator) | Linux passed; 10 UI tests passed, the menu test failed on its own query |
 | `20261226-103333-f308b91` | Linux suite; the light half with 19 UI tests: the seven new ones and every older one that reads the bars | passed: 574 tests, 0 failed, 1 skipped (as before) |
+| `20261226-104511-8b5b1c2` | The whole suite, at the owner's word: Linux; on the Mac the package, the watch, the iPhone, the folded Duo, the open and the part-folded Duo | every UI test passed (iPhone 34, folded Duo 34, open 37, part-folded 37; the rest skipped where they do not apply); one package test failed on macOS: a hub was asked for its transcriber twice, by two listings at once |
+| `20261226-114801-2ad56be` | After the fix (`Conn.probed` set before the first answer): Linux, and the package's tests on macOS | passed: 1046 tests, 0 failed |
 
 A throwaway tmux server, by hand: a child that sets the title to a
 spark and exits leaves `bash` as the command and the spark in the
 title (issue #58, step 1).
 
-**Not run:** the folded Duo, the open and part-folded poses
-(`testPoseScreens`, `testOpenTheBarsStandWhereTheSystemStandsItsOwn`
-and the regular-width half of the new section-bar test read the bars
-there), and the rest of the iPhone's UI tests: a full Mac half is asked
-of the owner first (AGENTS.md section 6). **Not verifiable by the
+The app's own code is the same in the last two runs but for that one
+line of the model, so the simulators were not run a second time.
+
+**Not verifiable by the
 suite:** a real microphone, the hold with a finger, a real pick from
 the photo library and a HEIC photo arriving as a JPEG.
