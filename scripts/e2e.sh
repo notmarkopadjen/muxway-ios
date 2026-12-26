@@ -15,6 +15,10 @@
 #   MUXWAY_MAC_XCODE_BETA  the path there of an Xcode with the hinge API (27.3), for the poses
 #   MUXWAY_DUO_POSES       the poses asked of the Mac (default: open,half; empty asks for none)
 #   MUXWAY_UI=0            skip the Mac half even with a Mac in reach
+#   MUXWAY_MAC_LIGHT=1     the light Mac half, for a Mac somebody is working on: the build, the
+#                          app's unit tests and the UI tests MUXWAY_TESTS names, one simulator
+# One run holds the Mac at a time; a round that finds it held warns and goes on without it
+# (scripts/mac-run.sh, scripts/mac-hold.sh).
 # The three MUXWAY_MAC* values are the owner's own and are in no tracked file: they come from
 # the environment or, where it does not set them, from .env.mac at the top of the checkout
 # (ignored by git; lines of NAME=value, read, never executed).
@@ -37,6 +41,9 @@ MUXWAY_BIN="$run/bin/muxway" MUXWAY_RUN_DIR="$run" scripts/swift.sh test > "$run
 # The toolchain's --xunit-output leaves XCTest out: the results are read from the log.
 python3 -I scripts/xctest-log-junit.py linux "$run/logs/swift-linux.log" "$run/xunit/package-linux.xml" || status=1
 
+# The scripts that start, watch and end the Mac half, tested without a Mac.
+scripts/mac-run-selftest.sh "$run/xunit/scripts.xml" > "$run/logs/mac-run-selftest.log" 2>&1 || status=1
+
 # The Mac's own values: the environment's, else .env.mac's.
 for name in MUXWAY_MAC MUXWAY_MAC_DIR MUXWAY_MAC_XCODE_BETA; do
     if [ -z "${!name:-}" ] && [ -f .env.mac ]; then
@@ -57,7 +64,18 @@ elif ! timeout 20 ssh -o BatchMode=yes -o ConnectTimeout=8 "$MUXWAY_MAC" true >/
 fi
 if [ -z "$mac_skip" ]; then
     command -v tmux >/dev/null || { echo "the Mac half needs tmux here, for the throwaway hub" >&2; exit 1; }
-    scripts/mac-run.sh "$run" "$run/bin/muxway" || status=$?
+    mac_rc=0
+    scripts/mac-run.sh "$run" "$run/bin/muxway" || mac_rc=$?
+    if [ "$mac_rc" = 75 ]; then
+        # Not started: another run holds the Mac, it did not say, or its disk is nearly full.
+        # Like a Mac that does not answer, that is a warning and never the round's failure.
+        mac_skip=$(cat "$run/mac-not-run.txt" 2>/dev/null || echo "the Mac half was not started")
+    else
+        status=$(( status > mac_rc ? status : mac_rc ))
+    fi
+fi
+if [ -z "$mac_skip" ]; then
+    [ -f "$run/mac-deadline.txt" ] && echo "WARNING: the Mac half was $(cat "$run/mac-deadline.txt")" >> "$run/mac-warnings.txt"
     [ -f "$run/mac/ui-skipped.txt" ] && cp "$run/mac/ui-skipped.txt" "$run/ui-skipped.txt"
     echo "The Mac half: ran" > "$run/mac-status.txt"
     if [ -f "$run/mac/duo-open-skipped.txt" ]; then
@@ -74,6 +92,7 @@ else
     echo "skipped: $mac_skip; $all_of_it" > "$run/ui-skipped.txt"
     echo "WARNING: the Mac half was skipped: $mac_skip; $all_of_it" > "$run/mac-status.txt"
 fi
+[ -f "$run/mac-warnings.txt" ] && cat "$run/mac-warnings.txt" >> "$run/mac-status.txt"
 cat "$run/mac-status.txt"
 
 rm -f "${run:?}/bin/muxway"

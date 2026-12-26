@@ -43,8 +43,17 @@ The owner's rule, decided 2026-12-07:
   configuration. The pull request names the round and what it ran; the
   smoke subset in CI is not a stand-in for it.
 - **A test round (`scripts/e2e.sh`) always includes the owner's Mac
-  when it is reachable**, with iPhone Duo open and part-folded. No
-  approval is asked per run.
+  when it is reachable**, with iPhone Duo open and part-folded.
+- **Light without asking, full when asked** (the owner's rule of
+  2026-12-25). A full Mac half is heavy on a Mac somebody is working
+  on. `MUXWAY_MAC_LIGHT=1` is the light one: the build, the app's unit
+  tests and the UI tests `MUXWAY_TESTS` names, on one simulator, no
+  pose. An agent runs that unasked, and asks before a full Mac half
+  unless the owner has asked for one or has said they are away.
+- **One run holds the Mac at a time.** A round that finds a run there,
+  or gets no answer to the question, or finds the Mac's disk nearly
+  full, prints a `WARNING` saying which and carries on without the Mac
+  half, as it does for a Mac that is not reachable.
 - **A Mac that is not reachable fails nothing and asks nobody.** The
   round probes it over SSH with a short timeout; if it is not named,
   does not answer, or has no Xcode with the hinge API, the round prints
@@ -94,12 +103,14 @@ flowchart LR
     subgraph L[the Linux machine]
         E[scripts/e2e.sh] --> B[build the hub from the core checkout]
         B --> PT[swift test in the container: unit, model, end-to-end]
-        E --> S[scripts/mac-run.sh: bundle the commit, start the test hub, ssh -R port]
+        E --> ST[scripts/mac-run-selftest.sh: the run scripts, with no Mac]
+        E --> S[scripts/mac-run.sh: is the Mac free? bundle the commit, start the test hub, forward its port, poll]
         C[scripts/check-run.py: secrets, privacy] --> J[scripts/junit-report.py]
         J --> RD[test-runs/id: summary.md, results.xml, logs, screens]
     end
     subgraph M[the owner's Mac]
-        S --> MT[scripts/mac-tests.sh in the clone]
+        S --> HD[scripts/mac-hold.sh: the lock, the run detached]
+        HD --> MT[scripts/mac-tests.sh in the clone]
         MT --> X[xcodegen, swift test, xcodebuild build-for-testing]
         X --> U[XCUITest on simulators it creates and deletes]
         U --> SC[output scrubbed of the home path and the machine's names]
@@ -141,7 +152,20 @@ Every run writes `test-runs/<timestamp>-<commit>/` (ignored by git):
 ## The Mac
 
 How a run reaches the Mac, what it needs there and what it never does
-there is in [features/mac.md](features/mac.md).
+there is in [features/mac.md](features/mac.md): the lock, the detached
+run and its deadline, the light run, and what a lost link costs
+(nothing but the three tests that need the hub on this side, which are
+then skipped by name).
+
+`scripts/mac-run-selftest.sh` tests the scripts that start, watch and
+end a Mac half, on any machine: the Mac is a directory, `ssh` and `scp`
+are stand-ins that run there, and the Mac's test script is one that
+waits. Its cases are in every run's results as `scripts.RunChecks`: a
+run that comes back whole, a second run refused, a stale lock, no
+answer, a lost link, the deadline ending the run's own processes and
+simulators and nobody else's, an interrupt, a full disk, the light
+run, and a value that is not plain words refused before it reaches the
+Mac's command line.
 
 ## Recording runs
 

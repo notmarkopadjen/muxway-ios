@@ -1173,11 +1173,40 @@ final class FlowTests: XCTestCase {
 
     // MARK: against a throwaway hub
 
-    func testReadingAndTypingAgainstTheThrowawayHub() throws {
+    /// The run's throwaway hub and its token, from the runner's environment. Skipped where the
+    /// run has none, and where it has one that cannot be reached now: the hub is on another
+    /// machine, behind a forwarded loopback port, and a link that is down is not the app's
+    /// failure. The skip says which, and the run's log says when the forward dropped.
+    private func throwawayHub() throws -> (String, String) {
         let env = ProcessInfo.processInfo.environment
         guard let hub = env["MUXWAY_HUB"], let token = env["MUXWAY_TOKEN"], !hub.isEmpty, !token.isEmpty else {
             throw XCTSkip("no throwaway hub in reach of this run")
         }
+        if let url = URLComponents(string: hub), url.host == "127.0.0.1", let port = url.port, !listens(port: port) {
+            throw XCTSkip("not run: no link to the hub (nothing listens on the forwarded port)")
+        }
+        return (hub, token)
+    }
+
+    /// Whether anything accepts a connection on a loopback port: a plain socket, so nothing of
+    /// the hub is asked and no token is sent.
+    private func listens(port: Int) -> Bool {
+        guard (1...65535).contains(port) else { return false }
+        let fd = socket(AF_INET, SOCK_STREAM, 0)
+        guard fd >= 0 else { return false }
+        defer { close(fd) }
+        var address = sockaddr_in()
+        address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_port = in_port_t(port).bigEndian
+        address.sin_addr.s_addr = inet_addr("127.0.0.1")
+        return withUnsafePointer(to: &address) { pointer in
+            pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) { connect(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) == 0 }
+        }
+    }
+
+    func testReadingAndTypingAgainstTheThrowawayHub() throws {
+        let (hub, token) = try throwawayHub()
         launch(["-uitestHub", hub, "-uitestToken", token])
         wait("pane.alice-laptop/work/0.0", 30).tap()
         _ = wait("pane.content")
@@ -1198,10 +1227,7 @@ final class FlowTests: XCTestCase {
     /// another, so the test first asks it for a screen of its own (issue #19): ^C starts the
     /// pane's program over, cleared, under `wheel here` and the next number.
     func testADragOnAPaneWithTheMouseTurnsItsWheelAgainstTheThrowawayHub() throws {
-        let env = ProcessInfo.processInfo.environment
-        guard let hub = env["MUXWAY_HUB"], let token = env["MUXWAY_TOKEN"], !hub.isEmpty, !token.isEmpty else {
-            throw XCTSkip("no throwaway hub in reach of this run")
-        }
+        let (hub, token) = try throwawayHub()
         launch(["-uitestHub", hub, "-uitestToken", token])
         wait("pane.alice-laptop/x-wheel/0.0", 30).tap()
         let body = wait("pane.content")
@@ -1241,10 +1267,7 @@ final class FlowTests: XCTestCase {
     /// drawn after the tile sized its pane is as wide as the tile's columns, and the question's
     /// bar leaves the row before it among the rows the tile shows.
     func testTwoTilesAgainstTheThrowawayHub() throws {
-        let env = ProcessInfo.processInfo.environment
-        guard let hub = env["MUXWAY_HUB"], let token = env["MUXWAY_TOKEN"], !hub.isEmpty, !token.isEmpty else {
-            throw XCTSkip("no throwaway hub in reach of this run")
-        }
+        let (hub, token) = try throwawayHub()
         let name = config.isEmpty ? "device" : config
         let mine = "tile.alice-laptop/work/0.0", wide = "tile.alice-laptop/wide/0.0"
         for want in posed ? [true, false] : [landscape] {

@@ -219,6 +219,22 @@ limits; and that no secret appears in any response or log.
   warns, says what was skipped, and GitHub's hosted runners carry the
   Mac half. A round whose Mac half fails or never reports is a failed
   round.
+- **A full Mac half is asked for when the owner may be at the Mac.**
+  The owner's rule (2026-12-25), after two rounds ran on the Mac at
+  once while it was in use: a full Mac half boots up to four
+  simulators and builds twice, for half an hour or more. An agent that
+  cannot tell whether the owner is working there asks before starting
+  one, and says what it will do there. The **light** Mac half
+  (`MUXWAY_MAC_LIGHT=1`: the build, the app's unit tests and the UI
+  tests named in `MUXWAY_TESTS`, one simulator) needs no asking. The
+  full one runs unasked when the owner has asked for it or has said
+  they are away.
+- **One run holds the Mac at a time.** `scripts/mac-run.sh` asks the
+  Mac before it copies anything; a round that finds a run there, or
+  gets no answer to the question, warns and goes on without the Mac
+  half. A Mac half is ended at its deadline (90 minutes, the light one
+  20) and when its round is interrupted: its own processes and its own
+  simulators, never another's.
 - **The Mac is reached over SSH, never through GitHub.** Builds and
   simulator tests are started there by the owner's agent, in a clone
   under the account's `~/sources`, one run at a time. A run installs
@@ -282,7 +298,11 @@ Building and testing:
   Mac's SSH destination, the Mac half (`scripts/mac-run.sh`: the app,
   the watch app, XCUITest on simulators, against a throwaway hub
   through a forwarded loopback port). It writes a run directory under
-  `test-runs/`. Only one suite runs on a machine at a time.
+  `test-runs/`. Only one suite runs on a machine at a time, and the
+  Mac half holds the Mac alone (`scripts/mac-hold.sh`, the Mac's side:
+  a lock, a detached run, its status, its end). `MUXWAY_MAC_LIGHT=1` is
+  the light Mac half. `scripts/mac-run-selftest.sh` tests the two
+  scripts without a Mac, and is part of the suite.
 - `scripts/check-run.py` searches a run directory for the run's
   secrets and for anything of the Mac; `scripts/record-run.sh <run
   directory>` records a run as the GitHub issue section 6 asks for.
