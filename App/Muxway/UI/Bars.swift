@@ -22,6 +22,8 @@ struct BarAction: Identifiable {
     var disabled = false
     /// A toggle's state: drawn inverted while on, and spoken as a switch that is on or off.
     var on: Bool?
+    /// Never a cell of the bar: a row of the three dots' menu alone, however much room the bar has.
+    var menuOnly = false
     let run: () -> Void
 }
 
@@ -378,6 +380,10 @@ struct SectionCell: Identifiable, Equatable {
 struct BarsRoot<Content: View>: View {
     @Binding var section: AppSection
     let sections: [SectionCell]
+    /// Whether the section bar stands: where a section's own screen is in front, and not while
+    /// the pane view has the screen (compact width, or full screen in regular width). The way
+    /// to the sections is then back to the list (muxway-ios#60).
+    var showSections = true
     @ViewBuilder var content: Content
     @EnvironmentObject private var chrome: ChromeState
     @Environment(\.theme) private var theme
@@ -386,6 +392,13 @@ struct BarsRoot<Content: View>: View {
     /// How many actions stand in the bar before the rest go to the overflow menu: one more in
     /// regular width, where the pane view's first is the full-screen toggle.
     private var shownActions: Int { h == .regular ? 4 : 3 }
+
+    /// The actions that stand as cells, and the rest for the three dots' menu, in their order.
+    private var split: (shown: [BarAction], rest: [BarAction]) {
+        let cells = chrome.actions.filter { !$0.menuOnly }
+        let shown = Array(cells.prefix(shownActions)), ids = Set(shown.map(\.id))
+        return (shown, chrome.actions.filter { !ids.contains($0.id) })
+    }
 
     var body: some View {
         let vertical = chrome.edge != nil
@@ -400,9 +413,10 @@ struct BarsRoot<Content: View>: View {
                 // where the owner's device cut the last rows (2026-12-07). It ends a little above
                 // the bottom's safe area and its corners instead, so it never touches that edge
                 // (not while the keyboard is up: the content then ends at the keyboard).
-                .padding(.bottom, vertical && !chrome.keyboard ? edges.columnBottom + 6 : 0)
+                // The same where the section bar is away and the pane view runs down instead.
+                .padding(.bottom, chrome.keyboard ? 0 : (vertical ? edges.columnBottom + 6 : (showSections ? 0 : edges.columnBottom)))
             // Where the system's bars would be horizontal: the section bar at the bottom.
-            if !vertical { bottomBar(edges) }
+            if !vertical && showSections { bottomBar(edges) }
         }
         // Where the system stands its bars at the side: a column on that edge, in the room the
         // system left beside the content.
@@ -454,7 +468,7 @@ struct BarsRoot<Content: View>: View {
 
     /// The app's own top bar. In a side layout only the title is left up here.
     private func topBar(vertical: Bool, _ edges: WindowEdges) -> some View {
-        let shown = Array(chrome.actions.prefix(shownActions)), rest = Array(chrome.actions.dropFirst(shownActions))
+        let (shown, rest) = split
         return HStack(spacing: 6) {
             if !vertical, let back = chrome.back {
                 BarCell(glyph: "<", icon: .back, name: "Back", width: 44, action: back)
@@ -510,7 +524,7 @@ struct BarsRoot<Content: View>: View {
         let room = trailing ? g.size.width - chrome.contentMaxX : chrome.contentMinX
         let w = occ.map(\.frame.width).max() ?? max(min(room, 96), 56)
         let top = max(occ.map(\.frame.maxY).max() ?? 0, 172)
-        let shown = Array(chrome.actions.prefix(shownActions)), rest = Array(chrome.actions.dropFirst(shownActions))
+        let (shown, rest) = split
         return HStack(spacing: 0) {
             if trailing { Spacer(minLength: 0) }
             VStack(spacing: -1) {
@@ -522,9 +536,11 @@ struct BarsRoot<Content: View>: View {
                 ForEach(shown) { a in cell(a, width: 56) }
                 if !rest.isEmpty { overflow(rest, width: 56) }
                 Spacer(minLength: 8)
-                ForEach(sections) { s in
-                    BarCell(glyph: s.glyph, icon: s.icon, label: s.short, name: s.name, selected: section == s.id, badge: s.badge,
-                            badgeWord: s.badgeWord, width: 56, height: 44, isTab: true) { section = s.id }
+                if showSections {
+                    ForEach(sections) { s in
+                        BarCell(glyph: s.glyph, icon: s.icon, label: s.short, name: s.name, selected: section == s.id, badge: s.badge,
+                                badgeWord: s.badgeWord, width: 56, height: 44, isTab: true) { section = s.id }
+                    }
                 }
             }
             .frame(width: w)

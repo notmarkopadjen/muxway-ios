@@ -43,6 +43,12 @@ final class LensTests: XCTestCase {
         XCTAssertTrue(Lens.isClaude(pane("claude", "")))
         XCTAssertTrue(Lens.isClaude(pane("node", "✳ muxway")))
         XCTAssertFalse(Lens.isClaude(pane("bash", "alice@laptop: ~")))
+        // A known shell is never a harness, whatever the title still says (muxway#518).
+        for shell in ["bash", "zsh", "fish", "sh", "dash", "ash", "ksh", "tcsh", "csh"] {
+            XCTAssertNil(Lens.agent(pane(shell, "✳ add an index")), shell)
+            XCTAssertEqual(Lens.status(pane(shell, "✳ add an index", doneAt: 5), lastKind: "working", changed: true), Lens.Status.quiet, shell)
+        }
+        XCTAssertTrue(Lens.isClaude(pane("2.1.0", "✳ add an index")))
     }
 
     func testEveryHarnessIsNamedByItsCommandOrItsTitleUnderAnInterpreter() {
@@ -120,7 +126,9 @@ final class LensTests: XCTestCase {
         XCTAssertEqual(Lens.describe(pane("", "")), described(nil, "work/0.0", ""))
         XCTAssertEqual(Lens.name(pane("claude", "✳ muxway android")), "Claude · muxway android")
         XCTAssertEqual(Lens.name(pane("bash", "alice@laptop: ~")), "bash · alice@laptop: ~")
-        XCTAssertEqual(Lens.name(pane("bash", "✳")), "Claude")
+        // A title outlives the program that wrote it: a shell Claude has left is a shell.
+        XCTAssertEqual(Lens.name(pane("bash", "✳")), "bash · ✳")
+        XCTAssertEqual(Lens.name(pane("2.1.0", "✳")), "Claude")
         XCTAssertEqual(Lens.name(pane("bash", "")), "bash")
         XCTAssertEqual(Lens.tab(pane("claude", "✳ muxway android")), "muxway android")
         XCTAssertEqual(Lens.tab(pane("claude", "")), "Claude")

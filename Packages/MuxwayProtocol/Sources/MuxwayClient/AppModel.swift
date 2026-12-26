@@ -180,6 +180,9 @@ public final class AppModel {
     public var line = ""
     /// While a file goes to a pane's inbox: `⇪ shot.png · 2.1 KiB…`, for the line to show.
     public var fileGoing: String?
+    /// A clip is with the hub's transcriber: the line's place says so until the words are back.
+    public var hearing = false
+    @ObservationIgnored var lastClipAt: Int64 = -Clip.everyMs
     /// The sheet over the pane view, and the pane it is for.
     public var sheet: SheetTarget?
 

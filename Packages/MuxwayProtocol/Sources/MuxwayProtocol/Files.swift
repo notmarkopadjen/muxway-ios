@@ -48,6 +48,9 @@ public enum Files {
 
     public static func fits(_ bytes: Int64) -> Bool { bytes >= 0 && bytes <= Int64(maxBytes) }
 
+    /// What refuses a file over the cap, with its size said: `too large: 41.0 MiB of 8.0 MiB`.
+    public static func tooLarge(_ bytes: Int64) -> String { "too large: \(size(bytes)) of \(size(Int64(maxBytes)))" }
+
     public static func size(_ n: Int64) -> String {
         if n < 1024 { return "\(n) B" }
         if n < 1 << 20 { return tenths(n, 10) + " KiB" }
