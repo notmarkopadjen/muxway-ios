@@ -735,6 +735,144 @@ final class ModelTests: XCTestCase {
         XCTAssertEqual(model.line, "")
     }
 
+    func testAFileOverTheCapIsRefusedWithItsSizeSaid() {
+        XCTAssertEqual(Files.tooLarge(41 << 20), "too large: 41.0 MiB of 8.0 MiB")
+        XCTAssertFalse(Files.fits(Int64(Files.maxBytes) + 1))
+        // A picked photo or video travels under its type's extension alone.
+        XCTAssertEqual(Files.type(nil, name: "photo.jpg"), "image/jpeg")
+        XCTAssertEqual(Files.type(nil, name: "photo.mov"), Files.octet)
+        XCTAssertEqual(Files.ext("photo.mov"), "mov")
+        XCTAssertNil(Files.ext("photo.a-b"))
+    }
+
+    // MARK: the microphone
+
+    /// A model whose clock the test moves, so the five seconds between clips are the test's.
+    private func heard() async -> (AppModel, FixtureHub, () -> Void) {
+        let hub = FixtureHub("demo")
+        final class Now: @unchecked Sendable { var at = Date(timeIntervalSince1970: 1_800_000_000) }
+        let now = Now()
+        let model = AppModel(tokens: MemoryTokens(), store: MemoryStore(), debug: false, model: "iPhone", userAgent: "muxway-ios/test",
+                             transport: hub, clock: { now.at })
+        XCTAssertNil(model.saveHub(id: nil, name: "home", url: FixtureHub.url, token: FixtureHub.token))
+        await model.listAll()
+        return (model, hub, { now.at = now.at.addingTimeInterval(6) })
+    }
+
+    private func clip(_ seconds: Double) -> Data { Clip.wav(Data(count: Int(seconds * Double(Clip.sampleRate)) * 2)) }
+
+    func testAClipsWordsLandOnTheLineAfterASpaceAndNothingIsSent() async {
+        let (model, hub, _) = await heard()
+        let k = key(model, shell)
+        XCTAssertTrue(model.hears(k))
+        model.line = "then"
+        let ok = await model.hear(k, wav: clip(1))
+        XCTAssertTrue(ok)
+        XCTAssertEqual(model.line, "then " + FixtureHub.heard)
+        XCTAssertFalse(model.hearing)
+        XCTAssertEqual(hub.clips, [44 + Clip.sampleRate * 2])
+        // Heard is not typed: no input reached any pane.
+        XCTAssertFalse(hub.seen.contains { $0.hasSuffix("/input") })
+        XCTAssertNil(model.sendError)
+    }
+
+    func testAClipTooShortOrTooSoonNeverLeaves() async {
+        let (model, hub, later) = await heard()
+        let k = key(model, shell)
+        let short = await model.hear(k, wav: clip(0.4))
+        XCTAssertFalse(short)
+        XCTAssertEqual(model.sendError, Clip.tooShort)
+        XCTAssertTrue(hub.clips.isEmpty)
+        let first = await model.hear(k, wav: clip(1))
+        XCTAssertTrue(first)
+        model.sendError = nil
+        let soon = await model.hear(k, wav: clip(1))
+        XCTAssertFalse(soon)
+        XCTAssertEqual(model.sendError, Clip.tooFast)
+        XCTAssertEqual(hub.clips.count, 1)
+        // The hub's own limit, when the phone's clock is ahead of it: said in the same words.
+        later()
+        model.sendError = nil
+        let refused = await model.hear(k, wav: clip(1))
+        XCTAssertFalse(refused)
+        XCTAssertEqual(model.sendError, Clip.tooFast)
+        XCTAssertEqual(model.line, FixtureHub.heard)
+    }
+
+    func testNoMicrophoneForAReadOnlyPaneOrAHubWithoutATranscriber() async {
+        let (model, hub, _) = await heard()
+        XCTAssertFalse(model.hears(key(model, readOnly)))
+        let ro = await model.hear(key(model, readOnly), wav: clip(1))
+        XCTAssertFalse(ro)
+        XCTAssertFalse(hub.seen.contains("POST /v1/transcribe"))
+        // The hub is asked once whether it has one, however often it is listed.
+        await model.listAll()
+        XCTAssertEqual(hub.seen.filter { $0 == "GET /v1/transcribe" }.count, 1)
+        let (bare, none, _) = make("empty")
+        await bare.listAll()
+        XCTAssertFalse(bare.conns[0].transcriber)
+        XCTAssertFalse(none.seen.contains("POST /v1/transcribe"))
+    }
+
+    func testTheHubsRefusalsAreSaidInTheGuidelinesWords() {
+        XCTAssertEqual(Clip.refusal("bad_input"), "too short")
+        XCTAssertEqual(Clip.refusal("rate_limited"), "one clip every five seconds")
+        for code in ["not_found", "provider_unavailable", "too_large", "internal", ""] { XCTAssertEqual(Clip.refusal(code), "transcriber unavailable", code) }
+        XCTAssertEqual(Clip.onLine("", words: "run it"), "run it")
+        XCTAssertEqual(Clip.onLine("then ", words: "run it"), "then run it")
+        XCTAssertEqual(Clip.onLine("then", words: "run it"), "then run it")
+        XCTAssertTrue(Clip.longEnough(clip(0.5)))
+        XCTAssertFalse(Clip.longEnough(clip(0.49)))
+        XCTAssertFalse(Clip.longEnough(Data()))
+        XCTAssertEqual(Clip.status([0, 1], seconds: 4.9), "● ▁▁▁▁▁▁▁█ 4 s")
+    }
+
+    // MARK: the bars
+
+    func testTheSectionBarIsAwayWhileThePaneViewHasTheScreen() async {
+        let (model, _, _) = make()
+        await model.listAll()
+        // The list in front: shown in either width.
+        XCTAssertTrue(model.sectionBarShown(regular: false))
+        XCTAssertTrue(model.sectionBarShown(regular: true))
+        model.openPane(key(model, shell))
+        // Compact width: the pane view is the screen.
+        XCTAssertFalse(model.sectionBarShown(regular: false))
+        // Regular width: the list stands beside the pane, and the bar with it, until full screen.
+        XCTAssertTrue(model.sectionBarShown(regular: true))
+        model.toggleFullScreen()
+        XCTAssertFalse(model.sectionBarShown(regular: true))
+        model.showList()
+        XCTAssertTrue(model.sectionBarShown(regular: true))
+        // Back to the list, and in every other section, whatever is open behind.
+        model.back()
+        XCTAssertTrue(model.sectionBarShown(regular: false))
+        model.openPane(key(model, shell))
+        for s in [AppSection.inbox, .mail, .settings] {
+            model.section = s
+            XCTAssertTrue(model.sectionBarShown(regular: false))
+            XCTAssertTrue(model.sectionBarShown(regular: true))
+        }
+    }
+
+    // MARK: a shell Claude has left
+
+    func testAPaneWhoseProgramBecameAShellGetsTheShellsRowAtTheNextListing() async throws {
+        let (model, hub, _) = make()
+        await model.listAll()
+        let k = key(model, claude)
+        let before = try XCTUnwrap(model.pane(k))
+        XCTAssertEqual(Commands.forPane(before, recent: [])?.kind, Commands.Kind.claude)
+        // Claude exits: the command is the shell's again, the title still begins with the spark.
+        hub.setCommand(claude, "bash")
+        await model.listAll()
+        let after = try XCTUnwrap(model.pane(k))
+        XCTAssertTrue(after.title.hasPrefix(Lens.mark))
+        XCTAssertNil(Lens.agent(after))
+        XCTAssertEqual(Commands.forPane(after, recent: [])?.kind, Commands.Kind.shell)
+        XCTAssertEqual(Lens.describe(after).name, "bash")
+    }
+
     // MARK: the wheel
 
     /// The shell pane, opened, its program said to have the mouse.

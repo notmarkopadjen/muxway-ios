@@ -129,7 +129,7 @@ struct PaneScreen: View {
 
     private var barSignature: String {
         let p = focused
-        return "\(model.view.focused) \(model.view.tiles.count) \(p?.writable ?? false) \(p?.later ?? false) \(model.canZoom) \(deckOutCompact) \(deckOutRegular) \(h == .regular) \(model.view.arrangement.word) \(full)"
+        return "\(model.view.focused) \(model.view.tiles.count) \(p?.writable ?? false) \(p?.later ?? false) \(model.canZoom) \(deckOutCompact) \(deckOutRegular) \(h == .regular) \(model.view.arrangement.word) \(full) \(model.stripPanes.count > 1)"
     }
 
     private var actions: [BarAction] {
@@ -144,16 +144,20 @@ struct PaneScreen: View {
         if regular {
             out.append(BarAction(id: "full", title: "Full screen", glyph: "↔", icon: .full, on: full) { model.toggleFullScreen() })
         }
-        out += [
-            BarAction(id: "later", title: "Later", glyph: "z", icon: .later, disabled: !(writable && host?.later == true)) { model.later(key, on: true) },
-            BarAction(id: "next", title: "Next pane", glyph: "<>", icon: .next, disabled: model.stripPanes.count < 2) { model.cycle(1) },
-        ]
+        out.append(BarAction(id: "later", title: "Later", glyph: "z", icon: .later, disabled: !(writable && host?.later == true)) { model.later(key, on: true) })
         // The keyboard cell: the whole deck (the line, the commands, the keys) comes and goes
         // with it, in either width; direct typing needs none of it.
         out.append(BarAction(id: "keys", title: "Input and keys", glyph: "K", icon: .keys, on: deckShown) {
             if regular { deckOutRegular.toggle() } else { deckOutCompact.toggle() }
             if deckShown { chrome.direct = false }
         })
+        // The bar's cells end here: full screen, later and the keyboard. All else is a row of
+        // the three dots' menu. The next pane is a swipe across the pane's body and a chord on a
+        // keyboard; the two rows keep it for whoever can do neither (VoiceOver).
+        let cells = out.count
+        let several = model.stripPanes.count > 1
+        out.append(BarAction(id: "next", title: "Next pane", glyph: ">", disabled: !several) { model.cycle(1) })
+        out.append(BarAction(id: "previous", title: "Previous pane", glyph: "<", disabled: !several) { model.cycle(-1) })
         if model.view.tiles.count > 1 {
             out.append(BarAction(id: "arrange", title: "Arrangement: \(model.view.arrangement.next(model.view.tiles.count).word)", glyph: "▦", icon: .arrange) { model.nextArrangement() })
             out.append(BarAction(id: "equal", title: "Equal shares", glyph: "=", icon: .equal) { model.equalShares() })
@@ -166,6 +170,7 @@ struct PaneScreen: View {
         if writable && host?.close == true {
             out.append(BarAction(id: "close", title: pane?.last == true ? "End session" : "Close pane on host", glyph: "×", icon: .close, destructive: true) { closing = key })
         }
+        for i in out.indices.dropFirst(cells) { out[i].menuOnly = true }
         return out
     }
 

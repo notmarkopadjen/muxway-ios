@@ -12,21 +12,34 @@ square, opaque and monospaced through public API. The app draws both:
 
 - **The section bar**: *Panes*, *Inbox*, *Mail*, *Settings* as square
   cells in the theme's ink, a pixel icon over a caps label, the selected
-  one inverted, a count as `[2]` in the cell's corner.
+  one inverted, a count as `[2]` in the cell's corner. It stands
+  wherever a section's own screen is in front (the pane list, the
+  inbox, the mail, settings and their pages) and is **away while the
+  pane view has the screen**: in compact width whenever a pane is open,
+  in regular width in full screen. With the list beside the pane (the
+  open Duo) the list is on the screen and so is the bar. The pane takes
+  the room; back, or the swipe from the leading edge, brings the list
+  and the sections with it. What waits is still in sight in the pane
+  view: a waiting pane's glyph on its tab in the strip, and the
+  notifications. (The owner's word of 2026-12-24, issue #60; rule:
+  `AppModel.sectionBarShown`.)
 - **The screen's actions**: back, then up to three actions of the
   screen in front as square cells, the rest behind the three dots, which
   open a system menu.
 - **The icons** are drawn on the pixel face's grid, nine by nine
   (`PixelIcon`): a terminal for *Panes*, a tray for *Inbox*, an envelope
   for *Mail*, a gear for *Settings*, an arrow for back, a moon for
-  *later*, two arrows for the next pane, a keyboard for the deck and the
+  *later*, a keyboard for the deck and the
   keys, and so on for every action. Two points a pixel, three at the
   larger text sizes. Each cell's spoken name, and the section's caps
   label, say what it does in words: nothing rests on the picture alone.
   The menu behind the three dots lists its actions by name.
-- **The pane view's cells** are *later*, the next pane and the keyboard
+- **The pane view's cells** are *later* and the keyboard
   cell, which brings the deck and puts it away (in regular width the
-  full-screen toggle first). There is no *add a pane* and no *give the
+  full-screen toggle first), then the three dots with everything else.
+  There is no cell for the next pane: it is a swipe across the pane, a
+  chord on a keyboard, and two rows of the three dots' menu (issue
+  #62). There is no *add a pane* and no *give the
   size back* in either width; a second tile's *open beside* is offered
   in regular width only, where there is room for it.
 

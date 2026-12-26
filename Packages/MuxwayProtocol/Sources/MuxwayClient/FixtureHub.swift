@@ -62,12 +62,29 @@ public final class FixtureHub: Transport, @unchecked Sendable {
         }
     }
 
+    /// The pane's program changes, as when Claude exits to the shell that started it: the listing
+    /// says the new command, and the title is whatever the old program left there.
+    public func setCommand(_ address: String, _ command: String) {
+        lock.withLock { if let i = index(address) { panes[i]["command"] = command } }
+    }
+
+    /// What the fixture's transcriber hears in every clip.
+    public static let heard = "run the tests again"
+
+    /// Every clip taken, by its size in bytes, for tests.
+    public var clips: [Int] { lock.withLock { clipSizes } }
+    private var clipSizes: [Int] = []
+    private var transcriber = false
+    private var lastClip: Date?
+
     /// Answers a wheel `count` as a hub from before the field does: `bad_input`.
     public func refuseWheelCounts() { lock.withLock { countless = true } }
 
-    /// `demo`: two hosts, five open panes in three states, two parked. `empty`: a hub with nothing marked.
+    /// `demo`: two hosts, five open panes in three states, two parked. `empty`: a hub with nothing
+    /// marked. `left`: `demo` with its Claude pane a shell again, the title still Claude's.
     public init(_ scenario: String = "demo") {
         if scenario == "empty" { return }
+        transcriber = true
         hosts = [
             ["name": "alice-laptop", "online": true, "sessions": true, "close": true, "keys": 2, "ask": true, "rename": true, "later": true, "mail": true],
             ["name": "build-box", "online": true, "keys": 2, "later": true],
@@ -126,6 +143,8 @@ public final class FixtureHub: Transport, @unchecked Sendable {
         content["alice-laptop/docs/1.0"] = "opencode\n> "
         let from: [String: Any] = ["host": "alice-laptop", "address": "alice-laptop/work/1.2", "pane_id": "%3"]
         let to: [String: Any] = ["host": "alice-laptop", "address": "alice-laptop/work/1.0", "pane_id": "%1"]
+        // `left`: Claude has exited to the shell that started it and left its title behind.
+        if scenario == "left" { panes[0]["command"] = "bash"; panes[0]["attention"] = nil }
         talk = [
             ["seq": 2, "at": start - 300, "actor": ["name": "phone"], "from": from, "to": to, "kind": "mail", "bytes": 44, "text": "the api tests pass again, rebase when you can", "id": 2],
             ["seq": 1, "at": start - 900, "actor": ["name": "phone"], "from": to, "to": from, "kind": "text", "bytes": 31, "text": "which port does the api use?", "id": 1],
@@ -201,6 +220,17 @@ public final class FixtureHub: Transport, @unchecked Sendable {
         case ("GET", "inbox"): return json(200, ["inbox": panes.filter { $0["attention"] != nil }])
         case ("GET", "talk"): return json(200, ["talk": talk])
         case ("GET", "me"): return json(200, ["admin": false])
+        case ("GET", "transcribe"): return transcriber ? HTTPResponse(status: 204) : refuse(404, "not_found")
+        case ("POST", "transcribe"):
+            // As the hub: a writer's call, a WAV of half a second at least, one per five seconds.
+            guard transcriber else { return refuse(404, "not_found") }
+            guard panes.contains(where: { $0["mode"] as? String == "write" }) else { return refuse(403, "forbidden") }
+            let wav = request.body ?? Data()
+            guard wav.prefix(4) == Data("RIFF".utf8), Clip.longEnough(wav) else { return refuse(400, "bad_input") }
+            if let last = lastClip, Date().timeIntervalSince(last) < 5 { return refuse(429, "rate_limited") }
+            lastClip = Date()
+            clipSizes.append(wav.count)
+            return json(200, ["text": FixtureHub.heard])
         case ("GET", "events"):
             let after = query.first { $0.name == "after" }?.value.flatMap { Int64($0) } ?? seq
             return json(200, ["events": events.filter { ($0["seq"] as? Int64 ?? 0) > after }, "next": seq])

@@ -13,10 +13,10 @@ a shell.
 > onto its cursor row, send keys, click in programs that take the
 > mouse, see which pane calls for attention, answer a question from the
 > inbox or a notification, park a pane for later, read the mail between
-> panes, share a pane read-only, send a file or a pasted image to a
-> pane's inbox; on an Apple Watch, the panes ranked with what waits
+> panes, share a pane read-only, send a file, a photo or a pasted image to a
+> pane's inbox, say a reply into the line where the hub has a transcriber; on an Apple Watch, the panes ranked with what waits
 > first, complications and the Smart Stack, and a pane's tail with a
-> reply menu. Not yet: sharing from other apps, a printed path opened, the microphone, the
+> reply menu. Not yet: sharing from other apps, a printed path opened, the
 > shell helper, and a notification while the app has long been closed
 > (iOS runs nothing of it then; see
 > [notifications](docs/features/notifications.md)).

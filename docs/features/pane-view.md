@@ -155,7 +155,8 @@ The bar's keyboard cell (*Input and keys*, a toggle) brings the parked
 chips, the command row, the line and the key row, and puts them all
 away again, the line included. In compact width (iPhone Duo folded,
 any iPhone upright) the deck is away by default and the pane runs down
-to the bottom of the screen; in regular width it is out by default.
+to the bottom of the screen, the section bar being away there too
+([look.md](look.md), *The bars*); in regular width it is out by default.
 Each width keeps its own. Typing does not need
 it: a tap on the pane's cursor types straight in (*Direct typing*
 below).
@@ -175,12 +176,18 @@ below).
   does not take the key grammar only the plain names are offered.
 - **The line's menu** (`..`): *Type without Enter*, *Paste* (text onto
   the line; an image alone on the clipboard goes to the pane's inbox as a
-  PNG), *Send a file* (the system's picker; see
+  PNG), *Send a file* (the system's picker), *Send a photo or video*
+  (the system's photo picker; for both see
   [attachments.md](attachments.md)) and *Clear the line*.
+- **The microphone** (`◉`, between the line's menu and `[send]`), where
+  the hub has a transcriber: see *The microphone* below.
 - **The command row**: the focused program's own commands (Claude
   Code's, Codex's, a shell's starters and the last lines sent to a
   shell). A button sends its command; one that needs an argument fills
-  the line.
+  the line. Which program it is, the lens says
+  ([lenses.md](lenses.md)): a shell that Claude has exited to is a
+  shell, with the shell's row, though its title still begins with
+  Claude's spark.
 - The deck rides above the system keyboard. The key row and the command
   row are shown in full: the web's *footer narrows* (a week of clicks
   making one row of the buttons used) is not built here.
@@ -270,8 +277,10 @@ before the count answers `bad_input` to it: the notches then go one per
 request, for the rest of the session. A tap on the cursor's row starts direct typing,
 anywhere else it puts the keyboard away. A swipe down puts the keyboard
 away. A swipe across the tiles goes to the next or the
-previous pane (`Ctrl+]` and `Ctrl+[` on a hardware keyboard, `<>` in the
-bar). The swipe from the leading edge, or `<`, goes back to the list.
+previous pane (`Ctrl+]` and `Ctrl+[` on a hardware keyboard; *Next
+pane* and *Previous pane* in the menu behind the bar's three dots, for
+VoiceOver and for whoever would rather press; the bar has no cell for
+it, the owner's word of 2026-12-24). The swipe from the leading edge, or `<`, goes back to the list.
 
 ## Security
 
@@ -322,10 +331,90 @@ regular, no toggle where it is compact),
 `testTheInputLineIsABoxThatSaysWhereToType` (the three themes),
 `ModelTests.testASplitIsFullScreenAndTheToggleLastsUntilTheSplitChanges`.
 
+## The microphone
+
+Where the hub has a transcriber (`GET /v1/transcribe` answers 204,
+asked once per sign-in and hub) and the focused pane is one this client
+may write, `◉` stands in the deck between the line's menu and
+`[send]`. Without a transcriber, or on a read-only pane, it is not
+there. It is the shared feature of the core's `docs/ui-guideline.md`
+(§2, *Microphone*) and `docs/features/transcription.md`; nothing of it
+is iOS-only.
+
+- A tap starts a clip. The line's place shows a level meter in block
+  characters and the seconds (`● ▁▃▅▇▅▃▁▁ 4 s · tap to stop`); a tap on
+  it, `■`, or sixty seconds stops the clip and sends it to be heard.
+  Held instead of tapped (half a second or more), `◉` records until the
+  finger lifts. `✕` drops the clip.
+- The clip goes to the hub as a WAV, 16 kHz mono 16-bit, and the line's
+  place says `⟳ hearing…` until the words are back. They land **on the
+  line**, after a space when something is typed there. Nothing reaches
+  the pane until the owner sends the line.
+- The refusals are notices in every client's words: `microphone
+  refused`, `no microphone`, `too short` (under half a second, or
+  nothing heard), `one clip every five seconds`, `transcriber
+  unavailable`.
+- The deck must be out: with the deck away there is no microphone (the
+  heard words would stand where the owner cannot read them before they
+  are sent), and none while typing directly. The watch keeps the
+  system's dictation.
+
+```mermaid
+sequenceDiagram
+    participant O as Owner
+    participant A as App
+    participant H as Hub
+    participant S as Transcriber
+    A->>H: GET /v1/transcribe (once per sign-in)
+    H-->>A: 204
+    O->>A: ◉
+    A->>A: the system's permission (the first time), record, meter
+    O->>A: ■
+    A->>A: microphone closed, WAV 16 kHz mono
+    A->>H: POST /v1/transcribe
+    H->>S: the clip
+    S-->>H: text
+    H-->>A: {"text": "run the tests again"}
+    A->>A: onto the line, unsent
+```
+
+Security:
+
+- The system's microphone permission (`NSMicrophoneUsageDescription`)
+  is asked at the first clip, never at launch. The audio session is
+  active only while a clip records and there is no background audio
+  mode, so the system's recording indicator is honest; a clip is
+  dropped when the focus moves to another pane, the deck goes, or the
+  app leaves the screen.
+- The clip lives in memory (`Clip`), goes to the owner's hub alone over
+  the connection every request uses, and is dropped after the answer or
+  on `✕`. It is never written to disk and never logged.
+- The heard text is cleaned of control characters as typed text is
+  (`Json.transcript`, `Input.typed`), shown on the line first, and then
+  goes through the input endpoint like anything typed: a hostile
+  transcriber cannot type.
+- A read-only pane and a hub without a transcriber have no button; the
+  model refuses again (`AppModel.hear`), keeps to one clip every five
+  seconds and half a second at least before anything leaves, and the
+  hub checks the grant, the WAV and its own rate.
+
+Tests: `ModelTests.testAClipsWordsLandOnTheLineAfterASpaceAndNothingIsSent`,
+`testAClipTooShortOrTooSoonNeverLeaves`,
+`testNoMicrophoneForAReadOnlyPaneOrAHubWithoutATranscriber`,
+`testTheHubsRefusalsAreSaidInTheGuidelinesWords`; the flow tests
+`testAClipIsHeardOntoTheLineAndNotSent` and
+`testAReadOnlyPaneHasNoMicrophone`, with the microphone a made-up tone
+(`-uitestClip YES`, a debug build: a simulator has none to speak into)
+and the fixture hub's transcriber; the two calls against a real hub
+and a stub transcriber are the package's end-to-end tests.
+
+Not verified by a test: a clip from a real microphone (the resampling
+of `Recorder`), and the hold with a finger. Both need a device.
+
 ## Not built yet
 
 Dragging a header or a tab to swap, split or lay a pane across; copying a block; the names on a
 shell's screen as links; completion and the ghost word; the full
-keyboard board; the microphone; the suggestion after the cursor while
+keyboard board; the suggestion after the cursor while
 typing directly; the changes sheet and the file sheet (a path a pane
 prints opened over it). See the plan's review section.

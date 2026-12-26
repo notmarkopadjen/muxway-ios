@@ -180,6 +180,9 @@ public final class AppModel {
     public var line = ""
     /// While a file goes to a pane's inbox: `⇪ shot.png · 2.1 KiB…`, for the line to show.
     public var fileGoing: String?
+    /// A clip is with the hub's transcriber: the line's place says so until the words are back.
+    public var hearing = false
+    @ObservationIgnored var lastClipAt: Int64 = -Clip.everyMs
     /// The sheet over the pane view, and the pane it is for.
     public var sheet: SheetTarget?
 
@@ -551,9 +554,11 @@ public final class AppModel {
             await fetchTalk(c)
             if c.sharing == nil { await fetchShares(c) }
             if !c.probed {
+                // Marked before the first answer: two listings at once (the one a saved hub
+                // starts, and a refresh) each found it unasked and asked, twice per sign-in.
+                c.probed = true
                 c.transcriber = (try? await c.api.hasTranscriber()) ?? false
                 c.admin = (try? await c.api.isAdmin()) ?? false
-                c.probed = true
             }
             reconcile(c, before: before)
             openPending()

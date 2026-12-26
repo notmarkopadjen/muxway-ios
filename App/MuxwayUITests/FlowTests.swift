@@ -443,14 +443,155 @@ final class FlowTests: XCTestCase {
         wait(shell).tap()
         _ = wait("pane.content")
         let keys = "bar.Input and keys"
-        for id in ["bar.Panes", "bar.Inbox", "bar.Mail", "bar.Settings", "bar.Later", "bar.Next pane", keys, "bar.More"] {
-            let e = element(id)
-            XCTAssertTrue(e.exists, id)
-            XCTAssertFalse(e.label.isEmpty, id)
-            XCTAssertGreaterThanOrEqual(e.frame.width, 44, id)
-            XCTAssertGreaterThanOrEqual(e.frame.height, 44, id)
+        func large(_ ids: [String]) {
+            for id in ids {
+                let e = element(id)
+                XCTAssertTrue(e.exists, id)
+                XCTAssertFalse(e.label.isEmpty, id)
+                XCTAssertGreaterThanOrEqual(e.frame.width, 44, id)
+                XCTAssertGreaterThanOrEqual(e.frame.height, 44, id)
+            }
         }
+        // The pane view's own cells: later, the keyboard, and the three dots with the rest.
+        large(["bar.Later", keys, "bar.More"])
+        XCTAssertFalse(element("bar.Next pane").exists, "the next-pane cell is still in the bar")
+        // The sections' cells where the list is on the screen: beside the pane in regular width,
+        // after going back in compact width.
+        if element("bar.Back").exists { element("bar.Back").tap() }
+        _ = wait(shell)
+        large(["bar.Panes", "bar.Inbox", "bar.Mail", "bar.Settings"])
         XCTAssertEqual(element("bar.Inbox").value as? String, "2 waiting")
+    }
+
+    /// The owner on iPhone Duo (2026-12-24): the sections' cells are wanted only on the list.
+    /// With a pane in front they are away and the pane has their room; back brings them in.
+    func testTheSectionBarIsAwayWhileThePaneViewHasTheScreen() throws {
+        launch()
+        _ = wait(shell)
+        let sections = ["bar.Panes", "bar.Inbox", "bar.Mail", "bar.Settings"]
+        for id in sections { XCTAssertTrue(element(id).exists, "the list: \(id)") }
+        let row = element("bar.Panes").frame
+        wait(shell).tap()
+        _ = wait("pane.content")
+        if app.windows.firstMatch.frame.width > 600 {
+            // Regular width: the list is beside the pane and the bar with it, until full screen.
+            for id in sections { XCTAssertTrue(element(id).exists, "beside the list: \(id)") }
+            wait("bar.Full screen").tap()
+            XCTAssertTrue(waitGone("bar.Inbox"), "full screen: the section bar is still there")
+            shot("sections-away-full")
+            wait("bar.Back", 5).tap()
+            XCTAssertTrue(wait("bar.Inbox", 5).exists, "the list is back and the section bar is not")
+        } else {
+            XCTAssertTrue(waitGone("bar.Inbox"), "the pane view: the section bar is still there")
+            for id in sections { XCTAssertFalse(element(id).exists, "the pane view: \(id)") }
+            // Where the system's bars are a row, the pane has the row the sections stood in.
+            if row.width > row.height * 3 || row.minY > app.windows.firstMatch.frame.height * 0.8 {
+                XCTAssertGreaterThan(element("pane.content").frame.maxY, row.minY, "the pane did not take the section bar's row")
+            }
+            shot("sections-away")
+            wait("bar.Back", 5).tap()
+            XCTAssertTrue(wait("bar.Inbox", 5).exists, "back to the list and the section bar is not")
+        }
+    }
+
+    /// The next pane is a swipe and a chord; the bar has no cell for it, and the three dots'
+    /// menu keeps *Next pane* and *Previous pane* for whoever can do neither.
+    func testTheNextPaneIsARowOfTheMenuNotACellOfTheBar() {
+        launch()
+        wait(shell).tap()
+        _ = wait("pane.content")
+        XCTAssertFalse(element("bar.Next pane").exists)
+        let first = wait("bar.title").label
+        wait("bar.More").tap()
+        shot("more-menu")
+        menuRow("Next pane").tap()
+        let until = Date().addingTimeInterval(10)
+        while Date() < until, element("bar.title").label == first { pause(0.3) }
+        let second = element("bar.title").label
+        XCTAssertNotEqual(second, first, "the menu's Next pane did not move the focus")
+        wait("bar.More").tap()
+        menuRow("Previous pane").tap()
+        let back = Date().addingTimeInterval(10)
+        while Date() < back, element("bar.title").label != first { pause(0.3) }
+        XCTAssertEqual(element("bar.title").label, first, "the menu's Previous pane did not go back")
+    }
+
+    /// A row of the open menu by its name. The view's two chords are buttons of the same names,
+    /// never on the screen; the menu's row is the one that can be pressed.
+    private func menuRow(_ name: String, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
+        let rows = app.buttons.matching(NSPredicate(format: "label == %@", name))
+        let until = Date().addingTimeInterval(8)
+        while Date() < until {
+            if let row = rows.allElementsBoundByIndex.first(where: { $0.exists && $0.isHittable }) { return row }
+            pause(0.3)
+        }
+        XCTFail("no row \(name) in the menu", file: file, line: line)
+        return rows.firstMatch
+    }
+
+    /// A shell Claude has left: the title still begins with Claude's spark, the command is the
+    /// shell's. The pane is a shell, by its name and by the commands above the line.
+    func testAShellClaudeHasLeftGetsTheShellsCommands() {
+        launch(["-fixture", "left"])
+        wait(claude).tap()
+        _ = wait("pane.content")
+        _ = deckLine()
+        XCTAssertTrue(app.buttons["Send git status"].waitForExistence(timeout: 10), "no shell command above the line")
+        XCTAssertFalse(app.buttons["Send /clear"].exists, "Claude's commands above a shell's line")
+        XCTAssertFalse(app.buttons["Send /compact"].exists)
+        shot("shell-after-claude")
+    }
+
+    /// The microphone on the line: a clip is dropped, another is heard, and its words stand on
+    /// the line, unsent. The microphone is a made-up tone and the transcriber the fixture's.
+    func testAClipIsHeardOntoTheLineAndNotSent() {
+        launch(["-fixture", "demo", "-uitestClip", "YES"])
+        wait(shell).tap()
+        _ = wait("pane.content")
+        _ = deckLine()
+        let mic = wait("clip.record")
+        XCTAssertGreaterThanOrEqual(mic.frame.height, 44)
+        // Dropped: nothing is heard and the line is as it was.
+        mic.tap()
+        XCTAssertTrue(wait("clip.meter").exists)
+        XCTAssertFalse(element("line").exists, "the line is still there while a clip records")
+        shot("clip-recording")
+        wait("clip.drop").tap()
+        XCTAssertTrue(waitGone("clip.meter"))
+        XCTAssertEqual(wait("line").value as? String ?? "", "")
+        // Heard: after a second, stopped with the square.
+        wait("clip.record").tap()
+        _ = wait("clip.meter")
+        pause(1.5)
+        XCTAssertTrue((element("clip.meter").value as? String ?? "").contains("1 s"), "the seconds do not count: \(element("clip.meter").value ?? "")")
+        wait("clip.stop").tap()
+        XCTAssertTrue(waitValue("line", contains: "run the tests again"), "the heard words are not on the line")
+        XCTAssertFalse((element("pane.content").value as? String ?? "").contains("run the tests again"), "the heard words went to the pane unread")
+        shot("clip-heard")
+    }
+
+    func testAReadOnlyPaneHasNoMicrophone() {
+        launch(["-fixture", "demo", "-uitestClip", "YES"])
+        wait("pane.build-box/ci/1.0").tap()
+        _ = wait("pane.content")
+        openDeck()
+        XCTAssertTrue(wait("readonly").exists)
+        XCTAssertFalse(element("clip.record").exists)
+    }
+
+    /// *Send a photo or video* beside *Send a file*: the picked item to the pane's inbox, its
+    /// path onto the line. The system's picker is out of process; the picture here is made up.
+    func testAPhotoGoesToThePanesInboxAndItsPathOntoTheLine() {
+        launch(["-fixture", "demo", "-uitestPhoto", "YES"])
+        wait(shell).tap()
+        _ = wait("pane.content")
+        _ = deckLine()
+        wait("line.options").tap()
+        XCTAssertTrue(app.buttons["Send a file"].waitForExistence(timeout: 5))
+        shot("line-menu")
+        app.buttons["Send a photo or video"].tap()
+        XCTAssertTrue(waitValue("line", contains: "~/.muxway/inbox/"), "the photo's path is not on the line")
+        XCTAssertFalse((element("pane.content").value as? String ?? "").contains(".muxway/inbox"), "the path was sent")
     }
 
     func testTheSectionsSwitch() {
@@ -852,7 +993,8 @@ final class FlowTests: XCTestCase {
             seen.append(shape())
             for (screen, theme) in screens {
                 launch(["-fixture", "demo", "-screen", screen, "-theme", theme])
-                _ = wait("bar.Panes")
+                // The title, not a section's cell: those are away where the pane view has the screen.
+                _ = wait("bar.title")
                 pause(3)
                 XCTAssertEqual(landscape, want, "the orientation did not hold over a launch")
                 shot("\(config)-\(shape())-\(screen)-\(theme)")
@@ -1004,12 +1146,15 @@ final class FlowTests: XCTestCase {
                 let found = meaningful(rows: screen == "list" || listShown())
                 note("edges-\(config.isEmpty ? "device" : config)-\(shape())-\(screen)", "\(said)\n" + found.map { "\($0.0) \($0.1)" }.joined(separator: "\n"))
                 XCTAssertGreaterThan(e.size.width, 0, "no edges reported: \(said)")
-                for must in ["bar.title", "bar.Panes"] + (screen == "list" ? ["frame." + claude] : ["line", "send"]) {
+                // The sections' cells on the list; in the pane view they may be away (full screen,
+                // compact width), and the view's own cells are what must be there.
+                for must in ["bar.title"] + (screen == "list" ? ["bar.Panes", "frame." + claude] : ["bar.Later", "line", "send"]) {
                     XCTAssertTrue(found.contains { $0.0 == must }, "\(shape()) \(screen): \(must) is not on the screen")
                 }
                 // The side column: the bars' cells at the trailing side, in a column.
-                let panes = found.first { $0.0 == "bar.Panes" }?.1 ?? .zero, inbox = found.first { $0.0 == "bar.Inbox" }?.1 ?? .zero
-                let column = abs(panes.minX - inbox.minX) < 2 && panes.minX > e.size.width * 0.6
+                func cell(_ ids: [String]) -> CGRect { ids.compactMap { id in found.first { $0.0 == id }?.1 }.first ?? .zero }
+                let panes = cell(["bar.Panes", "bar.Later"]), inbox = cell(["bar.Inbox", "bar.Input and keys"])
+                let column = panes != .zero && abs(panes.minX - inbox.minX) < 2 && panes.minX > e.size.width * 0.6
                 for (id, f) in found { checkClear(id, f, e, said, column: column && id.hasPrefix("bar.") && id != "bar.title" && f.minX > e.size.width * 0.6) }
                 seen.append("\(screen) \(shape())")
                 shot("edges-\(config.isEmpty ? "device" : config)-\(shape())-\(screen)")

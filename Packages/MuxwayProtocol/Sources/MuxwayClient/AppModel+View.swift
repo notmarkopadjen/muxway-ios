@@ -134,6 +134,15 @@ extension AppModel {
         fullChoice = false
     }
 
+    /// Whether the section bar (*Panes*, *Inbox*, *Mail*, *Settings*) stands: wherever a section's
+    /// own screen is in front, and not while the pane view has the screen: in compact width
+    /// whenever a pane is open, in regular width in full screen, where the list is put away.
+    /// With the list beside the pane the list is on the screen, and so is the bar.
+    public func sectionBarShown(regular: Bool) -> Bool {
+        guard section == .panes, !view.tiles.isEmpty else { return true }
+        return regular ? !fullScreen : !viewOpen
+    }
+
     /// Back to the list; the tiles stay as they are for the way back.
     public func back() {
         viewOpen = false

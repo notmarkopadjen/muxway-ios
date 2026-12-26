@@ -1,5 +1,6 @@
 import MuxwayClient
 import MuxwayProtocol
+import PhotosUI
 import SwiftUI
 import UIKit
 import UniformTypeIdentifiers
@@ -11,8 +12,15 @@ struct Deck: View {
     @Binding var typing: Bool
     @Environment(AppModel.self) private var model
     @Environment(\.theme) private var theme
+    @Environment(\.scenePhase) private var phase
     @State private var typeOnly = false
     @State private var picking = false
+    @State private var photoPicking = false
+    @State private var photo: PhotosPickerItem?
+    @StateObject private var recorder = Recorder()
+    /// When the microphone cell was pressed, and whether that press is to end the clip.
+    @State private var micDownAt: Date?
+    @State private var micEnds = false
 
     var body: some View {
         @Bindable var model = model
@@ -29,13 +37,29 @@ struct Deck: View {
                         .accessibilityIdentifier("file.going")
                 }
                 if showKeys, let pane, let row = MuxwayProtocol.Commands.forPane(pane, recent: model.recent) { CommandRow(key: key, commands: row.commands) }
+                if recorder.recording {
+                    clipRow(key)
+                } else {
                 HStack(alignment: .bottom, spacing: 6) {
                     LineBox(text: $model.line, editing: $typing) { send(key) }
+                        .overlay(alignment: .leading) {
+                            // The clip is with the transcriber: said in the line's place.
+                            if model.hearing {
+                                Text("⟳ hearing…").font(Term.ui(14)).foregroundStyle(theme.dim)
+                                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                                    .padding(.leading, 26).background(theme.bg).padding(2)
+                                    .accessibilityLabel("Hearing the clip")
+                                    .accessibilityIdentifier("clip.hearing")
+                            }
+                        }
                     Menu {
                         Toggle("Type without Enter", isOn: $typeOnly)
                         Button("Paste") { paste(key) }
                         // A file for the pane's program: into the host's inbox, its path onto the line.
                         Button("Send a file") { picking = true }
+                        // The same from the photo library: the system's picker, out of process,
+                        // hands over the one item picked, so the app asks for no access to the library.
+                        Button("Send a photo or video") { if Stubs.photo { sendStubPhoto(key) } else { photoPicking = true } }
                         Button("Clear the line") { model.line = "" }
                     } label: {
                         Text("..").font(Term.ui(13, bold: true)).foregroundStyle(theme.ink)
@@ -45,6 +69,8 @@ struct Deck: View {
                     .frame(width: 34)
                     .accessibilityLabel("Line options")
                     .accessibilityIdentifier("line.options")
+                    // The microphone: only on a hub that has a transcriber.
+                    if model.hears(key) { micCell(key) }
                     Button(typeOnly ? "[type]" : "[send]") { send(key) }
                         .buttonStyle(BracketButtonStyle(filled: true, size: 12))
                         .padding(.bottom, 7)
@@ -52,6 +78,7 @@ struct Deck: View {
                         .accessibilityIdentifier("send")
                 }
                 .padding(.horizontal, 8).padding(.vertical, 3)
+                }
                 if showKeys { KeyRow(key: key) }
             } else if pane != nil {
                 Text("read only: nothing can be typed here").font(Term.ui(12)).foregroundStyle(theme.dim)
@@ -69,7 +96,91 @@ struct Deck: View {
             guard case .success(let url) = result else { return }
             Task { await upload(key, url) }
         }
+        .photosPicker(isPresented: $photoPicking, selection: $photo, matching: .any(of: [.images, .videos]), preferredItemEncoding: .compatible)
+        .onChange(of: photo) { _, item in
+            guard let item else { return }
+            photo = nil
+            Task { await upload(key, item) }
+        }
+        // A clip belongs to the pane it was started for, and to the app in front: it is dropped
+        // when the focus moves, the deck goes or the app leaves the screen.
+        .onChange(of: key) { _, _ in recorder.drop() }
+        .onChange(of: writable) { _, now in if !now { recorder.drop() } }
+        .onChange(of: phase) { _, now in if now != .active { recorder.drop() } }
+        .onDisappear { recorder.drop() }
     }
+
+    // MARK: the microphone
+
+    /// `◉`: held, it records until the finger lifts; tapped, until the next tap, `■`, the meter
+    /// or sixty seconds. One press down starts either; how long it lasted says which it was.
+    private func micCell(_ key: String) -> some View {
+        Text("◉").font(Term.ui(15, bold: true)).foregroundStyle(model.hearing ? theme.dim : theme.ink)
+            .frame(width: 30, height: 30).overlay(Rectangle().stroke(theme.rule, lineWidth: 1))
+            .frame(minWidth: 44, minHeight: 44).contentShape(Rectangle())
+            .frame(width: 34)
+            .gesture(DragGesture(minimumDistance: 0)
+                .onChanged { _ in if micDownAt == nil { micDownAt = Date(); startClip(key) } }
+                .onEnded { _ in
+                    let held = micDownAt.map { Date().timeIntervalSince($0) >= Deck.holdSeconds } ?? false
+                    micDownAt = nil
+                    if held { finishClip(key) }
+                })
+            .accessibilityElement()
+            .accessibilityLabel("Record a clip")
+            .accessibilityHint("Its words are put on the input line")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { startClip(key) }
+            .accessibilityIdentifier("clip.record")
+    }
+
+    /// A press shorter than this is a tap: the clip goes on until it is stopped.
+    private static let holdSeconds = 0.5
+
+    /// The line's place while a clip records: the meter and the seconds (a tap stops), `■`, and
+    /// `✕` to drop the clip.
+    private func clipRow(_ key: String) -> some View {
+        HStack(alignment: .center, spacing: 6) {
+            Button { finishClip(key) } label: {
+                Text("\(recorder.status) · tap to stop").font(Term.ui(14)).foregroundStyle(theme.ink).lineLimit(1).minimumScaleFactor(0.7)
+                    .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading).padding(.horizontal, 8)
+                    .overlay(Rectangle().strokeBorder(theme.ink, lineWidth: 2))
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Recording")
+            .accessibilityValue(recorder.status)
+            .accessibilityHint("Stops the clip and hears it")
+            .accessibilityIdentifier("clip.meter")
+            Button("■") { finishClip(key) }
+                .buttonStyle(BracketButtonStyle(filled: true, size: 12))
+                .accessibilityLabel("Stop the clip")
+                .accessibilityIdentifier("clip.stop")
+            Button("✕") { recorder.drop() }
+                .buttonStyle(BracketButtonStyle(size: 12, tint: theme.alert))
+                .accessibilityLabel("Drop the clip")
+                .accessibilityIdentifier("clip.drop")
+        }
+        .padding(.horizontal, 8).padding(.vertical, 3)
+    }
+
+    private func startClip(_ key: String) {
+        guard !recorder.recording, !model.hearing, model.hears(key) else { return }
+        typing = false
+        recorder.onFull = { finishClip(key) }
+        Task {
+            if let why = await recorder.start() { model.sendError = why }
+        }
+    }
+
+    /// The microphone closes at once; the clip goes to the hub and its words come onto the line.
+    private func finishClip(_ key: String) {
+        guard recorder.recording else { return }
+        let wav = recorder.stop()
+        Task { await model.hear(key, wav: wav) }
+    }
+
+    // MARK: files
 
     /// Text onto the line; an image, with no text beside it, to the pane's inbox as a PNG.
     private func paste(_ key: String) {
@@ -98,8 +209,58 @@ struct Deck: View {
         await model.sendFile(key, data: data, name: url.lastPathComponent, mime: mime)
     }
 
+    /// A photo or a video the owner picked in the system's picker. Its size is read before its
+    /// bytes are, and the model checks it again; only the type's extension travels as a name.
+    private func upload(_ key: String, _ item: PhotosPickerItem) async {
+        guard let picked = try? await item.loadTransferable(type: PickedMedia.self) else {
+            model.sendError = "The photo could not be read"
+            return
+        }
+        await upload(key, picked)
+    }
+
+    private func upload(_ key: String, _ picked: PickedMedia) async {
+        guard let data = picked.data else {
+            model.sendError = picked.bytes > 0 ? Files.tooLarge(picked.bytes) : "The photo could not be read"
+            return
+        }
+        let name = "photo.\(picked.ext)"
+        await model.sendFile(key, data: data, name: name, mime: UTType(filenameExtension: picked.ext)?.preferredMIMEType)
+    }
+
+    /// For the UI tests (`-uitestPhoto YES`): a made-up picture in place of the system's picker.
+    private func sendStubPhoto(_ key: String) {
+        let png = UIGraphicsImageRenderer(size: CGSize(width: 2, height: 2)).pngData { c in
+            UIColor.green.setFill()
+            c.fill(CGRect(x: 0, y: 0, width: 2, height: 2))
+        }
+        Task { await upload(key, PickedMedia(data: png, bytes: Int64(png.count), ext: "png")) }
+    }
+
     private func send(_ key: String) {
         if model.type(key, text: model.line, enter: !typeOnly) { model.line = "" }
+    }
+}
+
+/// What the photo picker hands over: the item as a file of the system's, for the length of the
+/// call. Its size is read first and its bytes only when they fit; nothing is copied or kept.
+struct PickedMedia: Transferable {
+    var data: Data?
+    var bytes: Int64
+    var ext: String
+
+    static var transferRepresentation: some TransferRepresentation {
+        FileRepresentation(importedContentType: .image) { PickedMedia($0.file) }
+        FileRepresentation(importedContentType: .movie) { PickedMedia($0.file) }
+    }
+
+    init(data: Data?, bytes: Int64, ext: String) { self.data = data; self.bytes = bytes; self.ext = ext }
+
+    init(_ file: URL) {
+        let size = Int64((try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+        bytes = size
+        ext = file.pathExtension.lowercased()
+        data = size > 0 && Files.fits(size) ? try? Data(contentsOf: file) : nil
     }
 }
 

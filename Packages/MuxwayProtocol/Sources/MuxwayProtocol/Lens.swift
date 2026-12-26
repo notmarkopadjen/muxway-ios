@@ -56,7 +56,10 @@ public enum Lens {
     private static let interpreters: Set<String> = ["node", "bun", "deno", "python", "python3", "uv"]
 
     /// The agent in the pane, by its command, Claude's spark, or its name in the title under an interpreter.
+    /// A known shell is never one: a title outlives the program that wrote it, and a shell Claude
+    /// has left still carries Claude's spark (muxway#518).
     public static func agent(_ p: Pane) -> Agent? {
+        if Commands.isShell(p.command) { return nil }
         if p.command == "claude" || sparks.contains(p.title) { return .claude }
         if let a = commands[p.command] { return a }
         if interpreters.contains(p.command) {
