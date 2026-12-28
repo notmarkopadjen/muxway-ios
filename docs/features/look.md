@@ -52,11 +52,22 @@ the top under the status area and the sections at the bottom. Without
 one (an ordinary iPhone, the inner display in portrait) the title and
 actions are a row at the top and the sections a row at the bottom.
 
+The screens' reports are not the only word. When none reports an edge
+the bars stand at the side the window itself keeps free: a safe area of
+56 pt or more at one side and none at the other (84 pt at the right on
+iPhone Duo's outer display and on its inner one in landscape; an
+ordinary iPhone in landscape has the same at both sides, and rows). On
+the owner's folded Duo no report was left once, the bars fell back to
+rows, and the column the system keeps free stood empty beside them
+(2026-12-28); `FlowTests.testTheBarsStandInTheSystemsColumnWithNoEdgeReported`
+runs the app with the reports switched off.
+
 ```mermaid
 flowchart TD
     S[each screen] -->|BarProbe: toolbarVerticalEdge, frame| C[ChromeState]
     S -->|appBar: title, actions, back| C
-    C --> R{edge?}
+    W[the window: EdgeProbe] -->|a safe area at one side alone| C
+    C --> R{edge, or a free side?}
     R -->|trailing or leading| V[one column on that edge: actions on top, sections at the bottom]
     R -->|none| H[title and actions on top, sections in a row at the bottom]
 ```

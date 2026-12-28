@@ -840,6 +840,26 @@ final class FlowTests: XCTestCase {
         turn(landscape: true)
     }
 
+    /// The owner's folded Duo, 2026-12-28: the bars were a row at the top and one at the bottom,
+    /// and the column the system keeps free at the right stood empty. With no screen reporting
+    /// its edge (`-uitestNoEdge`) the bars stand in that column all the same, on the list and
+    /// in a pane.
+    func testTheBarsStandInTheSystemsColumnWithNoEdgeReported() throws {
+        launch(["-fixture", "demo", "-debugRegions", "YES", "-uitestNoEdge", "YES"])
+        _ = wait(claude)
+        let (e, said) = edges()
+        try XCTSkipUnless(e.safe.right >= 56 && e.safe.left == 0, "the window keeps no side free here (\(said))")
+        let panes = element("bar.Panes").frame, inbox = element("bar.Inbox").frame, search = element("bar.Filter").frame
+        XCTAssertEqual(panes.minX, inbox.minX, accuracy: 2, "the sections are a column")
+        XCTAssertGreaterThanOrEqual(panes.minX, e.size.width - e.safe.right - 1, "the sections stand in the room the system keeps free (\(said))")
+        XCTAssertGreaterThanOrEqual(search.minX, e.size.width - e.safe.right - 1, "the actions stand there too")
+        shot("no-edge-list")
+        wait(claude).tap()
+        _ = deckLine()
+        XCTAssertGreaterThanOrEqual(element("bar.Later").frame.minX, e.size.width - e.safe.right - 1, "the pane's actions stand in the column")
+        shot("no-edge-pane")
+    }
+
     /// Where the app's bars stand on the inner display: at the side in landscape, in rows in
     /// portrait, as Apple's page says the system stands its own.
     func testOpenTheBarsStandWhereTheSystemStandsItsOwn() throws {

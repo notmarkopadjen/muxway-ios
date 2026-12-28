@@ -54,6 +54,11 @@ final class ChromeState: ObservableObject {
 
     /// The window's edges as the system reports them (`EdgeProbe`).
     @Published var edges = WindowEdges()
+    /// Where the bars stand: the edge the screens report, and with none reported the side the
+    /// window itself keeps free. The reports alone were not enough: on the owner's folded Duo
+    /// no screen's report was left, the bars fell back to rows, and the system's column on the
+    /// right stood empty beside them (2026-12-28).
+    var side: HorizontalEdge? { edge ?? edges.side }
     /// Whether the system's keyboard is up: the content then ends at the keyboard, not at a corner.
     @Published var keyboard = false
     /// Direct typing: the keyboard's presses go straight to the focused pane (`DirectTyping`).
@@ -117,6 +122,15 @@ struct WindowEdges: Equatable {
     var rowTrailing: CGFloat { max(across.right - safe.right, 0) }
     /// What content that runs down to the bottom edge at a side needs beyond the safe area.
     var columnBottom: CGFloat { max(down.bottom - safe.bottom, 0) }
+    /// The side the window keeps free for a column of bars: a safe area at one side alone, wide
+    /// enough for a cell (iPhone Duo's outer display, and its inner one in landscape: 84 pt at
+    /// the right, none at the left). An ordinary iPhone in landscape has the same at both sides
+    /// and no column.
+    var side: HorizontalEdge? {
+        if safe.right >= 56 && safe.left == 0 { return .trailing }
+        if safe.left >= 56 && safe.right == 0 { return .leading }
+        return nil
+    }
 
     /// For the UI tests (`debug.edges`): `window WxH; safe t,l,b,r; across …; down …`.
     var described: String {
@@ -214,6 +228,9 @@ struct BarProbe: View {
     @State private var shown = Shown()
 
     private func report(_ edge: HorizontalEdge?) {
+        // `-uitestNoEdge YES` (a debug build): no screen reports its edge, as on the owner's
+        // device when the reports were lost; the bars then stand by the window's own side.
+        let edge = DebugRegions.noEdge ? nil : edge
         let key = key, chrome = chrome, shown = shown
         Task { @MainActor in if shown.on { chrome.probe(key, edge: edge) } }
     }
@@ -401,7 +418,7 @@ struct BarsRoot<Content: View>: View {
     }
 
     var body: some View {
-        let vertical = chrome.edge != nil
+        let vertical = chrome.side != nil
         let edges = chrome.edges
         // The bars are laid out beside the content, not inset over it: the navigation
         // containers do not pass an added safe area down to their screens.
@@ -514,14 +531,16 @@ struct BarsRoot<Content: View>: View {
     }
 
     private func sideColumn(_ g: GeometryProxy, _ edges: WindowEdges) -> some View {
-        let trailing = chrome.edge == .trailing
+        let trailing = chrome.side == .trailing
         // The column is the system's own: the reserved region that holds the clock and status
         // on that edge gives its width and where the room below it starts. Without one, the
         // room the system left beside the content; the system starts its own first bar item
         // 172 pt down (measured on the folded iPhone Duo simulator, iOS 27.2).
         let occ = g.reservedRegions(kind: .occlusion, options: .includeInactive)
             .filter { $0.frame.width < g.size.width / 2 && (trailing ? $0.frame.maxX >= g.size.width - 1 : $0.frame.minX <= 1) }
-        let room = trailing ? g.size.width - chrome.contentMaxX : chrome.contentMinX
+        // The room beside the screens; with no screen measured, the window's own.
+        let measured = chrome.contentMaxX > 0
+        let room = trailing ? (measured ? g.size.width - chrome.contentMaxX : edges.safe.right) : (measured ? chrome.contentMinX : edges.safe.left)
         let w = occ.map(\.frame.width).max() ?? max(min(room, 96), 56)
         let top = max(occ.map(\.frame.maxY).max() ?? 0, 172)
         let (shown, rest) = split
@@ -573,6 +592,15 @@ enum DebugRegions {
     static let on: Bool = {
         #if DEBUG
         return UserDefaults.standard.bool(forKey: "debugRegions")
+        #else
+        return false
+        #endif
+    }()
+
+    /// `-uitestNoEdge YES` in a debug build: the screens report no edge (`BarProbe`).
+    static let noEdge: Bool = {
+        #if DEBUG
+        return UserDefaults.standard.bool(forKey: "uitestNoEdge")
         #else
         return false
         #endif
